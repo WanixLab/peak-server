@@ -4,6 +4,11 @@
 /build
 *.tsbuildinfo
 
+# prisma.config.ts is source; ignore any compiled output an editor emits next to it
+/prisma.config.js
+/prisma.config.js.map
+/prisma.config.d.ts
+
 # Logs
 logs
 *.log

@@ -1,9 +1,21 @@
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 // Seeds the minimum lookup rows + one admin user so the auth flow is runnable.
 // The DB has no unique constraint on `code`, so we find-or-create by code.
-const prisma = new PrismaClient();
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error('DATABASE_URL is not set');
+}
+const schema =
+  new URL(connectionString).searchParams.get('schema') ?? undefined;
+const adapter = new PrismaPg(
+  { connectionString },
+  schema ? { schema } : undefined,
+);
+const prisma = new PrismaClient({ adapter });
 const SYSTEM = 'system';
 
 async function findOrCreateStatus(code: string, name: string) {
