@@ -1,0 +1,40 @@
+name: wanix-test
+
+# Ephemeral stack for CI / integration tests. Postgres & Valkey use tmpfs
+# (no volumes) so every run starts clean. `app` builds the dev target and
+# runs the full test suite, then exits with the test process' status.
+services:
+  app:
+    build:
+      context: .
+      target: development
+    env_file: .env.test
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/wanix_test?schema=public
+      REDIS_HOST: valkey
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+    command: sh -c "npx prisma migrate deploy && npm run test && npm run test:e2e"
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: wanix_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    tmpfs:
+      - /data

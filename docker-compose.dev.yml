@@ -1,0 +1,50 @@
+name: wanix-dev
+
+services:
+  app:
+    build:
+      context: .
+      target: development
+    env_file: .env.development
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/wanix?schema=public
+      REDIS_HOST: valkey
+    ports:
+      - '${PORT:-3000}:3000'
+    volumes:
+      - ./src:/app/src
+      - ./prisma:/app/prisma
+      - ./test:/app/test
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+    command: sh -c "npx prisma migrate deploy && npm run start:dev"
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: wanix
+    ports:
+      - '5432:5432'
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports:
+      - '6379:6379'
+    volumes:
+      - valkey-data:/data
+
+volumes:
+  pg-data:
+  valkey-data:

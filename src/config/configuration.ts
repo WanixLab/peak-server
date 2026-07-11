@@ -1,0 +1,39 @@
+export default () => ({
+  env: process.env.NODE_ENV ?? 'development',
+  port: parseInt(process.env.PORT ?? '3000', 10),
+  database: {
+    url: process.env.DATABASE_URL,
+  },
+  // Valkey (Redis protocol). VALKEY_* is the primary naming; REDIS_* kept as fallback.
+  redis: {
+    host: process.env.VALKEY_HOST ?? process.env.REDIS_HOST ?? 'localhost',
+    port: parseInt(
+      process.env.VALKEY_PORT ?? process.env.REDIS_PORT ?? '6379',
+      10,
+    ),
+    password:
+      process.env.VALKEY_PASSWORD || process.env.REDIS_PASSWORD || undefined,
+  },
+  jwt: {
+    secret: process.env.JWT_SECRET,
+    accessTtl: process.env.JWT_ACCESS_TTL ?? '15m',
+    refreshSecret: process.env.JWT_REFRESH_SECRET,
+    refreshTtl: process.env.JWT_REFRESH_TTL ?? '7d',
+  },
+  auth: {
+    // Account lockout (FR #1) — authoritative in the DB (users.failed_login_attempts / locked_until).
+    lockout: {
+      maxAttempts: parseInt(process.env.AUTH_LOCKOUT_MAX_ATTEMPTS ?? '5', 10),
+      // Seconds the account stays locked after maxAttempts is reached.
+      durationSec: parseInt(process.env.AUTH_LOCKOUT_DURATION_SEC ?? '900', 10),
+    },
+    // Idle timeout (FR #1) — user_sessions.expires_at window, slid on each refresh.
+    idleTimeoutSec: parseInt(process.env.AUTH_IDLE_TIMEOUT_SEC ?? '1800', 10),
+    // `statuses.code` used when writing user_auth_logs rows.
+    logStatusCode: process.env.AUTH_LOG_STATUS_CODE ?? 'ACTIVE',
+  },
+  throttle: {
+    ttlSec: parseInt(process.env.THROTTLE_TTL_SEC ?? '60', 10),
+    limit: parseInt(process.env.THROTTLE_LIMIT ?? '100', 10),
+  },
+});
