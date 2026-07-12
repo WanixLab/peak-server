@@ -13,7 +13,7 @@ interface ApiServiceResponseOptions {
  * (แก้ปัญหา generic ที่ @nestjs/swagger มองไม่เห็นเอง)
  *
  * @example
- * @ApiServiceResponse(MemberModel, { isArray: true })
+ * @ApiServiceResponse(UserModel, { isArray: true })
  * @Get()
  * findAll() { ... }
  */

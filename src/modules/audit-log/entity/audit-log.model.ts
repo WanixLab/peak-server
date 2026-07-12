@@ -1,0 +1,72 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+// การเปลี่ยนแปลงระดับ field (audit_log_details)
+export class AuditLogDetailModel {
+  @ApiProperty({ description: 'id (BigInt → string)' })
+  id!: string;
+
+  @ApiProperty()
+  field_name!: string;
+
+  @ApiProperty({ nullable: true })
+  old_value!: string | null;
+
+  @ApiProperty({ nullable: true })
+  new_value!: string | null;
+}
+
+// 1 รายการ audit log
+export class AuditLogModel {
+  @ApiProperty({ description: 'id (BigInt → string)' })
+  id!: string;
+
+  @ApiProperty()
+  event_code!: string;
+
+  @ApiProperty()
+  event_name!: string;
+
+  @ApiProperty()
+  module_code!: string;
+
+  @ApiProperty({ nullable: true })
+  module_name!: string | null;
+
+  @ApiProperty({ nullable: true })
+  entity_type!: string | null;
+
+  @ApiProperty({ nullable: true })
+  entity_id!: string | null;
+
+  @ApiProperty()
+  action_type!: string;
+
+  @ApiProperty({ nullable: true })
+  description!: string | null;
+
+  @ApiProperty()
+  actor_type!: string;
+
+  @ApiProperty({ nullable: true })
+  actor_id!: string | null;
+
+  @ApiProperty({ nullable: true })
+  actor_name!: string | null;
+
+  @ApiProperty()
+  source_type!: string;
+
+  @ApiProperty()
+  status!: boolean;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  created_at!: Date;
+
+  @ApiProperty({
+    type: AuditLogDetailModel,
+    isArray: true,
+    description: 'รายการ field ที่เปลี่ยน (มีเฉพาะตอนดึงรายละเอียด)',
+    required: false,
+  })
+  details?: AuditLogDetailModel[];
+}

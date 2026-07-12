@@ -15,7 +15,7 @@ import { ResponseInterceptor } from './response/response.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { SubjectModule } from './modules/subject/subject.module';
-import { MemberModule } from './modules/member/member.module';
+import { UserModule } from './modules/user/user.module';
 import { GroupPermissionModule } from './modules/group-permission/group-permission.module';
 import { FormBuilderModule } from './modules/form-builder/form-builder.module';
 import { TemplateLibraryModule } from './modules/template-library/template-library.module';
@@ -62,7 +62,7 @@ import { NotificationModule } from './modules/notification/notification.module';
     AuthModule,
     OrganizationModule,
     SubjectModule,
-    MemberModule,
+    UserModule,
     GroupPermissionModule,
     FormBuilderModule,
     TemplateLibraryModule,

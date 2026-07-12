@@ -3,7 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
+import { nowLocal } from '../../common/time.util';
 import { PrismaService } from '../../database/prisma.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthService } from './auth.service';
 
 describe('AuthService', () => {
@@ -21,11 +23,17 @@ describe('AuthService', () => {
     statuses: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   const jwt = { signAsync: jest.fn().mockResolvedValue('token') };
+  // track() ต้องเรียก action() จริงแล้วคืนผลลัพธ์ (จำลองพฤติกรรมจริง)
+  const auditLog = {
+    record: jest.fn().mockResolvedValue(undefined),
+    track: jest.fn((_input, action: () => Promise<unknown>) => action()),
+  };
   const config = {
     get: (key: string) => {
       const values: Record<string, unknown> = {
         'auth.lockout': { maxAttempts: 5, durationSec: 900 },
         'auth.idleTimeoutSec': 1800,
+        'auth.rememberMeSec': 2592000,
         'auth.logStatusCode': 'ACTIVE',
         'jwt.secret': 'test-secret',
         'jwt.refreshSecret': 'test-refresh',
@@ -38,6 +46,8 @@ describe('AuthService', () => {
 
   const baseUser = {
     id: 'u1',
+    username: 'a.user',
+    name: 'A User',
     email: 'a@b.com',
     is_active: true,
     failed_login_attempts: 0,
@@ -52,6 +62,7 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwt },
         { provide: ConfigService, useValue: config },
+        { provide: AuditLogService, useValue: auditLog },
       ],
     }).compile();
 
@@ -65,10 +76,11 @@ describe('AuthService', () => {
   it('rejects login when the account is locked', async () => {
     prisma.user.findFirst.mockResolvedValueOnce({
       ...baseUser,
-      locked_until: new Date(Date.now() + 60_000),
+      // locked_until เก็บเป็นเวลาไทย (local) → mock ให้อยู่ frame เดียวกับ nowLocal()
+      locked_until: new Date(nowLocal().getTime() + 60_000),
     });
     await expect(
-      service.login({ email: 'a@b.com', password: 'password123' }),
+      service.login({ identifier: 'a@b.com', password: 'password123' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -78,7 +90,7 @@ describe('AuthService', () => {
       password: await bcrypt.hash('correct', 4),
     });
     await expect(
-      service.login({ email: 'a@b.com', password: 'wrong-password' }),
+      service.login({ identifier: 'a@b.com', password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
@@ -92,7 +104,7 @@ describe('AuthService', () => {
       password: await bcrypt.hash('password123', 4),
     });
     const result = await service.login({
-      email: 'a@b.com',
+      identifier: 'a@b.com',
       password: 'password123',
     });
     expect(result).toHaveProperty('accessToken');

@@ -1,10 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { format } from 'date-fns';
+
+// รูปแบบ timestamp แบบไม่มี timezone (เทียบเท่า SQL TIMESTAMP ไม่ใช่ TIMESTAMPTZ)
+const TIMESTAMP_FORMAT = 'yyyy-MM-dd HH:mm:ss';
 
 /**
  * มาตรฐาน response envelope ของทุก API ในระบบ
  *
  * ใช้ได้ 2 แบบ:
- * 1) ให้ service สร้างและระบุ type เอง เช่น `ServiceResponse<MemberModel[]>`
+ * 1) ให้ service สร้างและระบุ type เอง เช่น `ServiceResponse<UserModel[]>`
  *    แล้ว return ออกมา — `ResponseInterceptor` จะปล่อยผ่านโดยไม่ห่อซ้ำ
  * 2) return "data ดิบ" จาก controller — interceptor จะห่อเป็น ServiceResponse ให้เอง
  *
@@ -12,8 +16,8 @@ import { ApiProperty } from '@nestjs/swagger';
  * {
  *   "success": true,
  *   "message": "Success",
- *   "data": { ... },
- *   "timestamp": "2026-07-12T10:00:00.000Z"
+ *   "timestamp": "2026-07-12 10:00:00",
+ *   "data": { ... }
  * }
  */
 export class ServiceResponse<T = unknown> {
@@ -24,22 +28,22 @@ export class ServiceResponse<T = unknown> {
   message: string;
 
   @ApiProperty({
+    example: '2026-07-12 10:00:00',
+    description: 'เวลาที่สร้าง response (local time, ไม่มี timezone)',
+  })
+  timestamp: string;
+
+  @ApiProperty({
     nullable: true,
     description: 'ข้อมูลที่ตอบกลับ (null เมื่อไม่มีข้อมูลหรือเกิดข้อผิดพลาด)',
   })
   data: T | null;
 
-  @ApiProperty({
-    example: '2026-07-12T10:00:00.000Z',
-    description: 'เวลาที่สร้าง response (ISO 8601)',
-  })
-  timestamp: string;
-
-  private constructor(success: boolean, message: string, data: T | null) {
+  constructor(success = false, message = '', data: T | null = null) {
     this.success = success;
     this.message = message;
+    this.timestamp = format(new Date(), TIMESTAMP_FORMAT);
     this.data = data;
-    this.timestamp = new Date().toISOString();
   }
 
   /** ตอบกลับสำเร็จ พร้อมข้อมูล */

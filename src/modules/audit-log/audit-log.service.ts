@@ -1,9 +1,230 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { nowLocal, toLocalTime } from '../../common/time.util';
+import {
+  AUDIT_ACTOR_TYPE,
+  AUDIT_EVENT,
+  AUDIT_MODULE,
+  AUDIT_SOURCE_TYPE,
+} from '../../constants';
+import { PrismaService } from '../../database/prisma.service';
+import { ServiceResponse } from '../../response';
+import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
+import { toAuditLogModel } from './mapper/audit-log.mapper';
+import { RecordAuditLogInput } from './interfaces/record-audit-log.interface';
 
 @Injectable()
 export class AuditLogService {
-  // TODO: implement audit-log business logic
-  ping(): string {
-    return 'audit-log service is alive';
+  private readonly logger = new Logger(AuditLogService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ==========================================================================
+  // เขียน log — ให้ module อื่นเรียกใช้
+  // ==========================================================================
+
+  /**
+   * บันทึก audit log 1 รายการ (พร้อม field changes ถ้ามี)
+   *
+   * ออกแบบให้ "ไม่มีวันทำให้ action หลักล้ม" — ถ้าเขียน log พลาด
+   * จะแค่ warn ไม่ throw ต่อ
+   */
+  async record(input: RecordAuditLogInput): Promise<void> {
+    try {
+      await this.prisma.audit_logs.create({
+        data: {
+          event_code: input.eventCode,
+          event_name: input.eventName,
+          module_code: input.moduleCode,
+          module_name: input.moduleName,
+          action_type: input.actionType,
+          entity_type: input.entityType,
+          entity_id: input.entityId,
+          description: input.description,
+          actor_type: input.actor?.type ?? AUDIT_ACTOR_TYPE.USER,
+          actor_id: input.actor?.id,
+          actor_name: input.actor?.name,
+          source_type: input.sourceType ?? AUDIT_SOURCE_TYPE.WEB,
+          status: input.status ?? true,
+          created_at: nowLocal(),
+          audit_log_details: input.changes?.length
+            ? {
+                create: input.changes.map((c) => ({
+                  field_name: c.field,
+                  old_value: c.oldValue ?? null,
+                  new_value: c.newValue ?? null,
+                })),
+              }
+            : undefined,
+        },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to write audit log (${input.eventCode}): ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
+
+  /**
+   * ครอบการทำงาน 1 อย่าง แล้วบันทึก audit "ทั้งสำเร็จและล้มเหลว" อัตโนมัติ
+   *
+   * - สำเร็จ  → record(status = true)  (entityId ดึงจากผลลัพธ์ได้ผ่าน resolveEntityId)
+   * - ล้มเหลว → record(status = false) พร้อม error message แล้ว throw ต่อ
+   *
+   * ใช้กับทุก mutation ที่อยากเก็บ log (ยกเว้น event ที่ซ้ำกับ auth_log)
+   *
+   * @example
+   * return this.auditLog.track(
+   *   { eventCode: 'USER_CREATED', eventName: '...', moduleCode: 'USER',
+   *     actionType: AUDIT_ACTION_TYPE.CREATE, entityType: 'user' },
+   *   () => this.prisma.user.create({ ... }),
+   *   (user) => user.id,
+   * );
+   */
+  async track<T>(
+    input: Omit<RecordAuditLogInput, 'status'>,
+    action: () => Promise<T>,
+    resolveEntityId?: (result: T) => string | undefined,
+  ): Promise<T> {
+    try {
+      const result = await action();
+      await this.record({
+        ...input,
+        status: true,
+        entityId: resolveEntityId ? resolveEntityId(result) : input.entityId,
+      });
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await this.record({
+        ...input,
+        status: false,
+        description: input.description
+          ? `${input.description} — error: ${message}`
+          : `error: ${message}`,
+      });
+      throw error;
+    }
+  }
+
+  // ==========================================================================
+  // ดึง log — ไว้แสดงในระบบ
+  // ==========================================================================
+
+  /** แคตตาล็อก module/event ทั้งหมด — ให้หน้าบ้านเอาไปทำ dropdown/แสดงชื่อ */
+  catalog() {
+    return ServiceResponse.ok(
+      {
+        modules: AUDIT_MODULE,
+        events: Object.values(AUDIT_EVENT),
+      },
+      'Audit catalog retrieved successfully',
+    );
+  }
+
+  /** 1) ดึงรายการทั้งหมด + filter หลายแบบ */
+  async findAll(query: ListAuditLogsDto) {
+    const items = await this.fetchLogs(this.buildWhere(query), query);
+    return ServiceResponse.ok(items, 'Audit logs retrieved successfully');
+  }
+
+  /** 2) ดึง log 1 รายการพร้อมรายละเอียด field ที่เปลี่ยน */
+  async findOne(id: string) {
+    const log = await this.prisma.audit_logs.findUnique({
+      where: { id: this.parseId(id) },
+      include: { audit_log_details: true },
+    });
+    if (!log) {
+      throw new NotFoundException('Audit log not found');
+    }
+    return ServiceResponse.ok(
+      toAuditLogModel(log),
+      'Audit log retrieved successfully',
+    );
+  }
+
+  /** 3) ประวัติการกระทำของ record หนึ่ง ๆ (เช่น timeline ของ user คนหนึ่ง) */
+  async findByEntity(
+    entityType: string,
+    entityId: string,
+    query: ListAuditLogsDto,
+  ) {
+    const where: Prisma.audit_logsWhereInput = {
+      ...this.buildWhere(query),
+      entity_type: entityType,
+      entity_id: entityId,
+    };
+    const items = await this.fetchLogs(where, query);
+    return ServiceResponse.ok(items, 'Entity history retrieved successfully');
+  }
+
+  /** 4) กิจกรรมทั้งหมดของผู้กระทำคนหนึ่ง (เช่น admin คนนี้ทำอะไรบ้าง) */
+  async findByActor(actorId: string, query: ListAuditLogsDto) {
+    const where: Prisma.audit_logsWhereInput = {
+      ...this.buildWhere(query),
+      actor_id: actorId,
+    };
+    const items = await this.fetchLogs(where, query);
+    return ServiceResponse.ok(items, 'Actor activity retrieved successfully');
+  }
+
+  // ==========================================================================
+  // helpers
+  // ==========================================================================
+
+  // สร้าง where จาก filter ต่าง ๆ (ใช้ร่วมกันทุก query)
+  private buildWhere(query: ListAuditLogsDto): Prisma.audit_logsWhereInput {
+    const where: Prisma.audit_logsWhereInput = {};
+
+    if (query.module_code) where.module_code = query.module_code;
+    if (query.event_code) where.event_code = query.event_code;
+    if (query.action_type) where.action_type = query.action_type;
+    if (query.entity_type) where.entity_type = query.entity_type;
+    if (query.actor_id) where.actor_id = query.actor_id;
+    if (query.status !== undefined) where.status = query.status;
+
+    if (query.from || query.to) {
+      // created_at เก็บเป็นเวลาไทย (shifted) → แปลง input ให้อยู่ frame เดียวกัน
+      where.created_at = {};
+      if (query.from) where.created_at.gte = toLocalTime(new Date(query.from));
+      if (query.to) where.created_at.lte = toLocalTime(new Date(query.to));
+    }
+
+    if (query.search) {
+      where.OR = [
+        { event_name: { contains: query.search, mode: 'insensitive' } },
+        { description: { contains: query.search, mode: 'insensitive' } },
+        { actor_name: { contains: query.search, mode: 'insensitive' } },
+      ];
+    }
+
+    return where;
+  }
+
+  // ดึง log เรียงใหม่สุดก่อน (จำกัดจำนวนด้วย limit กันดึงทั้งตาราง)
+  private async fetchLogs(
+    where: Prisma.audit_logsWhereInput,
+    query: ListAuditLogsDto,
+  ) {
+    const rows = await this.prisma.audit_logs.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      take: query.limit,
+    });
+    return rows.map(toAuditLogModel);
+  }
+
+  // แปลง id (string) → BigInt สำหรับ query (audit_logs.id เป็น BigInt)
+  private parseId(id: string): bigint {
+    if (!/^\d+$/.test(id)) {
+      throw new BadRequestException('Invalid audit log id');
+    }
+    return BigInt(id);
   }
 }

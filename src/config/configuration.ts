@@ -29,6 +29,8 @@ export default () => ({
     },
     // Idle timeout (FR #1) — user_sessions.expires_at window, slid on each refresh.
     idleTimeoutSec: parseInt(process.env.AUTH_IDLE_TIMEOUT_SEC ?? '1800', 10),
+    // "Remember me" session lifetime (default 30 days) — used when rememberMe=true at login.
+    rememberMeSec: parseInt(process.env.AUTH_REMEMBER_ME_SEC ?? '2592000', 10),
     // `statuses.code` used when writing user_auth_logs rows.
     logStatusCode: process.env.AUTH_LOG_STATUS_CODE ?? 'ACTIVE',
   },

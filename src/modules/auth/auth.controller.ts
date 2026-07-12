@@ -5,14 +5,22 @@ import {
   HttpCode,
   HttpStatus,
   Ip,
+  Param,
+  Patch,
   Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
+import { CurrentUser } from './decorators/current-user.decorator';
+import type { AuthUser } from './decorators/current-user.decorator';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { ConfirmPasswordDto } from './dto/confirm-password.dto';
+import { LockAccountDto } from './dto/lock-account.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { RegisterDto } from './dto/register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 @ApiTags('auth')
@@ -46,5 +54,58 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   logout(@Req() req: { user: { userId: string } }) {
     return this.authService.logout(req.user.userId);
+  }
+
+  // สร้าง user — เช็ค username/email ซ้ำ (เฉพาะ user ที่ is_active = true)
+  //
+  // โหมด admin (มี session): เปิด 2 บรรทัด @ApiBearerAuth() + @UseGuards ไว้
+  //   → actor ใน audit = admin ที่ล็อกอิน
+  // โหมด public/test (ไม่ต้อง token): คอมเมนต์ 2 บรรทัดนั้นออก
+  //   → actor = undefined → service ใช้ user ที่สร้างเป็น actor แทน
+  @Post('register')
+  @ApiBearerAuth() // ← คอมเมนต์เพื่อทดสอบแบบ public
+  @UseGuards(JwtAuthGuard) // ← คอมเมนต์เพื่อทดสอบแบบ public
+  register(@Body() dto: RegisterDto, @CurrentUser() actor?: AuthUser) {
+    return this.authService.register(dto, actor);
+  }
+
+  // เปลี่ยนรหัสผ่านของผู้ใช้ที่ล็อกอินอยู่ (ต้องยืนยันรหัสผ่านปัจจุบัน)
+  @Post('change-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  changePassword(
+    @CurrentUser('userId') userId: string,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(userId, dto);
+  }
+
+  // ยืนยันรหัสผ่านก่อนทำ action สำคัญ (คืน { valid: true } / 401 ถ้าผิด)
+  @Post('confirm-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  confirmPassword(
+    @CurrentUser('userId') userId: string,
+    @Body() dto: ConfirmPasswordDto,
+  ) {
+    return this.authService.verifyPassword(userId, dto.password);
+  }
+
+  // ล็อกบัญชีตาม id — ระบุเวลาได้ (until / minutes)
+  @Patch(':id/lock')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  lockAccount(@Param('id') id: string, @Body() dto: LockAccountDto) {
+    return this.authService.lockAccount(id, dto);
+  }
+
+  // ปลดล็อกบัญชีตาม id (เคลียร์ locked_until + ตัวนับใส่รหัสผิด)
+  @Patch(':id/unlock')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  unlockAccount(@Param('id') id: string) {
+    return this.authService.unlockAccount(id);
   }
 }

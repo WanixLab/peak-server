@@ -25,6 +25,7 @@ export const validationSchema = Joi.object({
   AUTH_LOCKOUT_DURATION_SEC: Joi.number().default(900),
   AUTH_LOCKOUT_WINDOW_SEC: Joi.number().default(900),
   AUTH_IDLE_TIMEOUT_SEC: Joi.number().default(1800),
+  AUTH_REMEMBER_ME_SEC: Joi.number().default(2592000),
 
   THROTTLE_TTL_SEC: Joi.number().default(60),
   THROTTLE_LIMIT: Joi.number().default(100),

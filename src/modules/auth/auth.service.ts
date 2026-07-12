@@ -1,90 +1,56 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'crypto';
+import {
+  AUDIT_ACTOR_TYPE,
+  AUDIT_EVENT,
+  AUTH_ACTION,
+  AUTH_FAIL_REASON,
+  SESSION_REVOKE_REASON,
+  type AuthAction,
+  type AuthFailReason,
+  type SessionRevokeReason,
+} from '../../constants';
+import {
+  localAfterSeconds,
+  nowLocal,
+  toLocalTime,
+} from '../../common/time.util';
 import { PrismaService } from '../../database/prisma.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import type { AuthUser } from './decorators/current-user.decorator';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { LockAccountDto } from './dto/lock-account.dto';
 import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
+import { LockoutConfig, RequestMeta } from './interfaces/auth.interface';
 
-interface RequestMeta {
-  ip?: string;
-  userAgent?: string;
-}
-
-interface LockoutConfig {
-  maxAttempts: number;
-  durationSec: number;
-}
+// จำนวนรอบ salt ของ bcrypt (มาตรฐาน 10)
+const BCRYPT_SALT_ROUNDS = 10;
 
 @Injectable()
 export class AuthService {
   private readonly lockout: LockoutConfig;
   private readonly idleTimeoutSec: number;
+  private readonly rememberMeSec: number;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly auditLog: AuditLogService,
   ) {
     this.lockout = this.config.get<LockoutConfig>('auth.lockout')!;
     this.idleTimeoutSec = this.config.get<number>('auth.idleTimeoutSec')!;
-  }
-
-  // --- Login ----------------------------------------------------------------
-  async login(dto: LoginDto, meta: RequestMeta = {}) {
-    // email is not unique in the schema → findFirst.
-    const user = await this.prisma.user.findFirst({
-      where: { email: dto.email },
-    });
-
-    if (!user || !user.is_active) {
-      await this.logAuth('LOGIN_FAILED', {
-        userId: user?.id,
-        failReason: user ? 'INACTIVE' : 'USER_NOT_FOUND',
-        meta,
-      });
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    // Account lockout (FR #1) — authoritative in the DB.
-    if (user.locked_until && user.locked_until > new Date()) {
-      const remaining = Math.ceil(
-        (user.locked_until.getTime() - Date.now()) / 1000,
-      );
-      throw new ForbiddenException(
-        `Account locked. Try again in ${remaining} second(s).`,
-      );
-    }
-
-    const passwordOk = await bcrypt.compare(dto.password, user.password);
-    if (!passwordOk) {
-      await this.registerFailure(user.id, user.failed_login_attempts);
-      await this.logAuth('LOGIN_FAILED', {
-        userId: user.id,
-        failReason: 'BAD_PASSWORD',
-        meta,
-      });
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    // Success — reset counters and stamp last login.
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failed_login_attempts: 0,
-        locked_until: null,
-        last_login_at: new Date(),
-      },
-    });
-
-    const tokens = await this.issueTokens(user.id, user.email);
-    await this.createSession(user.id, tokens.refreshToken, meta);
-    await this.logAuth('LOGIN_SUCCESS', { userId: user.id, meta });
-
-    return tokens;
+    this.rememberMeSec = this.config.get<number>('auth.rememberMeSec')!;
   }
 
   private async registerFailure(
@@ -97,7 +63,7 @@ export class AuthService {
         where: { id: userId },
         data: {
           failed_login_attempts: 0,
-          locked_until: new Date(Date.now() + this.lockout.durationSec * 1000),
+          locked_until: localAfterSeconds(this.lockout.durationSec),
         },
       });
     } else {
@@ -110,24 +76,128 @@ export class AuthService {
 
   // --- Sessions (user_sessions) --------------------------------------------
   private async createSession(
+    sessionId: string,
     userId: string,
     refreshToken: string,
     meta: RequestMeta,
+    expiresSec: number,
   ): Promise<void> {
     await this.prisma.user_sessions.create({
       data: {
+        id: sessionId,
         user_id: userId,
         refresh_token: refreshToken,
-        // Idle-timeout window; slid forward on each refresh.
-        expires_at: new Date(Date.now() + this.idleTimeoutSec * 1000),
+        issued_at: nowLocal(),
+        // Session window: idleTimeoutSec (ปกติ) หรือ rememberMeSec (remember me).
+        expires_at: localAfterSeconds(expiresSec),
         ip_address: meta.ip,
         user_agent: meta.userAgent,
       },
     });
   }
 
+  // ยกเลิก session ที่ยัง active ทั้งหมดของ user (ใช้ตอน login ใหม่ / logout)
+  private async revokeUserSessions(
+    userId: string,
+    reason: SessionRevokeReason,
+  ): Promise<void> {
+    await this.prisma.user_sessions.updateMany({
+      where: { user_id: userId, revoked_at: null },
+      data: { revoked_at: nowLocal(), revoked_reason: reason },
+    });
+  }
+
+  // --- Login ----------------------------------------------------------------
+  async login(dto: LoginDto, meta: RequestMeta = {}) {
+    // identifier = username หรือ email (ทั้งคู่ไม่ unique ใน schema → findFirst).
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [{ email: dto.identifier }, { username: dto.identifier }],
+      },
+    });
+
+    if (!user || !user.is_active) {
+      await this.logAuth(AUTH_ACTION.LOGIN_FAILED, {
+        userId: user?.id,
+        failReason: user
+          ? AUTH_FAIL_REASON.INACTIVE
+          : AUTH_FAIL_REASON.USER_NOT_FOUND,
+        meta,
+      });
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Account lockout (FR #1) — authoritative in the DB.
+    // ใช้ nowLocal() เทียบ เพราะ locked_until เก็บเป็นเวลาไทย (shifted)
+    if (user.locked_until && user.locked_until > nowLocal()) {
+      const remaining = Math.ceil(
+        (user.locked_until.getTime() - nowLocal().getTime()) / 1000,
+      );
+      throw new ForbiddenException(
+        `Account locked. Try again in ${remaining} second(s).`,
+      );
+    }
+
+    const passwordOk = await this.comparePassword(dto.password, user.password);
+    if (!passwordOk) {
+      await this.registerFailure(user.id, user.failed_login_attempts);
+      await this.logAuth(AUTH_ACTION.LOGIN_FAILED, {
+        userId: user.id,
+        failReason: AUTH_FAIL_REASON.BAD_PASSWORD,
+        meta,
+      });
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Success — reset counters and stamp last login.
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        failed_login_attempts: 0,
+        locked_until: null,
+        last_login_at: nowLocal(),
+      },
+    });
+
+    // Single session — ยกเลิก session เก่าทั้งหมดของ user นี้ก่อน
+    // (login ที่ใหม่ = เตะที่เก่าออก)
+    await this.revokeUserSessions(user.id, SESSION_REVOKE_REASON.NEW_LOGIN);
+
+    const rememberMe = dto.rememberMe ?? false;
+    const sessionSec = rememberMe ? this.rememberMeSec : this.idleTimeoutSec;
+
+    // สร้าง session id เองเพื่อฝังลงในโทเคน (sid) — ใช้เช็คว่า session ยัง active ไหม
+    const sessionId = randomUUID();
+    const tokens = await this.issueTokens(
+      user.id,
+      user.email,
+      rememberMe,
+      sessionId,
+    );
+    await this.createSession(
+      sessionId,
+      user.id,
+      tokens.refreshToken,
+      meta,
+      sessionSec,
+    );
+    await this.logAuth(AUTH_ACTION.LOGIN_SUCCESS, { userId: user.id, meta });
+
+    // ส่งข้อมูล user กลับไปด้วย เพื่อให้ NextAuth ใช้สร้าง session ได้เลย
+    return {
+      user: {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        email: user.email,
+      },
+      ...tokens,
+      expiresIn: sessionSec,
+    };
+  }
+
   async refresh(refreshToken: string, meta: RequestMeta = {}) {
-    let payload: { sub: string; email: string };
+    let payload: { sub: string; email: string; remember?: boolean };
     try {
       payload = await this.jwt.verifyAsync(refreshToken, {
         secret: this.config.get<string>('jwt.refreshSecret'),
@@ -143,17 +213,26 @@ export class AuthService {
         revoked_at: null,
       },
     });
-    if (!session || session.expires_at < new Date()) {
+    if (!session || session.expires_at < nowLocal()) {
       throw new UnauthorizedException('Session expired');
     }
 
-    const tokens = await this.issueTokens(payload.sub, payload.email);
-    // Rotate the refresh token, slide the idle window, record latest origin.
+    // remember me ถูกฝังไว้ใน token payload → คงสถานะไว้ตอน rotate
+    const rememberMe = payload.remember ?? false;
+    const sessionSec = rememberMe ? this.rememberMeSec : this.idleTimeoutSec;
+
+    const tokens = await this.issueTokens(
+      payload.sub,
+      payload.email,
+      rememberMe,
+      session.id,
+    );
+    // Rotate the refresh token, slide the window, record latest origin.
     await this.prisma.user_sessions.update({
       where: { id: session.id },
       data: {
         refresh_token: tokens.refreshToken,
-        expires_at: new Date(Date.now() + this.idleTimeoutSec * 1000),
+        expires_at: localAfterSeconds(sessionSec),
         ip_address: meta.ip,
         user_agent: meta.userAgent,
       },
@@ -162,27 +241,216 @@ export class AuthService {
   }
 
   async logout(userId: string): Promise<void> {
-    await this.prisma.user_sessions.updateMany({
-      where: { user_id: userId, revoked_at: null },
-      data: { revoked_at: new Date(), revoked_reason: 'LOGOUT' },
+    await this.revokeUserSessions(userId, SESSION_REVOKE_REASON.LOGOUT);
+  }
+
+  // --- Lock / Unlock account (admin) ----------------------------------------
+
+  /**
+   * ล็อกบัญชีตาม id — ระบุเวลาได้ (until / minutes) ถ้าไม่ระบุใช้ค่า default
+   * ล็อกอยู่ = login ไม่ได้จนกว่าจะถึง locked_until
+   */
+  async lockAccount(userId: string, dto: LockAccountDto) {
+    await this.ensureUserExists(userId);
+
+    let lockedUntil: Date;
+    if (dto.until) {
+      // client ส่ง ISO (มี tz) → แปลงเป็นเวลาไทยก่อนเก็บ
+      lockedUntil = toLocalTime(new Date(dto.until));
+    } else if (dto.minutes) {
+      lockedUntil = new Date(nowLocal().getTime() + dto.minutes * 60_000);
+    } else {
+      // default = AUTH_LOCKOUT_DURATION_SEC จาก config
+      lockedUntil = localAfterSeconds(this.lockout.durationSec);
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { locked_until: lockedUntil },
+    });
+    await this.logAuth(AUTH_ACTION.ACCOUNT_LOCKED, { userId, meta: {} });
+
+    return { userId, lockedUntil };
+  }
+
+  /**
+   * ปลดล็อกบัญชีตาม id — ล้าง locked_until และรีเซ็ตตัวนับใส่รหัสผิด
+   */
+  async unlockAccount(userId: string) {
+    await this.ensureUserExists(userId);
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { locked_until: null, failed_login_attempts: 0 },
+    });
+    await this.logAuth(AUTH_ACTION.ACCOUNT_UNLOCKED, { userId, meta: {} });
+
+    return { userId, lockedUntil: null };
+  }
+
+  private async ensureUserExists(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+  }
+
+  // --- Register (สร้าง user) → บันทึกลง audit_log (ไม่ใช่ auth_log) -----------
+  // actor optional:
+  //  - มี session (admin) → actor = admin (id/name/type ครบทั้งสำเร็จ/ล้มเหลว)
+  //  - ไม่มี session (public/test) → actor = user ที่ถูกสร้าง (มี id เฉพาะตอนสำเร็จ)
+  async register(dto: RegisterDto, actor?: AuthUser) {
+    const base = {
+      ...AUDIT_EVENT.USER_CREATED,
+      description: `username=${dto.username}, email=${dto.email}`,
+      actor: actor
+        ? {
+            id: actor.userId,
+            name: actor.username,
+            type: AUDIT_ACTOR_TYPE.USER,
+          }
+        : { name: dto.username, type: AUDIT_ACTOR_TYPE.USER },
+    };
+    try {
+      // เช็ค username/email ห้ามซ้ำกับ user ที่ยัง active อยู่ (is_active = true)
+      const existing = await this.prisma.user.findFirst({
+        where: {
+          is_active: true,
+          OR: [{ username: dto.username }, { email: dto.email }],
+        },
+        select: { username: true, email: true },
+      });
+      if (existing) {
+        if (existing.username === dto.username) {
+          throw new ConflictException('Username already exists');
+        }
+        throw new ConflictException('Email already exists');
+      }
+
+      const user = await this.prisma.user.create({
+        data: {
+          username: dto.username,
+          email: dto.email,
+          name: dto.name,
+          password: await this.hashPassword(dto.password),
+          status_id: dto.status_id,
+          user_type_id: dto.user_type_id,
+          department_id: dto.department_id ?? null,
+          created_by: actor?.username ?? dto.username,
+          created_at: nowLocal(),
+        },
+        select: { id: true, username: true, name: true, email: true },
+      });
+
+      await this.auditLog.record({
+        ...base,
+        status: true,
+        entityId: user.id,
+        // public: เติม id ของ user ที่เพิ่งสร้างให้ actor
+        actor: base.actor.id ? base.actor : { ...base.actor, id: user.id },
+      });
+      return user;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await this.auditLog.record({
+        ...base,
+        status: false,
+        description: `${base.description} — error: ${message}`,
+      });
+      throw error;
+    }
+  }
+
+  // --- Change password (เปลี่ยนรหัสผ่าน) ------------------------------------
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, is_active: true },
+      select: { username: true, password: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    // ยืนยันด้วยรหัสผ่านปัจจุบันก่อน
+    const ok = await this.comparePassword(dto.currentPassword, user.password);
+    if (!ok) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        password: await this.hashPassword(dto.newPassword),
+        password_changed_at: nowLocal(),
+        must_change_password: false,
+        updated_by: user.username,
+        updated_at: nowLocal(),
+      },
     });
   }
 
-  private async issueTokens(userId: string, email: string) {
-    const payload = { sub: userId, email };
+  // --- Verify password (ยืนยันรหัสผ่านก่อนทำ action สำคัญ) -------------------
+  // ใช้เวลาต้องให้ผู้ใช้กรอกรหัสผ่านซ้ำเพื่อยืนยันการกระทำ เช่น ลบข้อมูลสำคัญ
+  // คืน { valid: true } ถ้าถูก; ถ้าผิดจะโยน 401 (ให้ caller เอาไปตรวจก่อนทำต่อ)
+  async verifyPassword(
+    userId: string,
+    password: string,
+  ): Promise<{ valid: true }> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, is_active: true },
+      select: { password: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+    const ok = await this.comparePassword(password, user.password);
+    if (!ok) {
+      throw new UnauthorizedException('Invalid password');
+    }
+    return { valid: true };
+  }
+
+  // --- Password helpers (จุดเดียวสำหรับ hash/compare) -----------------------
+  private hashPassword(plain: string): Promise<string> {
+    return bcrypt.hash(plain, BCRYPT_SALT_ROUNDS);
+  }
+
+  private comparePassword(plain: string, hash: string): Promise<boolean> {
+    return bcrypt.compare(plain, hash);
+  }
+
+  private async issueTokens(
+    userId: string,
+    email: string,
+    rememberMe: boolean,
+    sessionId: string,
+  ) {
+    // access token อายุสั้นเสมอ; refresh token อายุตาม remember me
+    // sid = session id → ใช้เช็ค single-session ตอน validate
+    const refreshExpiresSec = rememberMe
+      ? this.rememberMeSec
+      : this.idleTimeoutSec;
+
     const [accessToken, refreshToken] = await Promise.all([
-      this.jwt.signAsync(payload, {
-        secret: this.config.get<string>('jwt.secret'),
-        expiresIn: this.config.get<string>(
-          'jwt.accessTtl',
-        ) as unknown as number,
-      }),
-      this.jwt.signAsync(payload, {
-        secret: this.config.get<string>('jwt.refreshSecret'),
-        expiresIn: this.config.get<string>(
-          'jwt.refreshTtl',
-        ) as unknown as number,
-      }),
+      this.jwt.signAsync(
+        { sub: userId, email, sid: sessionId },
+        {
+          secret: this.config.get<string>('jwt.secret'),
+          expiresIn: this.config.get<string>(
+            'jwt.accessTtl',
+          ) as unknown as number,
+        },
+      ),
+      this.jwt.signAsync(
+        { sub: userId, email, remember: rememberMe, sid: sessionId },
+        {
+          secret: this.config.get<string>('jwt.refreshSecret'),
+          expiresIn: refreshExpiresSec,
+        },
+      ),
     ]);
     return { accessToken, refreshToken };
   }
@@ -191,8 +459,8 @@ export class AuthService {
   // Best-effort: status_id is a required FK to `statuses`. If that lookup table
   // is not seeded yet, we skip logging rather than fail the request.
   private async logAuth(
-    action: string,
-    opts: { userId?: string; failReason?: string; meta: RequestMeta },
+    action: AuthAction,
+    opts: { userId?: string; failReason?: AuthFailReason; meta: RequestMeta },
   ): Promise<void> {
     try {
       const statusCode =
@@ -209,6 +477,7 @@ export class AuthService {
           fail_reason: opts.failReason,
           ip_address: opts.meta.ip,
           user_agent: opts.meta.userAgent,
+          created_at: nowLocal(),
         },
       });
     } catch {
