@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 
@@ -8,6 +8,8 @@ import configuration from './config/configuration';
 import { validationSchema } from './config/validation.schema';
 import { PrismaModule } from './database/prisma.module';
 import { RedisModule } from './redis/redis.module';
+import { HttpExceptionFilter } from './response/http-exception.filter';
+import { ResponseInterceptor } from './response/response.interceptor';
 
 // Feature modules (16)
 import { AuthModule } from './modules/auth/auth.module';
@@ -74,6 +76,12 @@ import { NotificationModule } from './modules/notification/notification.module';
     AuditLogModule,
     NotificationModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // ห่อทุก response ที่สำเร็จให้เป็น ServiceResponse โดยอัตโนมัติ
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+    // แปลง error ทุกชนิดให้อยู่ในรูป ServiceResponse เดียวกัน
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
+  ],
 })
 export class AppModule {}

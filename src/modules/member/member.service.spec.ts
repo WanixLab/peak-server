@@ -26,7 +26,8 @@ describe('MemberService', () => {
   it('findAll returns members', async () => {
     prisma.user.findMany.mockResolvedValueOnce([{ id: '1', name: 'A' }]);
     const res = await service.findAll({});
-    expect(res).toHaveLength(1);
+    expect(res.success).toBe(true);
+    expect(res.data).toHaveLength(1);
   });
 
   it('findOne throws NotFound when missing', async () => {

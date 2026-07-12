@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
+import { ApiServiceResponse } from '../../response';
 import { ListMembersDto } from './dto/list-members.dto';
 import { MemberModel } from './entity/member.model';
 import { MemberService } from './member.service';
@@ -10,13 +11,14 @@ export class MemberController {
   constructor(private readonly memberService: MemberService) {}
 
   @Get()
-  @ApiOkResponse({ type: MemberModel, isArray: true })
+  @ApiServiceResponse(MemberModel, { isArray: true })
   findAll(@Query() query: ListMembersDto) {
+    // service คืน ServiceResponse มาแล้ว — interceptor ปล่อยผ่านไม่ห่อซ้ำ
     return this.memberService.findAll(query);
   }
 
   @Get(':id')
-  @ApiOkResponse({ type: MemberModel })
+  @ApiServiceResponse(MemberModel)
   findOne(@Param('id') id: string) {
     return this.memberService.findOne(id);
   }
