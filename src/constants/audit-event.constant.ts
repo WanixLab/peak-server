@@ -10,6 +10,7 @@ import { AUDIT_ACTION_TYPE, AuditActionType } from './audit.constant';
 /** รหัส module → ชื่อที่อ่านเข้าใจง่าย (auth events อยู่ที่ user_auth_logs แยกต่างหาก) */
 export const AUDIT_MODULE = {
   USER: 'User Management',
+  GROUP_PERMISSION: 'Group Permission',
 } as const;
 export type AuditModuleCode = keyof typeof AUDIT_MODULE;
 
@@ -47,6 +48,46 @@ export const AUDIT_EVENT = {
     moduleName: AUDIT_MODULE.USER,
     actionType: AUDIT_ACTION_TYPE.DELETE,
     entityType: 'user',
+  },
+  GROUP_PERMISSION_CREATED: {
+    eventCode: 'GROUP_PERMISSION_CREATED',
+    eventName: 'Create group permission',
+    moduleCode: 'GROUP_PERMISSION',
+    moduleName: AUDIT_MODULE.GROUP_PERMISSION,
+    actionType: AUDIT_ACTION_TYPE.CREATE,
+    entityType: 'group_permission',
+  },
+  GROUP_PERMISSION_UPDATED: {
+    eventCode: 'GROUP_PERMISSION_UPDATED',
+    eventName: 'Update group permission',
+    moduleCode: 'GROUP_PERMISSION',
+    moduleName: AUDIT_MODULE.GROUP_PERMISSION,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'group_permission',
+  },
+  GROUP_PERMISSION_DELETED: {
+    eventCode: 'GROUP_PERMISSION_DELETED',
+    eventName: 'Delete group permission',
+    moduleCode: 'GROUP_PERMISSION',
+    moduleName: AUDIT_MODULE.GROUP_PERMISSION,
+    actionType: AUDIT_ACTION_TYPE.DELETE,
+    entityType: 'group_permission',
+  },
+  GROUP_PERMISSION_USERS_UPDATED: {
+    eventCode: 'GROUP_PERMISSION_USERS_UPDATED',
+    eventName: 'Update group permission members',
+    moduleCode: 'GROUP_PERMISSION',
+    moduleName: AUDIT_MODULE.GROUP_PERMISSION,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'group_permission',
+  },
+  GROUP_PERMISSION_MENUS_UPDATED: {
+    eventCode: 'GROUP_PERMISSION_MENUS_UPDATED',
+    eventName: 'Update group permission menus',
+    moduleCode: 'GROUP_PERMISSION',
+    moduleName: AUDIT_MODULE.GROUP_PERMISSION,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'group_permission',
   },
 } as const satisfies Record<string, AuditEventDef>;
 
