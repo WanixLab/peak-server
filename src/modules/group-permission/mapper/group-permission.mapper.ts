@@ -10,18 +10,6 @@ import {
   MenuTreeRow,
 } from '../select/group-permission.select';
 
-// ---------------------------------------------------------------------------
-// รูปแบบ input ขั้นต่ำที่ tree builder ต้องใช้ (รับได้ทั้ง row ของ list และ byUserId)
-// ---------------------------------------------------------------------------
-interface DetailLike {
-  menu_id: string;
-  menu_actions: {
-    id: string;
-    acl_action: string;
-    description: string | null;
-  } | null;
-}
-
 type MenuWithActions = MenuTreeRow & {
   menu_actions: {
     id: string;
@@ -109,7 +97,14 @@ function assembleAndSort<
 
 // admin view: เมนู + actions (แบบ object) ของกลุ่ม
 function buildGroupMenuTree(
-  details: DetailLike[],
+  details: {
+    menu_id: string;
+    menu_actions: {
+      id: string;
+      acl_action: string;
+      description: string | null;
+    } | null;
+  }[],
   menus: MenuTreeRow[],
 ): GroupMenuNodeModel[] {
   const menuMap = toMenuMap(menus);
@@ -158,7 +153,14 @@ function buildGroupMenuTree(
 
 // login view: เมนู + actions (แบบ string[]) ที่ user ทำได้
 function buildUserMenuTree(
-  details: DetailLike[],
+  details: {
+    menu_id: string;
+    menu_actions: {
+      id: string;
+      acl_action: string;
+      description: string | null;
+    } | null;
+  }[],
   menus: MenuTreeRow[],
 ): UserMenuNodeModel[] {
   const menuMap = toMenuMap(menus);
@@ -190,7 +192,16 @@ function buildUserMenuTree(
 }
 
 // menuId → set ของ acl_action (dedupe ข้ามกลุ่ม)
-function aggregateAclActions(details: DetailLike[]): Map<string, Set<string>> {
+function aggregateAclActions(
+  details: {
+    menu_id: string;
+    menu_actions: {
+      id: string;
+      acl_action: string;
+      description: string | null;
+    } | null;
+  }[],
+): Map<string, Set<string>> {
   const map = new Map<string, Set<string>>();
   for (const d of details) {
     if (!map.has(d.menu_id)) map.set(d.menu_id, new Set());
@@ -247,7 +258,14 @@ export function toGroupPermissionModel(
 export function toUserPermissionModel(
   userId: string,
   groups: RefModel[],
-  details: DetailLike[],
+  details: {
+    menu_id: string;
+    menu_actions: {
+      id: string;
+      acl_action: string;
+      description: string | null;
+    } | null;
+  }[],
   menus: MenuTreeRow[],
 ): UserPermissionModel {
   const menuMap = toMenuMap(menus);

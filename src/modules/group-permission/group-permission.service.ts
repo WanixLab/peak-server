@@ -21,10 +21,6 @@ import {
   UserPermissionModel,
 } from './entity/group-permission.model';
 import {
-  MenuActionPair,
-  SyncResult,
-} from './interface/group-permission.interface';
-import {
   toGroupPermissionModel,
   toMenuCatalogTree,
   toUserPermissionModel,
@@ -323,7 +319,7 @@ export class GroupPermissionService {
         entityId: id,
         actor: this.actorOf(actor),
       },
-      async (): Promise<SyncResult> => {
+      async () => {
         await this.ensureExists(id);
         await this.ensureUsersExist(dto.user_ids);
 
@@ -439,7 +435,7 @@ export class GroupPermissionService {
         entityId: id,
         actor: this.actorOf(actor),
       },
-      async (): Promise<SyncResult> => {
+      async () => {
         await this.ensureExists(id);
         await this.ensureMenuPairsValid(pairs);
 
@@ -590,9 +586,9 @@ export class GroupPermissionService {
   }
 
   // แตก dto.menus (menu + array actions) → คู่ (menu, action) แบบ flat + dedupe
-  private expandMenuPairs(dto: GroupPermissionMenusDto): MenuActionPair[] {
+  private expandMenuPairs(dto: GroupPermissionMenusDto) {
     const seen = new Set<string>();
-    const pairs: MenuActionPair[] = [];
+    const pairs: { menu_id: string; menu_action_id: string }[] = [];
     for (const item of dto.menus) {
       for (const actionId of item.menu_action_ids) {
         const pair = { menu_id: item.menu_id, menu_action_id: actionId };
@@ -607,7 +603,9 @@ export class GroupPermissionService {
   }
 
   // ตรวจว่า action มีจริง และเป็นของ menu ที่ระบุจริง (กัน FK พัง/ผูกผิดเมนู)
-  private async ensureMenuPairsValid(pairs: MenuActionPair[]): Promise<void> {
+  private async ensureMenuPairsValid(
+    pairs: { menu_id: string; menu_action_id: string }[],
+  ): Promise<void> {
     if (!pairs.length) return;
     const actionIds = [...new Set(pairs.map((p) => p.menu_action_id))];
     const actions = await this.prisma.menu_actions.findMany({
