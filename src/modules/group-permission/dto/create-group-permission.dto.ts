@@ -8,11 +8,6 @@ import {
 } from 'class-validator';
 
 export class CreateGroupPermissionDto {
-  @ApiProperty({ example: 'ADMIN', description: 'รหัสกลุ่ม (ห้ามซ้ำ)' })
-  @IsString()
-  @IsNotEmpty()
-  code!: string;
-
   @ApiProperty({ example: 'ผู้ดูแลระบบ' })
   @IsString()
   @IsNotEmpty()

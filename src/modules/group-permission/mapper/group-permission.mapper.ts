@@ -13,7 +13,7 @@ import {
 type MenuWithActions = MenuTreeRow & {
   menu_actions: {
     id: string;
-    acl_action: string;
+    action_code: string;
     description: string | null;
   }[];
 };
@@ -101,7 +101,7 @@ function buildGroupMenuTree(
     menu_id: string;
     menu_actions: {
       id: string;
-      acl_action: string;
+      action_code: string;
       description: string | null;
     } | null;
   }[],
@@ -112,7 +112,7 @@ function buildGroupMenuTree(
   const grantedIds = new Set<string>();
   const actionsByMenu = new Map<
     string,
-    Map<string, { id: string; acl_action: string; description: string | null }>
+    Map<string, { id: string; action_code: string; description: string | null }>
   >();
 
   for (const d of details) {
@@ -141,7 +141,7 @@ function buildGroupMenuTree(
       granted: grantedIds.has(id),
       actions: actions
         ? [...actions.values()].sort((a, b) =>
-            a.acl_action.localeCompare(b.acl_action),
+            a.action_code.localeCompare(b.action_code),
           )
         : [],
       children: [],
@@ -157,7 +157,7 @@ function buildUserMenuTree(
     menu_id: string;
     menu_actions: {
       id: string;
-      acl_action: string;
+      action_code: string;
       description: string | null;
     } | null;
   }[],
@@ -191,13 +191,13 @@ function buildUserMenuTree(
   return assembleAndSort(nodes);
 }
 
-// menuId → set ของ acl_action (dedupe ข้ามกลุ่ม)
+// menuId → set ของ action_code (dedupe ข้ามกลุ่ม)
 function aggregateAclActions(
   details: {
     menu_id: string;
     menu_actions: {
       id: string;
-      acl_action: string;
+      action_code: string;
       description: string | null;
     } | null;
   }[],
@@ -205,7 +205,7 @@ function aggregateAclActions(
   const map = new Map<string, Set<string>>();
   for (const d of details) {
     if (!map.has(d.menu_id)) map.set(d.menu_id, new Set());
-    if (d.menu_actions) map.get(d.menu_id)!.add(d.menu_actions.acl_action);
+    if (d.menu_actions) map.get(d.menu_id)!.add(d.menu_actions.action_code);
   }
   return map;
 }
@@ -225,7 +225,6 @@ export function toGroupPermissionModel(
     name: gu.users.name,
     email: gu.users.email,
     profile_url: gu.users.profile_url,
-    code: gu.users.code,
     joined_at: gu.created_at,
   }));
 
@@ -234,7 +233,6 @@ export function toGroupPermissionModel(
 
   return {
     id: row.id,
-    code: row.code,
     name: row.name,
     description: row.description,
     is_system: row.is_system,
@@ -262,7 +260,7 @@ export function toUserPermissionModel(
     menu_id: string;
     menu_actions: {
       id: string;
-      acl_action: string;
+      action_code: string;
       description: string | null;
     } | null;
   }[],
@@ -309,10 +307,10 @@ export function toMenuCatalogTree(
       actions: [...m.menu_actions]
         .map((a) => ({
           id: a.id,
-          acl_action: a.acl_action,
+          action_code: a.action_code,
           description: a.description,
         }))
-        .sort((a, b) => a.acl_action.localeCompare(b.acl_action)),
+        .sort((a, b) => a.action_code.localeCompare(b.action_code)),
       children: [],
     });
   }

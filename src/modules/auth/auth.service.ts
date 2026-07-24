@@ -338,7 +338,6 @@ export class AuthService {
           password: await this.hashPassword(dto.password),
           status_id: dto.status_id,
           user_type_id: dto.user_type_id,
-          department_id: dto.department_id ?? null,
           created_by: actor?.username ?? dto.username,
           created_at: nowLocal(),
         },

@@ -22,17 +22,11 @@ export class UserModel {
   @ApiProperty({ type: RefModel })
   user_type!: RefModel;
 
-  @ApiProperty({ type: RefModel, nullable: true })
-  department!: RefModel | null;
-
   @ApiProperty()
   username!: string;
 
   @ApiProperty({ nullable: true })
   profile_url!: string | null;
-
-  @ApiProperty({ nullable: true })
-  code!: string | null;
 
   @ApiProperty()
   name!: string;

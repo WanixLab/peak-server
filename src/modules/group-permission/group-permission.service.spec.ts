@@ -12,7 +12,6 @@ import { GroupPermissionService } from './group-permission.service';
 // row เต็ม 1 กลุ่ม ตาม groupPermissionSelect (ไว้ป้อน findFirst/findMany)
 const makeGroupRow = (overrides: Record<string, unknown> = {}) => ({
   id: 'g1',
-  code: 'ADMIN',
   name: 'Admin',
   description: null,
   is_system: false,
@@ -116,14 +115,14 @@ describe('GroupPermissionService', () => {
   describe('findOne', () => {
     it('returns the full model when the group exists', async () => {
       prisma.group_permissions.findFirst.mockResolvedValueOnce(
-        makeGroupRow({ id: 'g9', code: 'OPS' }),
+        makeGroupRow({ id: 'g9', name: 'Ops' }),
       );
 
       const res = await service.findOne('g9');
 
       expect(res.success).toBe(true);
       expect(res.data!.id).toBe('g9');
-      expect(res.data!.code).toBe('OPS');
+      expect(res.data!.name).toBe('Ops');
     });
 
     it('throws NotFound (→ HTTP 404) when missing', async () => {
@@ -150,14 +149,13 @@ describe('GroupPermissionService', () => {
         {
           group_permissions: {
             id: 'g1',
-            code: 'ADMIN',
             name: 'Admin',
             group_permission_details: [
               {
                 menu_id: 'm1',
                 menu_actions: {
                   id: 'a1',
-                  acl_action: 'view',
+                  action_code: 'view',
                   description: null,
                 },
               },
@@ -167,7 +165,6 @@ describe('GroupPermissionService', () => {
         {
           group_permissions: {
             id: 'g2',
-            code: 'OPS',
             name: 'Ops',
             group_permission_details: [],
           },
@@ -199,11 +196,10 @@ describe('GroupPermissionService', () => {
 
   describe('create', () => {
     it('creates the group and returns the full model', async () => {
-      prisma.group_permissions.findUnique.mockResolvedValueOnce(null); // code ว่าง
       prisma.group_permissions.create.mockResolvedValueOnce({ id: 'g1' });
 
       const res = await service.create(
-        { code: 'NEW', name: 'New group', status_id: 's1' } as never,
+        { name: 'New group', status_id: 's1' } as never,
         actor,
       );
 
@@ -211,24 +207,11 @@ describe('GroupPermissionService', () => {
       expect(prisma.group_permissions.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            code: 'NEW',
             name: 'New group',
             created_by: 'admin',
           }),
         }),
       );
-    });
-
-    it('rejects a duplicate code with BadRequest', async () => {
-      prisma.group_permissions.findUnique.mockResolvedValueOnce({ id: 'other' });
-
-      await expect(
-        service.create(
-          { code: 'ADMIN', name: 'dup', status_id: 's1' } as never,
-          actor,
-        ),
-      ).rejects.toBeInstanceOf(BadRequestException);
-      expect(prisma.group_permissions.create).not.toHaveBeenCalled();
     });
   });
 
@@ -249,29 +232,6 @@ describe('GroupPermissionService', () => {
           data: expect.objectContaining({ name: 'Renamed', updated_by: 'admin' }),
         }),
       );
-    });
-
-    it('rejects a code that clashes with another group', async () => {
-      prisma.group_permissions.findUnique
-        .mockResolvedValueOnce({ id: 'g1', is_system: false }) // ensureExists
-        .mockResolvedValueOnce({ id: 'other' }); // clash check
-
-      await expect(
-        service.update('g1', { code: 'DUP' } as never, actor),
-      ).rejects.toBeInstanceOf(BadRequestException);
-      expect(prisma.group_permissions.update).not.toHaveBeenCalled();
-    });
-
-    it('allows keeping the same code on the same group', async () => {
-      prisma.group_permissions.findUnique
-        .mockResolvedValueOnce({ id: 'g1', is_system: false }) // ensureExists
-        .mockResolvedValueOnce({ id: 'g1' }); // clash → ตัวเอง
-      prisma.group_permissions.update.mockResolvedValueOnce({ id: 'g1' });
-
-      const res = await service.update('g1', { code: 'ADMIN' } as never, actor);
-
-      expect(res.success).toBe(true);
-      expect(prisma.group_permissions.update).toHaveBeenCalled();
     });
 
     it('throws NotFound when the group is missing', async () => {

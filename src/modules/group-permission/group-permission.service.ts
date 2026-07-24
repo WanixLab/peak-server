@@ -48,7 +48,7 @@ export class GroupPermissionService {
     const [rows, menus] = await Promise.all([
       this.prisma.group_permissions.findMany({
         where: { is_active: true },
-        orderBy: [{ is_system: 'desc' }, { code: 'asc' }],
+        orderBy: [{ is_system: 'desc' }, { name: 'asc' }],
         select: groupPermissionSelect,
       }),
       this.loadMenus(),
@@ -86,14 +86,13 @@ export class GroupPermissionService {
         group_permissions: {
           select: {
             id: true,
-            code: true,
             name: true,
             group_permission_details: {
               where: { is_active: true },
               select: {
                 menu_id: true,
                 menu_actions: {
-                  select: { id: true, acl_action: true, description: true },
+                  select: { id: true, action_code: true, description: true },
                 },
               },
             },
@@ -104,7 +103,7 @@ export class GroupPermissionService {
 
     const groups = memberships.map((m) => ({
       id: m.group_permissions.id,
-      code: m.group_permissions.code,
+      code: null,
       name: m.group_permissions.name,
     }));
     const details = memberships.flatMap(
@@ -126,7 +125,7 @@ export class GroupPermissionService {
         ...menuTreeSelect,
         menu_actions: {
           where: { is_active: true },
-          select: { id: true, acl_action: true, description: true },
+          select: { id: true, action_code: true, description: true },
         },
       },
     });
@@ -149,21 +148,12 @@ export class GroupPermissionService {
     const created = await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_CREATED,
-        description: `code=${dto.code}, name=${dto.name}`,
+        description: `name=${dto.name}`,
         actor: this.actorOf(actor),
       },
       async () => {
-        // code ต้องไม่ซ้ำ (มี unique constraint ที่ DB ด้วย — เช็คก่อนเพื่อ error สวย)
-        const existing = await this.prisma.group_permissions.findUnique({
-          where: { code: dto.code },
-          select: { id: true },
-        });
-        if (existing) {
-          throw new BadRequestException('Group permission code already exists');
-        }
         return this.prisma.group_permissions.create({
           data: {
-            code: dto.code,
             name: dto.name,
             description: dto.description ?? null,
             status_id: dto.status_id,
@@ -202,18 +192,6 @@ export class GroupPermissionService {
       },
       async () => {
         await this.ensureExists(id);
-        // ถ้าจะเปลี่ยน code ต้องไม่ชนกับกลุ่มอื่น
-        if (dto.code) {
-          const clash = await this.prisma.group_permissions.findUnique({
-            where: { code: dto.code },
-            select: { id: true },
-          });
-          if (clash && clash.id !== id) {
-            throw new BadRequestException(
-              'Group permission code already exists',
-            );
-          }
-        }
         return this.prisma.group_permissions.update({
           where: { id },
           data: {

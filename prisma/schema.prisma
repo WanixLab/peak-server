@@ -6,15 +6,59 @@ datasource db {
   provider = "postgresql"
 }
 
+// =====================================================================
+// Master Data
+// =====================================================================
+
+model statuses {
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code              String              @db.VarChar(100)
+  name              String              @db.VarChar(255)
+  description       String?
+  is_active         Boolean             @default(true)
+  created_by        String              @db.VarChar(255)
+  created_at        DateTime?           @default(now()) @db.Timestamp(6)
+  updated_by        String?             @db.VarChar(255)
+  updated_at        DateTime?           @db.Timestamp(6)
+  assignments       assignments[]
+  courses           courses[]
+  evaluation_tasks  evaluation_tasks[]
+  forms             forms[]
+  group_permissions group_permissions[]
+  rubrics           rubrics[]
+  students          students[]
+  user_auth_logs    user_auth_logs[]
+  user_types        user_types[]
+  users             User[]
+}
+
+// =====================================================================
+// Users
+// =====================================================================
+
+model user_types {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id     String          @db.Uuid
+  code          String          @db.VarChar(100)
+  name          String          @db.VarChar(500)
+  description   String?
+  is_active     Boolean         @default(true)
+  created_by    String          @db.VarChar(255)
+  created_at    DateTime?       @default(now()) @db.Timestamp(6)
+  updated_by    String?         @db.VarChar(255)
+  updated_at    DateTime?       @db.Timestamp(6)
+  statuses      statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users         User[]
+  group_members group_members[]
+}
+
 model User {
   id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   status_id              String                   @db.Uuid
   user_type_id           String                   @db.Uuid
-  department_id          String?                  @db.Uuid
   username               String                   @db.VarChar(255)
   profile_url            String?
-  code                   String?                  @db.VarChar(100)
-  name                   String                   @db.VarChar(255)
+  name                   String                   @db.VarChar(500)
   email                  String                   @db.VarChar(255)
   password               String
   failed_login_attempts  Int                      @default(0)
@@ -27,25 +71,479 @@ model User {
   created_at             DateTime?                @default(now()) @db.Timestamp(6)
   updated_by             String?                  @db.VarChar(255)
   updated_at             DateTime?                @db.Timestamp(6)
+  assignment_evaluators  assignment_evaluators[]
   group_members          group_members[]
   group_permission_users group_permission_users[]
-  projects               projects[]
+  students               students[]
   user_auth_logs         user_auth_logs[]
   user_sessions          user_sessions[]
-  departments            departments?             @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses               statuses                 @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user_types             user_types               @relation(fields: [user_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("users")
 }
 
-model audit_log_details {
-  id           BigInt     @id @default(autoincrement())
-  audit_log_id BigInt
-  field_name   String     @db.VarChar(255)
-  old_value    String?
-  new_value    String?
-  audit_logs   audit_logs @relation(fields: [audit_log_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+// =====================================================================
+// Academic Data
+// =====================================================================
+
+model faculties {
+  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                    String                    @db.VarChar(100)
+  name                    String                    @db.VarChar(500)
+  description             String?
+  is_active               Boolean                   @default(true)
+  created_by              String                    @db.VarChar(255)
+  created_at              DateTime?                 @default(now()) @db.Timestamp(6)
+  updated_by              String?                   @db.VarChar(255)
+  updated_at              DateTime?                 @db.Timestamp(6)
+  departments             departments[]
+  group_permission_scopes group_permission_scopes[]
+}
+
+model departments {
+  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  faculty_id              String                    @db.Uuid
+  code                    String                    @db.VarChar(100)
+  name                    String                    @db.VarChar(500)
+  description             String?
+  is_active               Boolean                   @default(true)
+  created_by              String                    @db.VarChar(255)
+  created_at              DateTime?                 @default(now()) @db.Timestamp(6)
+  updated_by              String?                   @db.VarChar(255)
+  updated_at              DateTime?                 @db.Timestamp(6)
+  faculties               faculties                 @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  courses                 courses[]
+  students                students[]
+  forms                   forms[]
+  group_permission_scopes group_permission_scopes[]
+}
+
+model academic_years {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  year       Int         @db.SmallInt
+  is_active  Boolean     @default(true)
+  created_by String      @db.VarChar(255)
+  created_at DateTime?   @default(now()) @db.Timestamp(6)
+  updated_by String?     @db.VarChar(255)
+  updated_at DateTime?   @db.Timestamp(6)
+  semesters  semesters[]
+}
+
+model semesters {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  academic_year_id String         @db.Uuid
+  name             String         @db.VarChar(500)
+  start_date       DateTime       @db.Date
+  end_date         DateTime       @db.Date
+  is_active        Boolean        @default(true)
+  created_by       String         @db.VarChar(255)
+  created_at       DateTime?      @default(now()) @db.Timestamp(6)
+  updated_by       String?        @db.VarChar(255)
+  updated_at       DateTime?      @db.Timestamp(6)
+  academic_years   academic_years @relation(fields: [academic_year_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model courses {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id       String          @db.Uuid
+  department_id   String          @db.Uuid
+  course_code     String          @db.VarChar(100)
+  name            String          @db.VarChar(500)
+  description     String?
+  assessment_type String          @db.VarChar(100)
+  is_active       Boolean         @default(true)
+  created_by      String          @db.VarChar(255)
+  created_at      DateTime?       @default(now()) @db.Timestamp(6)
+  updated_by      String?         @db.VarChar(255)
+  updated_at      DateTime?       @db.Timestamp(6)
+  departments     departments     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses        statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  group_members   group_members[]
+  assignments     assignments[]
+}
+
+model groups {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name               String               @db.VarChar(500)
+  description        String?
+  is_active          Boolean              @default(true)
+  created_by         String               @db.VarChar(255)
+  created_at         DateTime?            @default(now()) @db.Timestamp(6)
+  updated_by         String?              @db.VarChar(255)
+  updated_at         DateTime?            @db.Timestamp(6)
+  group_members      group_members[]
+  assignment_targets assignment_targets[]
+}
+
+model students {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id          String               @db.Uuid
+  user_id            String               @db.Uuid
+  department_id      String               @db.Uuid
+  student_code       String               @db.VarChar(100)
+  admission_year     Int                  @db.SmallInt
+  name               String               @db.VarChar(500)
+  is_active          Boolean              @default(true)
+  created_by         String               @db.VarChar(255)
+  created_at         DateTime?            @default(now()) @db.Timestamp(6)
+  updated_by         String?              @db.VarChar(255)
+  updated_at         DateTime?            @db.Timestamp(6)
+  departments        departments          @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses           statuses             @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users              User                 @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_targets assignment_targets[]
+}
+
+model group_members {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  course_id  String     @db.Uuid
+  group_id   String     @db.Uuid
+  role_id    String     @db.Uuid
+  position   String?    @db.VarChar(255)
+  user_id    String     @db.Uuid
+  is_active  Boolean    @default(true)
+  created_by String     @db.VarChar(255)
+  created_at DateTime?  @default(now()) @db.Timestamp(6)
+  updated_by String?    @db.VarChar(255)
+  updated_at DateTime?  @db.Timestamp(6)
+  courses    courses    @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  groups     groups     @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user_types user_types @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users      User       @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// =====================================================================
+// Group Permissions
+// =====================================================================
+
+model menus {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  parent_id                String?                    @db.Uuid
+  name                     String                     @db.VarChar(500)
+  path                     String?                    @db.VarChar(500)
+  icon                     String?                    @db.VarChar(100)
+  sort_order               Decimal?                   @default(1) @db.Decimal(10, 2)
+  is_active                Boolean                    @default(true)
+  created_by               String                     @db.VarChar(255)
+  created_at               DateTime?                  @default(now()) @db.Timestamp(6)
+  updated_by               String?                    @db.VarChar(255)
+  updated_at               DateTime?                  @db.Timestamp(6)
+  menus                    menus?                     @relation("menusTomenus", fields: [parent_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_menus              menus[]                    @relation("menusTomenus")
+  menu_actions             menu_actions[]
+  group_permission_details group_permission_details[]
+}
+
+model menu_actions {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  menu_id                  String                     @db.Uuid
+  action_code              String                     @db.VarChar(100)
+  description              String?
+  is_active                Boolean                    @default(true)
+  created_by               String                     @db.VarChar(255)
+  created_at               DateTime?                  @default(now()) @db.Timestamp(6)
+  updated_by               String?                    @db.VarChar(255)
+  updated_at               DateTime?                  @db.Timestamp(6)
+  menus                    menus                      @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  group_permission_details group_permission_details[]
+}
+
+model group_permissions {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id                String                     @db.Uuid
+  name                     String                     @db.VarChar(500)
+  description              String?
+  is_system                Boolean                    @default(false)
+  is_active                Boolean                    @default(true)
+  created_by               String                     @db.VarChar(255)
+  created_at               DateTime?                  @default(now()) @db.Timestamp(6)
+  updated_by               String?                    @db.VarChar(255)
+  updated_at               DateTime?                  @db.Timestamp(6)
+  statuses                 statuses                   @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  group_permission_details group_permission_details[]
+  group_permission_scopes  group_permission_scopes[]
+  group_permission_users   group_permission_users[]
+}
+
+model group_permission_details {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  group_permission_id String            @db.Uuid
+  menu_id             String            @db.Uuid
+  menu_action_id      String            @db.Uuid
+  is_active           Boolean           @default(true)
+  created_by          String            @db.VarChar(255)
+  created_at          DateTime?         @default(now()) @db.Timestamp(6)
+  updated_by          String?           @db.VarChar(255)
+  updated_at          DateTime?         @db.Timestamp(6)
+  group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  menu_actions        menu_actions      @relation(fields: [menu_action_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  menus               menus             @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model group_permission_scopes {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  group_permission_id String            @db.Uuid
+  faculty_id          String            @db.Uuid
+  department_id       String            @db.Uuid
+  is_active           Boolean           @default(true)
+  created_by          String            @db.VarChar(255)
+  created_at          DateTime?         @default(now()) @db.Timestamp(6)
+  updated_by          String?           @db.VarChar(255)
+  updated_at          DateTime?         @db.Timestamp(6)
+  departments         departments       @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  faculties           faculties         @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model group_permission_users {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String            @db.Uuid
+  group_permission_id String            @db.Uuid
+  is_active           Boolean           @default(true)
+  created_by          String            @db.VarChar(255)
+  created_at          DateTime?         @default(now()) @db.Timestamp(6)
+  updated_by          String?           @db.VarChar(255)
+  updated_at          DateTime?         @db.Timestamp(6)
+  group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users               User              @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// =====================================================================
+// Form Management
+// =====================================================================
+
+model form_categories {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String    @db.VarChar(500)
+  description String?
+  is_active   Boolean   @default(true)
+  created_by  String    @db.VarChar(255)
+  created_at  DateTime? @default(now()) @db.Timestamp(6)
+  updated_by  String?   @db.VarChar(255)
+  updated_at  DateTime? @db.Timestamp(6)
+  forms       forms[]
+}
+
+model forms {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id        String           @db.Uuid
+  department_id    String?          @db.Uuid
+  form_category_id String?          @db.Uuid
+  code             String           @db.VarChar(100)
+  name             String           @db.VarChar(500)
+  description      String?
+  form_content     Json             @db.JsonB
+  is_template      Boolean          @default(false)
+  is_private       Boolean          @default(true)
+  is_active        Boolean          @default(true)
+  created_by       String           @db.VarChar(255)
+  created_at       DateTime?        @default(now()) @db.Timestamp(6)
+  updated_by       String?          @db.VarChar(255)
+  updated_at       DateTime?        @db.Timestamp(6)
+  departments      departments?     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_categories  form_categories? @relation(fields: [form_category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses         statuses         @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubrics          rubrics[]
+  form_tag_maps    form_tag_maps[]
+  assignments      assignments[]
+}
+
+model rubrics {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  form_id         String            @db.Uuid
+  status_id       String            @db.Uuid
+  name            String            @db.VarChar(500)
+  description     String?
+  formula_type    String            @db.VarChar(255)
+  pass_threshold  Decimal           @db.Decimal(10, 2)
+  is_active       Boolean           @default(true)
+  created_by      String            @db.VarChar(255)
+  created_at      DateTime?         @default(now()) @db.Timestamp(6)
+  updated_by      String?           @db.VarChar(255)
+  updated_at      DateTime?         @db.Timestamp(6)
+  forms           forms             @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses        statuses          @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubric_criteria rubric_criteria[]
+  rubric_levels   rubric_levels[]
+}
+
+model rubric_criteria {
+  id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rubric_id                     String                          @db.Uuid
+  field_id                      String?                         @db.VarChar(500)
+  label                         String                          @db.VarChar(500)
+  weight                        Decimal                         @db.Decimal(10, 2)
+  sort_order                    Int                             @default(0)
+  is_active                     Boolean                         @default(true)
+  created_by                    String                          @db.VarChar(255)
+  created_at                    DateTime?                       @default(now()) @db.Timestamp(6)
+  updated_by                    String?                         @db.VarChar(255)
+  updated_at                    DateTime?                       @db.Timestamp(6)
+  rubrics                       rubrics                         @relation(fields: [rubric_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_evaluator_criteria assignment_evaluator_criteria[]
+}
+
+model rubric_levels {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rubric_id   String    @db.Uuid
+  score       Decimal   @db.Decimal(10, 2)
+  label       String    @db.VarChar(500)
+  description String?
+  is_active   Boolean   @default(true)
+  created_by  String    @db.VarChar(255)
+  created_at  DateTime? @default(now()) @db.Timestamp(6)
+  updated_by  String?   @db.VarChar(255)
+  updated_at  DateTime? @db.Timestamp(6)
+  rubrics     rubrics   @relation(fields: [rubric_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model form_tags {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String          @db.VarChar(500)
+  description   String?
+  is_active     Boolean         @default(true)
+  created_by    String          @db.VarChar(255)
+  created_at    DateTime?       @default(now()) @db.Timestamp(6)
+  updated_by    String?         @db.VarChar(255)
+  updated_at    DateTime?       @db.Timestamp(6)
+  form_tag_maps form_tag_maps[]
+}
+
+model form_tag_maps {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  form_id    String    @db.Uuid
+  tag_id     String    @db.Uuid
+  is_active  Boolean   @default(true)
+  created_by String    @db.VarChar(255)
+  created_at DateTime? @default(now()) @db.Timestamp(6)
+  updated_by String?   @db.VarChar(255)
+  updated_at DateTime? @db.Timestamp(6)
+  forms      forms     @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_tags  form_tags @relation(fields: [tag_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// =====================================================================
+// Assignment
+// =====================================================================
+
+model assignments {
+  id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id              String                  @db.Uuid
+  form_id                String                  @db.Uuid
+  course_id              String                  @db.Uuid
+  title                  String                  @db.VarChar(500)
+  description            String?
+  eval_type              String                  @db.VarChar(255)
+  start_date             DateTime                @db.Date
+  due_date               DateTime?               @db.Date
+  is_evaluator_anonymous Boolean                 @default(false)
+  is_active              Boolean                 @default(true)
+  created_by             String                  @db.VarChar(255)
+  created_at             DateTime?               @default(now()) @db.Timestamp(6)
+  updated_by             String?                 @db.VarChar(255)
+  updated_at             DateTime?               @db.Timestamp(6)
+  courses                courses                 @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  forms                  forms                   @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses               statuses                @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_evaluators  assignment_evaluators[]
+  assignment_targets     assignment_targets[]
+}
+
+model assignment_evaluators {
+  id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id                 String                          @db.Uuid
+  user_id                       String                          @db.Uuid
+  is_active                     Boolean                         @default(true)
+  created_by                    String                          @db.VarChar(255)
+  created_at                    DateTime?                       @default(now()) @db.Timestamp(6)
+  updated_by                    String?                         @db.VarChar(255)
+  updated_at                    DateTime?                       @db.Timestamp(6)
+  assignments                   assignments                     @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                         User                            @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_evaluator_criteria assignment_evaluator_criteria[]
+  evaluation_tasks              evaluation_tasks[]
+}
+
+model assignment_targets {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id    String             @db.Uuid
+  student_id       String?            @db.Uuid
+  group_id         String?            @db.Uuid
+  is_active        Boolean            @default(true)
+  created_by       String             @db.VarChar(255)
+  created_at       DateTime?          @default(now()) @db.Timestamp(6)
+  updated_by       String?            @db.VarChar(255)
+  updated_at       DateTime?          @db.Timestamp(6)
+  assignments      assignments        @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  groups           groups?            @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  students         students?          @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evaluation_tasks evaluation_tasks[]
+}
+
+model assignment_evaluator_criteria {
+  id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_evaluator_id String                @db.Uuid
+  rubric_criteria_id      String                @db.Uuid
+  is_active               Boolean               @default(true)
+  created_by              String                @db.VarChar(255)
+  created_at              DateTime?             @default(now()) @db.Timestamp(6)
+  updated_by              String?               @db.VarChar(255)
+  updated_at              DateTime?             @db.Timestamp(6)
+  assignment_evaluators   assignment_evaluators @relation(fields: [assignment_evaluator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubric_criteria         rubric_criteria       @relation(fields: [rubric_criteria_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// =====================================================================
+// Evaluation
+// =====================================================================
+
+model evaluation_tasks {
+  id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id               String                @db.Uuid
+  assignment_evaluator_id String                @db.Uuid
+  assignment_target_id    String                @db.Uuid
+  answers_json            Json?                 @db.JsonB
+  score_percent           Decimal?              @db.Decimal(10, 2)
+  submitted_at            DateTime?             @db.Timestamp(6)
+  is_active               Boolean               @default(true)
+  created_by              String                @db.VarChar(255)
+  created_at              DateTime?             @default(now()) @db.Timestamp(6)
+  updated_by              String?               @db.VarChar(255)
+  updated_at              DateTime?             @db.Timestamp(6)
+  assignment_evaluators   assignment_evaluators @relation(fields: [assignment_evaluator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_targets      assignment_targets    @relation(fields: [assignment_target_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses                statuses              @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// =====================================================================
+// Audit Log
+// =====================================================================
+
+model user_sessions {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String    @db.Uuid
+  refresh_token  String
+  ip_address     String?   @db.VarChar(100)
+  user_agent     String?
+  issued_at      DateTime  @default(now()) @db.Timestamp(6)
+  expires_at     DateTime  @db.Timestamp(6)
+  revoked_at     DateTime? @db.Timestamp(6)
+  revoked_reason String?   @db.VarChar(100)
+  users          User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model user_auth_logs {
+  id          BigInt   @id @default(autoincrement())
+  status_id   String   @db.Uuid
+  user_id     String?  @db.Uuid
+  action      String   @db.VarChar(100)
+  fail_reason String?  @db.VarChar(255)
+  ip_address  String?  @db.VarChar(100)
+  user_agent  String?
+  created_at  DateTime @default(now()) @db.Timestamp(6)
+  statuses    statuses @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users       User?    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model audit_logs {
@@ -67,273 +565,11 @@ model audit_logs {
   audit_log_details audit_log_details[]
 }
 
-model course_years {
-  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id   String     @db.Uuid
-  course_id   String     @db.Uuid
-  year        String     @db.VarChar(100)
-  description String?
-  is_active   Boolean    @default(true)
-  created_by  String     @db.VarChar(255)
-  created_at  DateTime?  @default(now()) @db.Timestamp(6)
-  updated_by  String?    @db.VarChar(255)
-  updated_at  DateTime?  @db.Timestamp(6)
-  courses     courses    @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses    statuses   @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  groups      groups[]
-  projects    projects[]
-}
-
-model courses {
-  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id     String          @db.Uuid
-  department_id String          @db.Uuid
-  code          String          @db.VarChar(100)
-  name          String          @db.VarChar(255)
-  description   String?
-  is_active     Boolean         @default(true)
-  created_by    String          @db.VarChar(255)
-  created_at    DateTime?       @default(now()) @db.Timestamp(6)
-  updated_by    String?         @db.VarChar(255)
-  updated_at    DateTime?       @db.Timestamp(6)
-  course_years  course_years[]
-  departments   departments     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses      statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  group_members group_members[]
-}
-
-model departments {
-  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id                String                     @db.Uuid
-  code                     String                     @db.VarChar(100)
-  name                     String                     @db.VarChar(255)
-  description              String?
-  is_active                Boolean                    @default(true)
-  created_by               String                     @db.VarChar(255)
-  created_at               DateTime?                  @default(now()) @db.Timestamp(6)
-  updated_by               String?                    @db.VarChar(255)
-  updated_at               DateTime?                  @db.Timestamp(6)
-  courses                  courses[]
-  statuses                 statuses                   @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  group_permission_scropes group_permission_scropes[]
-  users                    User[]
-}
-
-model group_members {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  course_id  String    @db.Uuid
-  group_id   String    @db.Uuid
-  user_id    String    @db.Uuid
-  role       String    @default("MEMBER") @db.VarChar(100)
-  is_active  Boolean   @default(true)
-  created_by String    @db.VarChar(255)
-  created_at DateTime? @default(now()) @db.Timestamp(6)
-  updated_by String?   @db.VarChar(255)
-  updated_at DateTime? @db.Timestamp(6)
-  courses    courses   @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  groups     groups    @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users      User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model group_permission_details {
-  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  group_permission_id String            @db.Uuid
-  menu_id             String            @db.Uuid
-  menu_action_id      String            @db.Uuid
-  is_active           Boolean           @default(true)
-  created_by          String            @db.VarChar(255)
-  created_at          DateTime?         @default(now()) @db.Timestamp(6)
-  updated_by          String?           @db.VarChar(255)
-  updated_at          DateTime?         @db.Timestamp(6)
-  group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  menu_actions        menu_actions      @relation(fields: [menu_action_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  menus               menus             @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model group_permission_scropes {
-  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  group_permission_id String            @db.Uuid
-  department_id       String            @db.Uuid
-  is_active           Boolean           @default(true)
-  created_by          String            @db.VarChar(255)
-  created_at          DateTime?         @default(now()) @db.Timestamp(6)
-  updated_by          String?           @db.VarChar(255)
-  updated_at          DateTime?         @db.Timestamp(6)
-  departments         departments       @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model group_permission_segments {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  module_name String    @db.VarChar(255)
-  module_id   String    @db.Uuid
-  department  String    @db.VarChar(255)
-  user_type   String    @db.VarChar(255)
-  is_active   Boolean   @default(true)
-  created_by  String    @db.VarChar(255)
-  created_at  DateTime? @default(now()) @db.Timestamp(6)
-  updated_by  String?   @db.VarChar(255)
-  updated_at  DateTime? @db.Timestamp(6)
-}
-
-model group_permission_users {
-  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id             String            @db.Uuid
-  group_permission_id String            @db.Uuid
-  is_active           Boolean           @default(true)
-  created_by          String            @db.VarChar(255)
-  created_at          DateTime?         @default(now()) @db.Timestamp(6)
-  updated_by          String?           @db.VarChar(255)
-  updated_at          DateTime?         @db.Timestamp(6)
-  group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users               User              @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model group_permissions {
-  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id                String                     @db.Uuid
-  code                     String                     @unique @db.VarChar(100)
-  name                     String                     @db.VarChar(255)
-  description              String?
-  is_system                Boolean                    @default(false)
-  is_active                Boolean                    @default(true)
-  created_by               String                     @db.VarChar(255)
-  created_at               DateTime?                  @default(now()) @db.Timestamp(6)
-  updated_by               String?                    @db.VarChar(255)
-  updated_at               DateTime?                  @db.Timestamp(6)
-  group_permission_details group_permission_details[]
-  group_permission_scropes group_permission_scropes[]
-  group_permission_users   group_permission_users[]
-  statuses                 statuses                   @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model groups {
-  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id      String          @db.Uuid
-  course_year_id String?         @db.Uuid
-  name           String          @db.VarChar(255)
-  description    String?
-  is_active      Boolean         @default(true)
-  created_by     String          @db.VarChar(255)
-  created_at     DateTime?       @default(now()) @db.Timestamp(6)
-  updated_by     String?         @db.VarChar(255)
-  updated_at     DateTime?       @db.Timestamp(6)
-  group_members  group_members[]
-  course_years   course_years?   @relation(fields: [course_year_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses       statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  projects       projects[]
-}
-
-model menu_actions {
-  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  menu_id                  String                     @db.Uuid
-  acl_action               String                     @db.VarChar(100)
-  description              String?
-  is_active                Boolean                    @default(true)
-  created_by               String                     @db.VarChar(255)
-  created_at               DateTime?                  @default(now()) @db.Timestamp(6)
-  updated_by               String?                    @db.VarChar(255)
-  updated_at               DateTime?                  @db.Timestamp(6)
-  group_permission_details group_permission_details[]
-  menus                    menus                      @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model menus {
-  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  parent_id                String?                    @db.Uuid
-  name                     String                     @db.VarChar(255)
-  path                     String?                    @db.VarChar(255)
-  icon                     String?                    @db.VarChar(100)
-  sort_order               Decimal?                   @default(1) @db.Decimal(10, 2)
-  is_active                Boolean                    @default(true)
-  created_by               String                     @db.VarChar(255)
-  created_at               DateTime?                  @default(now()) @db.Timestamp(6)
-  updated_by               String?                    @db.VarChar(255)
-  updated_at               DateTime?                  @db.Timestamp(6)
-  group_permission_details group_permission_details[]
-  menu_actions             menu_actions[]
-  menus                    menus?                     @relation("menusTomenus", fields: [parent_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  other_menus              menus[]                    @relation("menusTomenus")
-}
-
-model projects {
-  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id      String        @db.Uuid
-  course_year_id String?       @db.Uuid
-  group_id       String?       @db.Uuid
-  owner_id       String?       @db.Uuid
-  code           String        @db.VarChar(100)
-  name           String        @db.VarChar(255)
-  description    String?
-  is_active      Boolean       @default(true)
-  created_by     String        @db.VarChar(255)
-  created_at     DateTime?     @default(now()) @db.Timestamp(6)
-  updated_by     String?       @db.VarChar(255)
-  updated_at     DateTime?     @db.Timestamp(6)
-  course_years   course_years? @relation(fields: [course_year_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  groups         groups?       @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users          User?         @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses       statuses      @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model statuses {
-  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code              String              @db.VarChar(100)
-  name              String              @db.VarChar(255)
-  description       String?
-  is_active         Boolean             @default(true)
-  created_by        String              @db.VarChar(255)
-  created_at        DateTime?           @default(now()) @db.Timestamp(6)
-  updated_by        String?             @db.VarChar(255)
-  updated_at        DateTime?           @db.Timestamp(6)
-  course_years      course_years[]
-  courses           courses[]
-  departments       departments[]
-  group_permissions group_permissions[]
-  groups            groups[]
-  projects          projects[]
-  user_auth_logs    user_auth_logs[]
-  user_types        user_types[]
-  users             User[]
-}
-
-model user_auth_logs {
-  id          BigInt   @id @default(autoincrement())
-  status_id   String   @db.Uuid
-  user_id     String?  @db.Uuid
-  action      String   @db.VarChar(100)
-  fail_reason String?  @db.VarChar(255)
-  ip_address  String?  @db.VarChar(100)
-  user_agent  String?
-  created_at  DateTime @default(now()) @db.Timestamp(6)
-  statuses    statuses @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users       User?    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model user_sessions {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id        String    @db.Uuid
-  refresh_token  String
-  ip_address     String?   @db.VarChar(100)
-  user_agent     String?
-  issued_at      DateTime  @default(now()) @db.Timestamp(6)
-  expires_at     DateTime  @db.Timestamp(6)
-  revoked_at     DateTime? @db.Timestamp(6)
-  revoked_reason String?   @db.VarChar(100)
-  users          User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
-
-model user_types {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id   String    @db.Uuid
-  code        String    @db.VarChar(100)
-  name        String    @db.VarChar(255)
-  description String?
-  is_active   Boolean   @default(true)
-  created_by  String    @db.VarChar(255)
-  created_at  DateTime? @default(now()) @db.Timestamp(6)
-  updated_by  String?   @db.VarChar(255)
-  updated_at  DateTime? @db.Timestamp(6)
-  statuses    statuses  @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users       User[]
+model audit_log_details {
+  id           BigInt     @id @default(autoincrement())
+  audit_log_id BigInt
+  field_name   String     @db.VarChar(255)
+  old_value    String?
+  new_value    String?
+  audit_logs   audit_logs @relation(fields: [audit_log_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }

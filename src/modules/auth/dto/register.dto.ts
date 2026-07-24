@@ -1,8 +1,7 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import {
   IsEmail,
   IsNotEmpty,
-  IsOptional,
   IsString,
   IsUUID,
   MinLength,
@@ -35,9 +34,4 @@ export class RegisterDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   user_type_id!: string;
-
-  @ApiPropertyOptional({ format: 'uuid' })
-  @IsOptional()
-  @IsUUID()
-  department_id?: string;
 }

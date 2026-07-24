@@ -7,7 +7,6 @@ const groupUserSelect = {
   name: true,
   email: true,
   profile_url: true,
-  code: true,
 } satisfies Prisma.UserSelect;
 
 // menu 1 ตัว (ไว้ประกอบเป็น tree) — เอาข้อมูลที่หน้าบ้านใช้ render เมนู
@@ -23,7 +22,7 @@ const menuRefSelect = {
 // menu action 1 ตัว (menu function เช่น view / create / edit / delete)
 const menuActionRefSelect = {
   id: true,
-  acl_action: true,
+  action_code: true,
   description: true,
 } satisfies Prisma.menu_actionsSelect;
 
@@ -35,7 +34,6 @@ const menuActionRefSelect = {
  */
 export const groupPermissionSelect = {
   id: true,
-  code: true,
   name: true,
   description: true,
   is_system: true,

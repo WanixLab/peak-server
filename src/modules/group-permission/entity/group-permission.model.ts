@@ -21,8 +21,8 @@ export class MenuActionModel {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ example: 'view', description: 'รหัส action (acl_action)' })
-  acl_action!: string;
+  @ApiProperty({ example: 'view', description: 'รหัส action (action_code)' })
+  action_code!: string;
 
   @ApiProperty({ nullable: true })
   description!: string | null;
@@ -44,9 +44,6 @@ export class GroupMemberModel {
 
   @ApiProperty({ nullable: true })
   profile_url!: string | null;
-
-  @ApiProperty({ nullable: true })
-  code!: string | null;
 
   @ApiProperty({
     type: String,
@@ -112,9 +109,6 @@ export class GroupPermissionSummaryModel {
 export class GroupPermissionModel {
   @ApiProperty({ format: 'uuid' })
   id!: string;
-
-  @ApiProperty({ nullable: true })
-  code!: string | null;
 
   @ApiProperty()
   name!: string;
@@ -185,7 +179,7 @@ export class UserMenuNodeModel {
     type: String,
     isArray: true,
     example: ['view', 'create', 'edit'],
-    description: 'action ที่ทำได้บนเมนูนี้ (acl_action)',
+    description: 'action ที่ทำได้บนเมนูนี้ (action_code)',
   })
   actions!: string[];
 

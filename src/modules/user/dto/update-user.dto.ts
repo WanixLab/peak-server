@@ -27,11 +27,6 @@ export class UpdateUserDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  code?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
   profile_url?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
@@ -43,11 +38,6 @@ export class UpdateUserDto {
   @IsOptional()
   @IsUUID()
   user_type_id?: string;
-
-  @ApiPropertyOptional({ format: 'uuid' })
-  @IsOptional()
-  @IsUUID()
-  department_id?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
