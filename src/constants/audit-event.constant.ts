@@ -11,6 +11,7 @@ import { AUDIT_ACTION_TYPE, AuditActionType } from './audit.constant';
 export const AUDIT_MODULE = {
   USER: 'User Management',
   GROUP_PERMISSION: 'Group Permission',
+  ACADEMIC_DATA: 'Academic Data',
 } as const;
 export type AuditModuleCode = keyof typeof AUDIT_MODULE;
 
@@ -88,6 +89,62 @@ export const AUDIT_EVENT = {
     moduleName: AUDIT_MODULE.GROUP_PERMISSION,
     actionType: AUDIT_ACTION_TYPE.UPDATE,
     entityType: 'group_permission',
+  },
+  GROUP_PERMISSION_SCOPES_UPDATED: {
+    eventCode: 'GROUP_PERMISSION_SCOPES_UPDATED',
+    eventName: 'Update group permission scopes',
+    moduleCode: 'GROUP_PERMISSION',
+    moduleName: AUDIT_MODULE.GROUP_PERMISSION,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'group_permission',
+  },
+  FACULTY_CREATED: {
+    eventCode: 'FACULTY_CREATED',
+    eventName: 'Create faculty',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.CREATE,
+    entityType: 'faculty',
+  },
+  FACULTY_UPDATED: {
+    eventCode: 'FACULTY_UPDATED',
+    eventName: 'Update faculty',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'faculty',
+  },
+  FACULTY_DELETED: {
+    eventCode: 'FACULTY_DELETED',
+    eventName: 'Delete faculty',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.DELETE,
+    entityType: 'faculty',
+  },
+  DEPARTMENT_CREATED: {
+    eventCode: 'DEPARTMENT_CREATED',
+    eventName: 'Create department',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.CREATE,
+    entityType: 'department',
+  },
+  DEPARTMENT_UPDATED: {
+    eventCode: 'DEPARTMENT_UPDATED',
+    eventName: 'Update department',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'department',
+  },
+  DEPARTMENT_DELETED: {
+    eventCode: 'DEPARTMENT_DELETED',
+    eventName: 'Delete department',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.DELETE,
+    entityType: 'department',
   },
 } as const satisfies Record<string, AuditEventDef>;
 

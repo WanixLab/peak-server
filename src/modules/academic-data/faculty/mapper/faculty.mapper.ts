@@ -1,0 +1,16 @@
+import { FacultyModel } from '../entity/faculty.model';
+import { FacultyRow } from '../select/faculty.select';
+
+export function toFacultyModel(row: FacultyRow): FacultyModel {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    description: row.description,
+    is_active: row.is_active,
+    created_by: row.created_by,
+    created_at: row.created_at,
+    updated_by: row.updated_by,
+    updated_at: row.updated_at,
+  };
+}

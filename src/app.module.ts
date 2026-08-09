@@ -12,7 +12,7 @@ import { HttpExceptionFilter } from './response/filters/http-exception.filter';
 
 // Feature modules (16)
 import { AuthModule } from './modules/auth/auth.module';
-import { OrganizationModule } from './modules/organization/organization.module';
+import { AcademicDataModule } from './modules/academic-data/academic-data.module';
 import { SubjectModule } from './modules/subject/subject.module';
 import { UserModule } from './modules/user/user.module';
 import { GroupPermissionModule } from './modules/group-permission/group-permission.module';
@@ -59,7 +59,7 @@ import { NotificationModule } from './modules/notification/notification.module';
 
     // 16 feature modules
     AuthModule,
-    OrganizationModule,
+    AcademicDataModule,
     SubjectModule,
     UserModule,
     GroupPermissionModule,
