@@ -8,7 +8,7 @@ export class ExportReportController {
   constructor(private readonly exportReportService: ExportReportService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.exportReportService.ping();
   }
 }

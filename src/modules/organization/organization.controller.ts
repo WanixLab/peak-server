@@ -8,7 +8,7 @@ export class OrganizationController {
   constructor(private readonly organizationService: OrganizationService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.organizationService.ping();
   }
 }

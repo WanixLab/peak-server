@@ -107,8 +107,8 @@ describe('AuthService', () => {
       identifier: 'a@b.com',
       password: 'password123',
     });
-    expect(result).toHaveProperty('accessToken');
-    expect(result).toHaveProperty('refreshToken');
+    expect(result.data).toHaveProperty('accessToken');
+    expect(result.data).toHaveProperty('refreshToken');
     expect(prisma.user_sessions.create).toHaveBeenCalled();
   });
 });

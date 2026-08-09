@@ -8,7 +8,7 @@ export class ViewScoreController {
   constructor(private readonly viewScoreService: ViewScoreService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.viewScoreService.ping();
   }
 }

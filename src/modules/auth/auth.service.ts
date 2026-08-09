@@ -25,6 +25,7 @@ import {
   toLocalTime,
 } from '../../common/time.util';
 import { PrismaService } from '../../database/prisma.service';
+import { ServiceResponse } from '../../response';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import type { AuthUser } from './decorators/current-user.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -184,16 +185,19 @@ export class AuthService {
     await this.logAuth(AUTH_ACTION.LOGIN_SUCCESS, { userId: user.id, meta });
 
     // ส่งข้อมูล user กลับไปด้วย เพื่อให้ NextAuth ใช้สร้าง session ได้เลย
-    return {
-      user: {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-        email: user.email,
+    return ServiceResponse.ok(
+      {
+        user: {
+          id: user.id,
+          username: user.username,
+          name: user.name,
+          email: user.email,
+        },
+        ...tokens,
+        expiresIn: sessionSec,
       },
-      ...tokens,
-      expiresIn: sessionSec,
-    };
+      'Login successful',
+    );
   }
 
   async refresh(refreshToken: string, meta: RequestMeta = {}) {
@@ -237,7 +241,7 @@ export class AuthService {
         user_agent: meta.userAgent,
       },
     });
-    return tokens;
+    return ServiceResponse.ok(tokens, 'Token refreshed successfully');
   }
 
   async logout(userId: string): Promise<void> {
@@ -270,7 +274,10 @@ export class AuthService {
     });
     await this.logAuth(AUTH_ACTION.ACCOUNT_LOCKED, { userId, meta: {} });
 
-    return { userId, lockedUntil };
+    return ServiceResponse.ok(
+      { userId, lockedUntil },
+      'Account locked successfully',
+    );
   }
 
   /**
@@ -285,7 +292,10 @@ export class AuthService {
     });
     await this.logAuth(AUTH_ACTION.ACCOUNT_UNLOCKED, { userId, meta: {} });
 
-    return { userId, lockedUntil: null };
+    return ServiceResponse.ok(
+      { userId, lockedUntil: null },
+      'Account unlocked successfully',
+    );
   }
 
   private async ensureUserExists(userId: string): Promise<void> {
@@ -351,7 +361,7 @@ export class AuthService {
         // public: เติม id ของ user ที่เพิ่งสร้างให้ actor
         actor: base.actor.id ? base.actor : { ...base.actor, id: user.id },
       });
-      return user;
+      return ServiceResponse.created(user, 'User registered successfully');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await this.auditLog.record({
@@ -397,7 +407,7 @@ export class AuthService {
   async verifyPassword(
     userId: string,
     password: string,
-  ): Promise<{ valid: true }> {
+  ): Promise<ServiceResponse<{ valid: true }>> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, is_active: true },
       select: { password: true },
@@ -409,7 +419,10 @@ export class AuthService {
     if (!ok) {
       throw new UnauthorizedException('Invalid password');
     }
-    return { valid: true };
+    return ServiceResponse.ok(
+      { valid: true },
+      'Password verified successfully',
+    );
   }
 
   // --- Password helpers (จุดเดียวสำหรับ hash/compare) -----------------------

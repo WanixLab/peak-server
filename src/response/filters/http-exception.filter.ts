@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { ServiceResponse } from './serviceResponse';
+import { ServiceResponse } from '../dto/service-response.dto';
 
 /**
  * แปลง exception ทุกชนิดให้ตอบกลับในรูป `ServiceResponse` เดียวกับ success

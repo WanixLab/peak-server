@@ -10,7 +10,7 @@ export class TemplateLibraryController {
   ) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.templateLibraryService.ping();
   }
 }

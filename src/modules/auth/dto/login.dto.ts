@@ -3,7 +3,7 @@ import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty({
-    example: 'john.doe',
+    example: 'developer.user',
     description: 'Username หรือ email ก็ได้',
   })
   @IsString()

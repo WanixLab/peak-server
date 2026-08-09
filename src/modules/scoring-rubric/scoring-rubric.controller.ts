@@ -8,7 +8,7 @@ export class ScoringRubricController {
   constructor(private readonly scoringRubricService: ScoringRubricService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.scoringRubricService.ping();
   }
 }

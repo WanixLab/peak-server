@@ -8,7 +8,7 @@ export class EvaluationController {
   constructor(private readonly evaluationService: EvaluationService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.evaluationService.ping();
   }
 }

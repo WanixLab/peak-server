@@ -10,7 +10,7 @@ export class EvaluatorAssignmentController {
   ) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.evaluatorAssignmentService.ping();
   }
 }

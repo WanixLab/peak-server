@@ -7,10 +7,9 @@ const TIMESTAMP_FORMAT = 'yyyy-MM-dd HH:mm:ss';
 /**
  * มาตรฐาน response envelope ของทุก API ในระบบ
  *
- * ใช้ได้ 2 แบบ:
- * 1) ให้ service สร้างและระบุ type เอง เช่น `ServiceResponse<UserModel[]>`
- *    แล้ว return ออกมา — `ResponseInterceptor` จะปล่อยผ่านโดยไม่ห่อซ้ำ
- * 2) return "data ดิบ" จาก controller — interceptor จะห่อเป็น ServiceResponse ให้เอง
+ * ทุก service ต้องสร้างและ return เองเสมอ เช่น `ServiceResponse<UserModel[]>`
+ * ผ่าน `ServiceResponse.ok(...)` — ไม่มี interceptor auto-wrap ให้
+ * (เพื่อให้ปรับหน้าตา response ต่อ endpoint ได้อิสระ)
  *
  * ตัวอย่างผลลัพธ์:
  * {
@@ -62,7 +61,10 @@ export class ServiceResponse<T = unknown> {
   }
 
   /** ตอบกลับกรณีเกิดข้อผิดพลาด (ปกติ `HttpExceptionFilter` จะเรียกให้เอง) */
-  static fail<T = null>(message: string, data: T | null = null): ServiceResponse<T> {
+  static fail<T = null>(
+    message: string,
+    data: T | null = null,
+  ): ServiceResponse<T> {
     return new ServiceResponse<T>(false, message, data);
   }
 }

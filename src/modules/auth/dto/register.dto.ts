@@ -8,16 +8,16 @@ import {
 } from 'class-validator';
 
 export class RegisterDto {
-  @ApiProperty({ example: 'john.doe' })
+  @ApiProperty({ example: 'developer.user' })
   @IsString()
   @IsNotEmpty()
   username!: string;
 
-  @ApiProperty({ example: 'john@example.com' })
+  @ApiProperty({ example: 'developer@example.com' })
   @IsEmail()
   email!: string;
 
-  @ApiProperty({ example: 'John Doe' })
+  @ApiProperty({ example: 'Developer User' })
   @IsString()
   @IsNotEmpty()
   name!: string;

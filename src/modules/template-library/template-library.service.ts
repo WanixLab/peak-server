@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { ServiceResponse } from '../../response';
 
 @Injectable()
 export class TemplateLibraryService {
   // TODO: implement template-library business logic
-  ping(): string {
-    return 'template-library service is alive';
+  ping(): ServiceResponse<string> {
+    return ServiceResponse.ok('template-library service is alive');
   }
 }

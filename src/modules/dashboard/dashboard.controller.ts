@@ -8,7 +8,7 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.dashboardService.ping();
   }
 }

@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { ServiceResponse } from '../../response';
 
 @Injectable()
 export class CommentService {
   // TODO: implement comment business logic
-  ping(): string {
-    return 'comment service is alive';
+  ping(): ServiceResponse<string> {
+    return ServiceResponse.ok('comment service is alive');
   }
 }

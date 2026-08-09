@@ -1,6 +1,6 @@
 import { Type, applyDecorators } from '@nestjs/common';
 import { ApiExtraModels, ApiOkResponse, getSchemaPath } from '@nestjs/swagger';
-import { ServiceResponse } from './serviceResponse';
+import { ServiceResponse } from '../dto/service-response.dto';
 
 interface ApiServiceResponseOptions {
   /** คืนค่าเป็น array ของ model หรือไม่ */

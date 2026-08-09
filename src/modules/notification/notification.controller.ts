@@ -8,7 +8,7 @@ export class NotificationController {
   constructor(private readonly notificationService: NotificationService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.notificationService.ping();
   }
 }

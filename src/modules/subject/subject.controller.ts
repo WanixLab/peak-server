@@ -8,7 +8,7 @@ export class SubjectController {
   constructor(private readonly subjectService: SubjectService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.subjectService.ping();
   }
 }

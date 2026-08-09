@@ -8,7 +8,7 @@ export class FormBuilderController {
   constructor(private readonly formBuilderService: FormBuilderService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.formBuilderService.ping();
   }
 }

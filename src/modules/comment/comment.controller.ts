@@ -8,7 +8,7 @@ export class CommentController {
   constructor(private readonly commentService: CommentService) {}
 
   @Get('health')
-  health(): string {
+  health() {
     return this.commentService.ping();
   }
 }
