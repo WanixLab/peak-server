@@ -1,18 +1,15 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
 }
 
-// =====================================================================
-// Master Data
-// =====================================================================
-
 model statuses {
   id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code              String              @db.VarChar(100)
+  code              String              @unique(map: "uq_statuses_code", where: raw("(is_active = true)")) @db.VarChar(100)
   name              String              @db.VarChar(255)
   description       String?
   is_active         Boolean             @default(true)
@@ -32,14 +29,10 @@ model statuses {
   users             User[]
 }
 
-// =====================================================================
-// Users
-// =====================================================================
-
 model user_types {
   id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   status_id     String          @db.Uuid
-  code          String          @db.VarChar(100)
+  code          String          @unique(map: "uq_user_types_code", where: raw("(is_active = true)")) @db.VarChar(100)
   name          String          @db.VarChar(500)
   description   String?
   is_active     Boolean         @default(true)
@@ -47,19 +40,21 @@ model user_types {
   created_at    DateTime?       @default(now()) @db.Timestamp(6)
   updated_by    String?         @db.VarChar(255)
   updated_at    DateTime?       @db.Timestamp(6)
+  group_members group_members[]
   statuses      statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users         User[]
-  group_members group_members[]
+
+  @@index([status_id], map: "idx_user_types_status_id")
 }
 
 model User {
   id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   status_id              String                   @db.Uuid
   user_type_id           String                   @db.Uuid
-  username               String                   @db.VarChar(255)
+  username               String                   @unique(map: "uq_users_username", where: raw("(is_active = true)")) @db.VarChar(255)
   profile_url            String?
   name                   String                   @db.VarChar(500)
-  email                  String                   @db.VarChar(255)
+  email                  String                   @unique(map: "uq_users_email", where: raw("(is_active = true)")) @db.VarChar(255)
   password               String
   failed_login_attempts  Int                      @default(0)
   locked_until           DateTime?                @db.Timestamp(6)
@@ -74,22 +69,20 @@ model User {
   assignment_evaluators  assignment_evaluators[]
   group_members          group_members[]
   group_permission_users group_permission_users[]
-  students               students[]
+  students               students?
   user_auth_logs         user_auth_logs[]
   user_sessions          user_sessions[]
   statuses               statuses                 @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user_types             user_types               @relation(fields: [user_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([status_id], map: "idx_users_status_id")
+  @@index([user_type_id], map: "idx_users_user_type_id")
   @@map("users")
 }
 
-// =====================================================================
-// Academic Data
-// =====================================================================
-
 model faculties {
   id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code                    String                    @db.VarChar(100)
+  code                    String                    @unique(map: "uq_faculties_code", where: raw("(is_active = true)")) @db.VarChar(100)
   name                    String                    @db.VarChar(500)
   description             String?
   is_active               Boolean                   @default(true)
@@ -112,16 +105,19 @@ model departments {
   created_at              DateTime?                 @default(now()) @db.Timestamp(6)
   updated_by              String?                   @db.VarChar(255)
   updated_at              DateTime?                 @db.Timestamp(6)
-  faculties               faculties                 @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   courses                 courses[]
-  students                students[]
+  faculties               faculties                 @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   forms                   forms[]
   group_permission_scopes group_permission_scopes[]
+  students                students[]
+
+  @@unique([faculty_id, code], map: "uq_departments_faculty_id_code", where: raw("(is_active = true)"))
+  @@index([faculty_id], map: "idx_departments_faculty_id")
 }
 
 model academic_years {
   id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  year       Int         @db.SmallInt
+  year       Int         @unique(map: "uq_academic_years_year", where: raw("(is_active = true)")) @db.SmallInt
   is_active  Boolean     @default(true)
   created_by String      @db.VarChar(255)
   created_at DateTime?   @default(now()) @db.Timestamp(6)
@@ -142,13 +138,15 @@ model semesters {
   updated_by       String?        @db.VarChar(255)
   updated_at       DateTime?      @db.Timestamp(6)
   academic_years   academic_years @relation(fields: [academic_year_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([academic_year_id], map: "idx_semesters_academic_year_id")
 }
 
 model courses {
   id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   status_id       String          @db.Uuid
   department_id   String          @db.Uuid
-  course_code     String          @db.VarChar(100)
+  course_code     String          @unique(map: "uq_courses_course_code", where: raw("(is_active = true)")) @db.VarChar(100)
   name            String          @db.VarChar(500)
   description     String?
   assessment_type String          @db.VarChar(100)
@@ -157,10 +155,12 @@ model courses {
   created_at      DateTime?       @default(now()) @db.Timestamp(6)
   updated_by      String?         @db.VarChar(255)
   updated_at      DateTime?       @db.Timestamp(6)
+  assignments     assignments[]
   departments     departments     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses        statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   group_members   group_members[]
-  assignments     assignments[]
+
+  @@index([status_id], map: "idx_courses_status_id")
 }
 
 model groups {
@@ -172,16 +172,16 @@ model groups {
   created_at         DateTime?            @default(now()) @db.Timestamp(6)
   updated_by         String?              @db.VarChar(255)
   updated_at         DateTime?            @db.Timestamp(6)
-  group_members      group_members[]
   assignment_targets assignment_targets[]
+  group_members      group_members[]
 }
 
 model students {
   id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   status_id          String               @db.Uuid
-  user_id            String               @db.Uuid
+  user_id            String               @unique(map: "uq_students_user_id", where: raw("(is_active = true)")) @db.Uuid
   department_id      String               @db.Uuid
-  student_code       String               @db.VarChar(100)
+  student_code       String               @unique(map: "uq_students_student_code", where: raw("(is_active = true)")) @db.VarChar(100)
   admission_year     Int                  @db.SmallInt
   name               String               @db.VarChar(500)
   is_active          Boolean              @default(true)
@@ -189,10 +189,13 @@ model students {
   created_at         DateTime?            @default(now()) @db.Timestamp(6)
   updated_by         String?              @db.VarChar(255)
   updated_at         DateTime?            @db.Timestamp(6)
+  assignment_targets assignment_targets[]
   departments        departments          @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses           statuses             @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users              User                 @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  assignment_targets assignment_targets[]
+
+  @@index([department_id], map: "idx_students_department_id")
+  @@index([status_id], map: "idx_students_status_id")
 }
 
 model group_members {
@@ -211,11 +214,13 @@ model group_members {
   groups     groups     @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user_types user_types @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users      User       @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
 
-// =====================================================================
-// Group Permissions
-// =====================================================================
+  @@unique([group_id, user_id, course_id], map: "uq_group_members_group_user_course", where: raw("(is_active = true)"))
+  @@index([course_id], map: "idx_group_members_course_id")
+  @@index([group_id], map: "idx_group_members_group_id")
+  @@index([role_id], map: "idx_group_members_role_id")
+  @@index([user_id], map: "idx_group_members_user_id")
+}
 
 model menus {
   id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -229,10 +234,12 @@ model menus {
   created_at               DateTime?                  @default(now()) @db.Timestamp(6)
   updated_by               String?                    @db.VarChar(255)
   updated_at               DateTime?                  @db.Timestamp(6)
+  group_permission_details group_permission_details[]
+  menu_actions             menu_actions[]
   menus                    menus?                     @relation("menusTomenus", fields: [parent_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   other_menus              menus[]                    @relation("menusTomenus")
-  menu_actions             menu_actions[]
-  group_permission_details group_permission_details[]
+
+  @@index([parent_id], map: "idx_menus_parent_id")
 }
 
 model menu_actions {
@@ -245,8 +252,11 @@ model menu_actions {
   created_at               DateTime?                  @default(now()) @db.Timestamp(6)
   updated_by               String?                    @db.VarChar(255)
   updated_at               DateTime?                  @db.Timestamp(6)
-  menus                    menus                      @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   group_permission_details group_permission_details[]
+  menus                    menus                      @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([menu_id, action_code], map: "uq_menu_actions_menu_id_action_code", where: raw("(is_active = true)"))
+  @@index([menu_id], map: "idx_menu_actions_menu_id")
 }
 
 model group_permissions {
@@ -260,10 +270,12 @@ model group_permissions {
   created_at               DateTime?                  @default(now()) @db.Timestamp(6)
   updated_by               String?                    @db.VarChar(255)
   updated_at               DateTime?                  @db.Timestamp(6)
-  statuses                 statuses                   @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   group_permission_details group_permission_details[]
   group_permission_scopes  group_permission_scopes[]
   group_permission_users   group_permission_users[]
+  statuses                 statuses                   @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status_id], map: "idx_group_permissions_status_id")
 }
 
 model group_permission_details {
@@ -279,6 +291,11 @@ model group_permission_details {
   group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   menu_actions        menu_actions      @relation(fields: [menu_action_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   menus               menus             @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([group_permission_id, menu_id, menu_action_id], map: "uq_group_permission_details_perm_menu_action", where: raw("(is_active = true)"))
+  @@index([group_permission_id], map: "idx_group_permission_details_group_permission_id")
+  @@index([menu_action_id], map: "idx_group_permission_details_menu_action_id")
+  @@index([menu_id], map: "idx_group_permission_details_menu_id")
 }
 
 model group_permission_scopes {
@@ -294,6 +311,10 @@ model group_permission_scopes {
   departments         departments       @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   faculties           faculties         @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([department_id], map: "idx_group_permission_scopes_department_id")
+  @@index([faculty_id], map: "idx_group_permission_scopes_faculty_id")
+  @@index([group_permission_id], map: "idx_group_permission_scopes_group_permission_id")
 }
 
 model group_permission_users {
@@ -307,11 +328,11 @@ model group_permission_users {
   updated_at          DateTime?         @db.Timestamp(6)
   group_permissions   group_permissions @relation(fields: [group_permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users               User              @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
 
-// =====================================================================
-// Form Management
-// =====================================================================
+  @@unique([user_id, group_permission_id], map: "uq_group_permission_users_user_perm", where: raw("(is_active = true)"))
+  @@index([group_permission_id], map: "idx_group_permission_users_group_permission_id")
+  @@index([user_id], map: "idx_group_permission_users_user_id")
+}
 
 model form_categories {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -330,10 +351,10 @@ model forms {
   status_id        String           @db.Uuid
   department_id    String?          @db.Uuid
   form_category_id String?          @db.Uuid
-  code             String           @db.VarChar(100)
+  code             String           @unique(map: "uq_forms_code", where: raw("(is_active = true)")) @db.VarChar(100)
   name             String           @db.VarChar(500)
   description      String?
-  form_content     Json             @db.JsonB
+  form_content     Json
   is_template      Boolean          @default(false)
   is_private       Boolean          @default(true)
   is_active        Boolean          @default(true)
@@ -341,17 +362,21 @@ model forms {
   created_at       DateTime?        @default(now()) @db.Timestamp(6)
   updated_by       String?          @db.VarChar(255)
   updated_at       DateTime?        @db.Timestamp(6)
+  assignments      assignments[]
+  form_tag_maps    form_tag_maps[]
   departments      departments?     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   form_categories  form_categories? @relation(fields: [form_category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses         statuses         @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  rubrics          rubrics[]
-  form_tag_maps    form_tag_maps[]
-  assignments      assignments[]
+  rubrics          rubrics?
+
+  @@index([department_id], map: "idx_forms_department_id")
+  @@index([form_category_id], map: "idx_forms_form_category_id")
+  @@index([status_id], map: "idx_forms_status_id")
 }
 
 model rubrics {
   id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  form_id         String            @db.Uuid
+  form_id         String            @unique(map: "uq_rubrics_form_id", where: raw("(is_active = true)")) @db.Uuid
   status_id       String            @db.Uuid
   name            String            @db.VarChar(500)
   description     String?
@@ -362,10 +387,12 @@ model rubrics {
   created_at      DateTime?         @default(now()) @db.Timestamp(6)
   updated_by      String?           @db.VarChar(255)
   updated_at      DateTime?         @db.Timestamp(6)
-  forms           forms             @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses        statuses          @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   rubric_criteria rubric_criteria[]
   rubric_levels   rubric_levels[]
+  forms           forms             @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses        statuses          @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status_id], map: "idx_rubrics_status_id")
 }
 
 model rubric_criteria {
@@ -380,8 +407,10 @@ model rubric_criteria {
   created_at                    DateTime?                       @default(now()) @db.Timestamp(6)
   updated_by                    String?                         @db.VarChar(255)
   updated_at                    DateTime?                       @db.Timestamp(6)
-  rubrics                       rubrics                         @relation(fields: [rubric_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   assignment_evaluator_criteria assignment_evaluator_criteria[]
+  rubrics                       rubrics                         @relation(fields: [rubric_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([rubric_id], map: "idx_rubric_criteria_rubric_id")
 }
 
 model rubric_levels {
@@ -396,11 +425,13 @@ model rubric_levels {
   updated_by  String?   @db.VarChar(255)
   updated_at  DateTime? @db.Timestamp(6)
   rubrics     rubrics   @relation(fields: [rubric_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([rubric_id], map: "idx_rubric_levels_rubric_id")
 }
 
 model form_tags {
   id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name          String          @db.VarChar(500)
+  name          String          @unique(map: "uq_form_tags_name", where: raw("(is_active = true)")) @db.VarChar(500)
   description   String?
   is_active     Boolean         @default(true)
   created_by    String          @db.VarChar(255)
@@ -421,11 +452,11 @@ model form_tag_maps {
   updated_at DateTime? @db.Timestamp(6)
   forms      forms     @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   form_tags  form_tags @relation(fields: [tag_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
 
-// =====================================================================
-// Assignment
-// =====================================================================
+  @@unique([form_id, tag_id], map: "uq_form_tag_maps_form_tag", where: raw("(is_active = true)"))
+  @@index([form_id], map: "idx_form_tag_maps_form_id")
+  @@index([tag_id], map: "idx_form_tag_maps_tag_id")
+}
 
 model assignments {
   id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -443,11 +474,15 @@ model assignments {
   created_at             DateTime?               @default(now()) @db.Timestamp(6)
   updated_by             String?                 @db.VarChar(255)
   updated_at             DateTime?               @db.Timestamp(6)
+  assignment_evaluators  assignment_evaluators[]
+  assignment_targets     assignment_targets[]
   courses                courses                 @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   forms                  forms                   @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses               statuses                @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  assignment_evaluators  assignment_evaluators[]
-  assignment_targets     assignment_targets[]
+
+  @@index([course_id], map: "idx_assignments_course_id")
+  @@index([form_id], map: "idx_assignments_form_id")
+  @@index([status_id], map: "idx_assignments_status_id")
 }
 
 model assignment_evaluators {
@@ -459,10 +494,14 @@ model assignment_evaluators {
   created_at                    DateTime?                       @default(now()) @db.Timestamp(6)
   updated_by                    String?                         @db.VarChar(255)
   updated_at                    DateTime?                       @db.Timestamp(6)
+  assignment_evaluator_criteria assignment_evaluator_criteria[]
   assignments                   assignments                     @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users                         User                            @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  assignment_evaluator_criteria assignment_evaluator_criteria[]
   evaluation_tasks              evaluation_tasks[]
+
+  @@unique([assignment_id, user_id], map: "uq_assignment_evaluators_assignment_user", where: raw("(is_active = true)"))
+  @@index([assignment_id], map: "idx_assignment_evaluators_assignment_id")
+  @@index([user_id], map: "idx_assignment_evaluators_user_id")
 }
 
 model assignment_targets {
@@ -479,6 +518,10 @@ model assignment_targets {
   groups           groups?            @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   students         students?          @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   evaluation_tasks evaluation_tasks[]
+
+  @@index([assignment_id], map: "idx_assignment_targets_assignment_id")
+  @@index([group_id], map: "idx_assignment_targets_group_id")
+  @@index([student_id], map: "idx_assignment_targets_student_id")
 }
 
 model assignment_evaluator_criteria {
@@ -492,18 +535,18 @@ model assignment_evaluator_criteria {
   updated_at              DateTime?             @db.Timestamp(6)
   assignment_evaluators   assignment_evaluators @relation(fields: [assignment_evaluator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   rubric_criteria         rubric_criteria       @relation(fields: [rubric_criteria_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
 
-// =====================================================================
-// Evaluation
-// =====================================================================
+  @@unique([assignment_evaluator_id, rubric_criteria_id], map: "uq_assignment_evaluator_criteria_evaluator_criteria", where: raw("(is_active = true)"))
+  @@index([rubric_criteria_id], map: "idx_assignment_evaluator_criteria_criteria_id")
+  @@index([assignment_evaluator_id], map: "idx_assignment_evaluator_criteria_evaluator_id")
+}
 
 model evaluation_tasks {
   id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   status_id               String                @db.Uuid
   assignment_evaluator_id String                @db.Uuid
   assignment_target_id    String                @db.Uuid
-  answers_json            Json?                 @db.JsonB
+  answers_json            Json?
   score_percent           Decimal?              @db.Decimal(10, 2)
   submitted_at            DateTime?             @db.Timestamp(6)
   is_active               Boolean               @default(true)
@@ -514,16 +557,17 @@ model evaluation_tasks {
   assignment_evaluators   assignment_evaluators @relation(fields: [assignment_evaluator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   assignment_targets      assignment_targets    @relation(fields: [assignment_target_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses                statuses              @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-}
 
-// =====================================================================
-// Audit Log
-// =====================================================================
+  @@unique([assignment_evaluator_id, assignment_target_id], map: "uq_evaluation_tasks_evaluator_target", where: raw("(is_active = true)"))
+  @@index([assignment_evaluator_id], map: "idx_evaluation_tasks_assignment_evaluator_id")
+  @@index([assignment_target_id], map: "idx_evaluation_tasks_assignment_target_id")
+  @@index([status_id], map: "idx_evaluation_tasks_status_id")
+}
 
 model user_sessions {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id        String    @db.Uuid
-  refresh_token  String
+  refresh_token  String    @unique(map: "uq_user_sessions_refresh_token")
   ip_address     String?   @db.VarChar(100)
   user_agent     String?
   issued_at      DateTime  @default(now()) @db.Timestamp(6)
@@ -531,6 +575,9 @@ model user_sessions {
   revoked_at     DateTime? @db.Timestamp(6)
   revoked_reason String?   @db.VarChar(100)
   users          User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([expires_at], map: "idx_user_sessions_expires_at")
+  @@index([user_id], map: "idx_user_sessions_user_id")
 }
 
 model user_auth_logs {
@@ -544,6 +591,10 @@ model user_auth_logs {
   created_at  DateTime @default(now()) @db.Timestamp(6)
   statuses    statuses @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users       User?    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([created_at], map: "idx_user_auth_logs_created_at")
+  @@index([status_id], map: "idx_user_auth_logs_status_id")
+  @@index([user_id], map: "idx_user_auth_logs_user_id")
 }
 
 model audit_logs {
@@ -563,6 +614,10 @@ model audit_logs {
   status            Boolean             @default(true)
   created_at        DateTime            @default(now()) @db.Timestamp(6)
   audit_log_details audit_log_details[]
+
+  @@index([actor_id], map: "idx_audit_logs_actor_id")
+  @@index([created_at], map: "idx_audit_logs_created_at")
+  @@index([entity_type, entity_id], map: "idx_audit_logs_entity")
 }
 
 model audit_log_details {
@@ -572,4 +627,6 @@ model audit_log_details {
   old_value    String?
   new_value    String?
   audit_logs   audit_logs @relation(fields: [audit_log_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([audit_log_id], map: "idx_audit_log_details_audit_log_id")
 }

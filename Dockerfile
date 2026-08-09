@@ -16,7 +16,7 @@ RUN npx prisma generate
 FROM deps AS development
 ENV NODE_ENV=development
 COPY . .
-EXPOSE 3000
+EXPOSE 5000
 CMD ["npm", "run", "start:dev"]
 
 # ---------- build ----------
@@ -34,6 +34,6 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/prisma ./prisma
-EXPOSE 3000
+EXPOSE 5000
 USER node
 CMD ["node", "dist/main.js"]

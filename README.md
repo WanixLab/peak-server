@@ -52,8 +52,8 @@ npm run prisma:pull         # introspect the existing DB → typed Prisma client
 npm run start:dev
 ```
 
-- API base: `http://localhost:3000/api`
-- API docs (Scalar): `http://localhost:3000/docs`
+- API base: `http://localhost:5000/api`
+- API docs (Scalar): `http://localhost:5000/docs`
 
 `.env` (gitignored) is read by `@nestjs/config` for local runs. It holds the real
 connection secrets; `.env.development` / `.env.test` are committed with safe defaults

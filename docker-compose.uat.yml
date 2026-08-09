@@ -10,7 +10,7 @@ services:
     env_file: .env.uat
     restart: unless-stopped
     ports:
-      - '${PORT:-3100}:3000'
+      - '${PORT:-3100}:5000'
     depends_on:
       postgres:
         condition: service_healthy
