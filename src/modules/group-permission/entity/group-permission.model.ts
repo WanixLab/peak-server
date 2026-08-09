@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PagedResult } from '../../../common/dto/pagination.dto';
 
 // ---------------------------------------------------------------------------
 // shared refs
@@ -91,6 +92,18 @@ export class GroupMenuNodeModel {
   children!: GroupMenuNodeModel[];
 }
 
+// ขอบเขตข้อมูล 1 รายการ — จำกัดว่ากลุ่มนี้เห็น/ทำงานได้ในคณะ+ภาควิชาไหนบ้าง
+export class GroupScopeModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ type: RefModel })
+  faculty!: RefModel;
+
+  @ApiProperty({ type: RefModel })
+  department!: RefModel;
+}
+
 // สรุปตัวเลขของกลุ่ม — ไว้โชว์ที่หัวการ์ด
 export class GroupPermissionSummaryModel {
   @ApiProperty({ description: 'จำนวนผู้ใช้ที่อยู่ในกลุ่ม' })
@@ -103,6 +116,9 @@ export class GroupPermissionSummaryModel {
 
   @ApiProperty({ description: 'จำนวนสิทธิ์ทั้งหมด (menu × action)' })
   total_actions!: number;
+
+  @ApiProperty({ description: 'จำนวนขอบเขตข้อมูล (faculty × department)' })
+  total_scopes!: number;
 }
 
 // 1 group permission แบบเต็ม (ใช้ทั้ง list และ by id)
@@ -139,6 +155,13 @@ export class GroupPermissionModel {
   })
   menus!: GroupMenuNodeModel[];
 
+  @ApiProperty({
+    type: GroupScopeModel,
+    isArray: true,
+    description: 'ขอบเขตข้อมูล (faculty + department) ที่กลุ่มนี้เข้าถึงได้',
+  })
+  scopes!: GroupScopeModel[];
+
   @ApiProperty()
   created_by!: string;
 
@@ -151,6 +174,10 @@ export class GroupPermissionModel {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   updated_at!: Date | null;
 }
+
+export class PagedGroupPermissionModel extends PagedResult(
+  GroupPermissionModel,
+) {}
 
 // ---------------------------------------------------------------------------
 // login view — สิทธิ์ของ user 1 คน ไว้ให้หน้าบ้าน render เมนู

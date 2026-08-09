@@ -26,11 +26,25 @@ const menuActionRefSelect = {
   description: true,
 } satisfies Prisma.menu_actionsSelect;
 
+// คณะ/ภาควิชา 1 ตัว (ไว้อ้างอิงใน scope)
+const facultyRefSelect = {
+  id: true,
+  code: true,
+  name: true,
+} satisfies Prisma.facultiesSelect;
+
+const departmentRefSelect = {
+  id: true,
+  code: true,
+  name: true,
+} satisfies Prisma.departmentsSelect;
+
 /**
  * select เต็มของ 1 group permission พร้อม relation ที่จำเป็น:
  *  - statuses            → สถานะของกลุ่ม
  *  - group_permission_users (active) → คนที่อยู่ในกลุ่ม
  *  - group_permission_details (active) → สิทธิ์ระดับ (menu + menu action)
+ *  - group_permission_scopes (active) → ขอบเขตข้อมูล (faculty + department)
  */
 export const groupPermissionSelect = {
   id: true,
@@ -63,6 +77,16 @@ export const groupPermissionSelect = {
       menu_actions: { select: menuActionRefSelect },
     },
   },
+  group_permission_scopes: {
+    where: { is_active: true },
+    select: {
+      id: true,
+      faculty_id: true,
+      department_id: true,
+      faculties: { select: facultyRefSelect },
+      departments: { select: departmentRefSelect },
+    },
+  },
 } satisfies Prisma.group_permissionsSelect;
 
 // row ที่ได้จาก prisma ตาม groupPermissionSelect ด้านบน
@@ -77,6 +101,10 @@ export type GroupPermissionDetailRow =
 // 1 สมาชิกในกลุ่ม (group_permission_users) ตาม select ด้านบน
 export type GroupPermissionUserRow =
   GroupPermissionRow['group_permission_users'][number];
+
+// 1 ขอบเขตข้อมูล (group_permission_scopes) ตาม select ด้านบน
+export type GroupPermissionScopeRow =
+  GroupPermissionRow['group_permission_scopes'][number];
 
 // select ของ menu ทั้ง table (ใช้สร้าง tree + หา ancestor ของ menu ที่ถูก grant)
 export const menuTreeSelect = menuRefSelect;

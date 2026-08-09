@@ -23,6 +23,7 @@ const makeGroupRow = (overrides: Record<string, unknown> = {}) => ({
   statuses: { id: 's1', code: 'ACTIVE', name: 'Active' },
   group_permission_users: [],
   group_permission_details: [],
+  group_permission_scopes: [],
   ...overrides,
 });
 
@@ -40,6 +41,7 @@ describe('GroupPermissionService', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
       findUnique: jest.fn(),
+      count: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
     },
@@ -53,9 +55,16 @@ describe('GroupPermissionService', () => {
       createMany: jest.fn(),
       deleteMany: jest.fn(),
     },
+    group_permission_scopes: {
+      findMany: jest.fn(),
+      createMany: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     menus: { findMany: jest.fn() },
     menu_actions: { findMany: jest.fn() },
+    departments: { findMany: jest.fn() },
     user: { findUnique: jest.fn(), findMany: jest.fn() },
+    statuses: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -75,7 +84,14 @@ describe('GroupPermissionService', () => {
     auditLog.record.mockResolvedValue(undefined);
     prisma.menus.findMany.mockResolvedValue([]);
     prisma.group_permissions.findFirst.mockResolvedValue(makeGroupRow());
-    prisma.$transaction.mockResolvedValue(undefined);
+    prisma.statuses.findUnique.mockResolvedValue({ id: 's1' });
+    // $transaction(callback) จริง ๆ รัน callback พร้อม tx client — ในเทสต์ให้ callback
+    // ได้ mock ตัวเดียวกับ `prisma` เลย เพื่อให้ tx.xxx() ชี้ไปที่ jest.fn() เดิมที่ assert อยู่
+    prisma.$transaction.mockImplementation((arg: unknown) =>
+      typeof arg === 'function'
+        ? (arg as (tx: unknown) => unknown)(prisma)
+        : arg,
+    );
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -97,14 +113,22 @@ describe('GroupPermissionService', () => {
   // ==========================================================================
 
   describe('findAll', () => {
+    const listQuery = () => ({
+      page: 0,
+      page_size: 25,
+      sort_dir: 'asc' as const,
+    });
+
     it('returns mapped groups with a computed summary', async () => {
       prisma.group_permissions.findMany.mockResolvedValueOnce([makeGroupRow()]);
+      prisma.group_permissions.count.mockResolvedValueOnce(1);
 
-      const res = await service.findAll();
+      const res = await service.findAll(listQuery());
 
       expect(res.success).toBe(true);
-      expect(res.data).toHaveLength(1);
-      expect(res.data![0].summary.total_users).toBe(0);
+      expect(res.data!.items).toHaveLength(1);
+      expect(res.data!.total_count).toBe(1);
+      expect(res.data!.items[0].summary.total_users).toBe(0);
       // ดึงเฉพาะกลุ่มที่ active
       expect(prisma.group_permissions.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { is_active: true } }),
@@ -199,7 +223,7 @@ describe('GroupPermissionService', () => {
       prisma.group_permissions.create.mockResolvedValueOnce({ id: 'g1' });
 
       const res = await service.create(
-        { name: 'New group', status_id: 's1' } as never,
+        { name: 'New group', status_id: 's1' },
         actor,
       );
 
@@ -213,6 +237,98 @@ describe('GroupPermissionService', () => {
         }),
       );
     });
+
+    it('throws BadRequest when status_id does not exist', async () => {
+      prisma.statuses.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create({ name: 'New group', status_id: 'missing' }, actor),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.group_permissions.create).not.toHaveBeenCalled();
+    });
+
+    it('bundles users/menus/scopes into the same transaction as the group insert', async () => {
+      prisma.group_permissions.create.mockResolvedValueOnce({ id: 'g1' });
+      prisma.user.findMany.mockResolvedValueOnce([{ id: 'u1' }]);
+      prisma.menu_actions.findMany.mockResolvedValueOnce([
+        { id: 'a1', menu_id: 'm1' },
+      ]);
+      prisma.departments.findMany.mockResolvedValueOnce([
+        { id: 'd1', faculty_id: 'f1' },
+      ]);
+
+      await service.create(
+        {
+          name: 'New group',
+          status_id: 's1',
+          user_ids: ['u1'],
+          menus: [{ menu_id: 'm1', menu_action_ids: ['a1'] }],
+          scopes: [{ faculty_id: 'f1', department_id: 'd1' }],
+        },
+        actor,
+      );
+
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.group_permission_users.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              user_id: 'u1',
+              group_permission_id: 'g1',
+            }),
+          ],
+        }),
+      );
+      expect(prisma.group_permission_details.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              menu_id: 'm1',
+              menu_action_id: 'a1',
+              group_permission_id: 'g1',
+            }),
+          ],
+        }),
+      );
+      expect(prisma.group_permission_scopes.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              faculty_id: 'f1',
+              department_id: 'd1',
+              group_permission_id: 'g1',
+            }),
+          ],
+        }),
+      );
+    });
+
+    it('rejects the whole create when a bundled user id is unknown (fails before opening a transaction)', async () => {
+      prisma.user.findMany.mockResolvedValueOnce([]); // u1 หาย
+
+      await expect(
+        service.create(
+          { name: 'New group', status_id: 's1', user_ids: ['u1'] },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.group_permissions.create).not.toHaveBeenCalled();
+    });
+
+    it('propagates an error from inside the transaction (no group survives a failed bundled insert)', async () => {
+      prisma.group_permissions.create.mockResolvedValueOnce({ id: 'g1' });
+      prisma.user.findMany.mockResolvedValueOnce([{ id: 'u1' }]);
+      prisma.group_permission_users.createMany.mockRejectedValueOnce(
+        new Error('db exploded'),
+      );
+
+      await expect(
+        service.create(
+          { name: 'New group', status_id: 's1', user_ids: ['u1'] },
+          actor,
+        ),
+      ).rejects.toThrow('db exploded');
+    });
   });
 
   describe('update', () => {
@@ -223,13 +339,16 @@ describe('GroupPermissionService', () => {
       });
       prisma.group_permissions.update.mockResolvedValueOnce({ id: 'g1' });
 
-      const res = await service.update('g1', { name: 'Renamed' } as never, actor);
+      const res = await service.update('g1', { name: 'Renamed' }, actor);
 
       expect(res.success).toBe(true);
       expect(prisma.group_permissions.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'g1' },
-          data: expect.objectContaining({ name: 'Renamed', updated_by: 'admin' }),
+          data: expect.objectContaining({
+            name: 'Renamed',
+            updated_by: 'admin',
+          }),
         }),
       );
     });
@@ -238,8 +357,70 @@ describe('GroupPermissionService', () => {
       prisma.group_permissions.findUnique.mockResolvedValueOnce(null);
 
       await expect(
-        service.update('missing', { name: 'x' } as never, actor),
+        service.update('missing', { name: 'x' }, actor),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('throws BadRequest when the new status_id does not exist', async () => {
+      prisma.statuses.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.update('g1', { status_id: 'missing' }, actor),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.group_permissions.update).not.toHaveBeenCalled();
+    });
+
+    it('syncs bundled users/menus/scopes together with the field update, in one transaction', async () => {
+      prisma.group_permissions.findUnique.mockResolvedValueOnce({
+        id: 'g1',
+        is_system: false,
+      });
+      prisma.group_permissions.update.mockResolvedValueOnce({ id: 'g1' });
+      prisma.user.findMany.mockResolvedValueOnce([{ id: 'u1' }]);
+      prisma.menu_actions.findMany.mockResolvedValueOnce([
+        { id: 'a1', menu_id: 'm1' },
+      ]);
+      prisma.departments.findMany.mockResolvedValueOnce([
+        { id: 'd1', faculty_id: 'f1' },
+      ]);
+      prisma.group_permission_users.findMany.mockResolvedValueOnce([]);
+      prisma.group_permission_details.findMany.mockResolvedValueOnce([]);
+      prisma.group_permission_scopes.findMany.mockResolvedValueOnce([]);
+
+      await service.update(
+        'g1',
+        {
+          name: 'Renamed',
+          user_ids: ['u1'],
+          menus: [{ menu_id: 'm1', menu_action_ids: ['a1'] }],
+          scopes: [{ faculty_id: 'f1', department_id: 'd1' }],
+        },
+        actor,
+      );
+
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.group_permissions.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ name: 'Renamed' }),
+        }),
+      );
+      expect(prisma.group_permission_users.createMany).toHaveBeenCalled();
+      expect(prisma.group_permission_details.createMany).toHaveBeenCalled();
+      expect(prisma.group_permission_scopes.createMany).toHaveBeenCalled();
+    });
+
+    it('leaves users/menus/scopes untouched when those fields are omitted', async () => {
+      prisma.group_permissions.findUnique.mockResolvedValueOnce({
+        id: 'g1',
+        is_system: false,
+      });
+      prisma.group_permissions.update.mockResolvedValueOnce({ id: 'g1' });
+
+      await service.update('g1', { name: 'Renamed' }, actor);
+
+      expect(prisma.group_permission_users.createMany).not.toHaveBeenCalled();
+      expect(prisma.group_permission_details.createMany).not.toHaveBeenCalled();
+      expect(prisma.group_permission_scopes.createMany).not.toHaveBeenCalled();
     });
   });
 
@@ -291,7 +472,7 @@ describe('GroupPermissionService', () => {
         { user_id: 'u1' },
       ]);
 
-      await service.addUsers('g1', { user_ids: ['u1', 'u2'] } as never, actor);
+      await service.addUsers('g1', { user_ids: ['u1', 'u2'] }, actor);
 
       const arg = prisma.group_permission_users.createMany.mock.calls[0][0];
       expect(arg.data).toHaveLength(1);
@@ -308,7 +489,7 @@ describe('GroupPermissionService', () => {
       prisma.user.findMany.mockResolvedValueOnce([{ id: 'u1' }]); // u2 หาย
 
       await expect(
-        service.addUsers('g1', { user_ids: ['u1', 'u2'] } as never, actor),
+        service.addUsers('g1', { user_ids: ['u1', 'u2'] }, actor),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.group_permission_users.createMany).not.toHaveBeenCalled();
     });
@@ -323,7 +504,7 @@ describe('GroupPermissionService', () => {
         { user_id: 'u1' },
       ]);
 
-      await service.addUsers('g1', { user_ids: ['u1'] } as never, actor);
+      await service.addUsers('g1', { user_ids: ['u1'] }, actor);
 
       expect(prisma.group_permission_users.createMany).not.toHaveBeenCalled();
     });
@@ -341,12 +522,13 @@ describe('GroupPermissionService', () => {
         { id: 'r2', user_id: 'u2' }, // คงไว้
       ]);
 
-      await service.syncUsers('g1', { user_ids: ['u2', 'u3'] } as never, actor);
+      await service.syncUsers('g1', { user_ids: ['u2', 'u3'] }, actor);
 
       expect(prisma.group_permission_users.deleteMany).toHaveBeenCalledWith({
         where: { id: { in: ['r1'] } },
       });
-      const createArg = prisma.group_permission_users.createMany.mock.calls[0][0];
+      const createArg =
+        prisma.group_permission_users.createMany.mock.calls[0][0];
       expect(createArg.data).toHaveLength(1);
       expect(createArg.data[0]).toEqual(
         expect.objectContaining({ user_id: 'u3' }),
@@ -375,7 +557,9 @@ describe('GroupPermissionService', () => {
 
       await service.addMenus(
         'g1',
-        { menus: [{ menu_id: 'm1', menu_action_ids: ['a1', 'a1', 'a2'] }] } as never,
+        {
+          menus: [{ menu_id: 'm1', menu_action_ids: ['a1', 'a1', 'a2'] }],
+        },
         actor,
       );
 
@@ -396,7 +580,7 @@ describe('GroupPermissionService', () => {
       await expect(
         service.addMenus(
           'g1',
-          { menus: [{ menu_id: 'm1', menu_action_ids: ['aX'] }] } as never,
+          { menus: [{ menu_id: 'm1', menu_action_ids: ['aX'] }] },
           actor,
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
@@ -414,7 +598,7 @@ describe('GroupPermissionService', () => {
       await expect(
         service.addMenus(
           'g1',
-          { menus: [{ menu_id: 'm1', menu_action_ids: ['a1'] }] } as never,
+          { menus: [{ menu_id: 'm1', menu_action_ids: ['a1'] }] },
           actor,
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
@@ -438,7 +622,7 @@ describe('GroupPermissionService', () => {
 
       await service.syncMenus(
         'g1',
-        { menus: [{ menu_id: 'm1', menu_action_ids: ['a1', 'a2'] }] } as never,
+        { menus: [{ menu_id: 'm1', menu_action_ids: ['a1', 'a2'] }] },
         actor,
       );
 
@@ -450,6 +634,112 @@ describe('GroupPermissionService', () => {
       expect(createArg.data).toHaveLength(1);
       expect(createArg.data[0]).toEqual(
         expect.objectContaining({ menu_id: 'm1', menu_action_id: 'a2' }),
+      );
+      expect(prisma.$transaction).toHaveBeenCalled();
+    });
+  });
+
+  describe('addScopes', () => {
+    it('dedupes pairs and inserts only the ones not already granted', async () => {
+      prisma.group_permissions.findUnique.mockResolvedValueOnce({
+        id: 'g1',
+        is_system: false,
+      });
+      prisma.departments.findMany.mockResolvedValueOnce([
+        { id: 'd1', faculty_id: 'f1' },
+        { id: 'd2', faculty_id: 'f1' },
+      ]);
+      prisma.group_permission_scopes.findMany.mockResolvedValueOnce([
+        { faculty_id: 'f1', department_id: 'd1' }, // มีแล้ว
+      ]);
+
+      await service.addScopes(
+        'g1',
+        {
+          scopes: [
+            { faculty_id: 'f1', department_id: 'd1' },
+            { faculty_id: 'f1', department_id: 'd2' },
+          ],
+        },
+        actor,
+      );
+
+      const arg = prisma.group_permission_scopes.createMany.mock.calls[0][0];
+      expect(arg.data).toHaveLength(1);
+      expect(arg.data[0]).toEqual(
+        expect.objectContaining({ faculty_id: 'f1', department_id: 'd2' }),
+      );
+    });
+
+    it('rejects an unknown department id', async () => {
+      prisma.group_permissions.findUnique.mockResolvedValueOnce({
+        id: 'g1',
+        is_system: false,
+      });
+      prisma.departments.findMany.mockResolvedValueOnce([]); // ไม่พบ
+
+      await expect(
+        service.addScopes(
+          'g1',
+          { scopes: [{ faculty_id: 'f1', department_id: 'dX' }] },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a department that belongs to a different faculty', async () => {
+      prisma.group_permissions.findUnique.mockResolvedValueOnce({
+        id: 'g1',
+        is_system: false,
+      });
+      prisma.departments.findMany.mockResolvedValueOnce([
+        { id: 'd1', faculty_id: 'f2' }, // d1 เป็นของ f2 ไม่ใช่ f1
+      ]);
+
+      await expect(
+        service.addScopes(
+          'g1',
+          { scopes: [{ faculty_id: 'f1', department_id: 'd1' }] },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('syncScopes', () => {
+    it('adds missing pairs and removes pairs no longer requested', async () => {
+      prisma.group_permissions.findUnique.mockResolvedValueOnce({
+        id: 'g1',
+        is_system: false,
+      });
+      prisma.departments.findMany.mockResolvedValueOnce([
+        { id: 'd1', faculty_id: 'f1' },
+        { id: 'd2', faculty_id: 'f1' },
+      ]);
+      prisma.group_permission_scopes.findMany.mockResolvedValueOnce([
+        { id: 's1', faculty_id: 'f1', department_id: 'd1' }, // คงไว้
+        { id: 's2', faculty_id: 'f1', department_id: 'd3' }, // จะโดนลบ
+      ]);
+
+      await service.syncScopes(
+        'g1',
+        {
+          scopes: [
+            { faculty_id: 'f1', department_id: 'd1' },
+            { faculty_id: 'f1', department_id: 'd2' },
+          ],
+        },
+        actor,
+      );
+
+      expect(prisma.group_permission_scopes.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ['s2'] } },
+      });
+      const createArg =
+        prisma.group_permission_scopes.createMany.mock.calls[0][0];
+      expect(createArg.data).toHaveLength(1);
+      expect(createArg.data[0]).toEqual(
+        expect.objectContaining({ faculty_id: 'f1', department_id: 'd2' }),
       );
       expect(prisma.$transaction).toHaveBeenCalled();
     });

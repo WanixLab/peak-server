@@ -231,6 +231,12 @@ export function toGroupPermissionModel(
   const details = row.group_permission_details;
   const distinctMenus = new Set(details.map((d) => d.menu_id));
 
+  const scopes = row.group_permission_scopes.map((s) => ({
+    id: s.id,
+    faculty: s.faculties,
+    department: s.departments,
+  }));
+
   return {
     id: row.id,
     name: row.name,
@@ -242,9 +248,11 @@ export function toGroupPermissionModel(
       total_users: users.length,
       total_menus: distinctMenus.size,
       total_actions: details.length,
+      total_scopes: scopes.length,
     },
     users,
     menus: buildGroupMenuTree(details, menus),
+    scopes,
     created_by: row.created_by,
     created_at: row.created_at,
     updated_by: row.updated_by,

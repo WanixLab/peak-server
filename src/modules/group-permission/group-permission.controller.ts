@@ -7,15 +7,21 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiPaginatedResponse,
+  PaginationQueryDto,
+} from '../../common/dto/pagination.dto';
 import { ApiServiceResponse } from '../../response';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateGroupPermissionDto } from './dto/create-group-permission.dto';
 import { GroupPermissionMenusDto } from './dto/group-permission-menus.dto';
+import { GroupPermissionScopesDto } from './dto/group-permission-scopes.dto';
 import { GroupPermissionUsersDto } from './dto/group-permission-users.dto';
 import { UpdateGroupPermissionDto } from './dto/update-group-permission.dto';
 import {
@@ -38,11 +44,11 @@ export class GroupPermissionController {
   // NOTE: route แบบ static (available-menus / me / by-user) ต้องมาก่อน :id
   // ไม่งั้น :id จะไป match คำพวกนี้แทน
 
-  /** รายการ group permission ทั้งหมด (พร้อม users + menu tree + summary) */
+  /** รายการ group permission (พร้อม users + menu tree + summary) + แบ่งหน้า/ค้นหา */
   @Get()
-  @ApiServiceResponse(GroupPermissionModel, { isArray: true })
-  findAll() {
-    return this.groupPermissionService.findAll();
+  @ApiPaginatedResponse(GroupPermissionModel)
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.groupPermissionService.findAll(query);
   }
 
   /** แคตตาล็อกเมนูทั้งหมด (+ ทุก action) จัดเป็น tree ไว้ตอนตั้งสิทธิ์ */
@@ -152,5 +158,29 @@ export class GroupPermissionController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.groupPermissionService.syncMenus(id, dto, actor);
+  }
+
+  // --- Write: ขอบเขตข้อมูลของกลุ่ม -------------------------------------------
+
+  /** เพิ่มขอบเขตข้อมูลเข้ากลุ่ม (append) — รับ array ของ { faculty_id, department_id } */
+  @Post(':id/scopes')
+  @ApiServiceResponse(GroupPermissionModel)
+  addScopes(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: GroupPermissionScopesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.groupPermissionService.addScopes(id, dto, actor);
+  }
+
+  /** sync ขอบเขตข้อมูลในกลุ่ม — ส่งมาเท่าไหร่ = ขอบเขตในกลุ่มเท่านั้น (ที่ไม่ส่ง = เอาออก) */
+  @Put(':id/scopes')
+  @ApiServiceResponse(GroupPermissionModel)
+  syncScopes(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: GroupPermissionScopesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.groupPermissionService.syncScopes(id, dto, actor);
   }
 }

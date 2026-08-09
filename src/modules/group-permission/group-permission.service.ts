@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { nowLocal } from '../../common/time.util';
 import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../constants';
 import { PrismaService } from '../../database/prisma.service';
@@ -13,11 +14,13 @@ import { AuthUser } from '../auth/decorators/current-user.decorator';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { CreateGroupPermissionDto } from './dto/create-group-permission.dto';
 import { GroupPermissionMenusDto } from './dto/group-permission-menus.dto';
+import { GroupPermissionScopesDto } from './dto/group-permission-scopes.dto';
 import { GroupPermissionUsersDto } from './dto/group-permission-users.dto';
 import { UpdateGroupPermissionDto } from './dto/update-group-permission.dto';
 import {
   GroupMenuNodeModel,
   GroupPermissionModel,
+  PagedGroupPermissionModel,
   UserPermissionModel,
 } from './entity/group-permission.model';
 import {
@@ -43,19 +46,32 @@ export class GroupPermissionService {
   // Read — รายการ / รายละเอียด
   // ==========================================================================
 
-  /** 1) รายการ group permission ทั้งหมด (พร้อม users, menus tree, summary) */
-  async findAll(): Promise<ServiceResponse<GroupPermissionModel[]>> {
-    const [rows, menus] = await Promise.all([
+  /** 1) รายการ group permission (พร้อม users, menus tree, summary) + แบ่งหน้า/ค้นหา */
+  async findAll(
+    query: PaginationQueryDto,
+  ): Promise<ServiceResponse<PagedGroupPermissionModel>> {
+    const where: Prisma.group_permissionsWhereInput = { is_active: true };
+    if (query.keyword) {
+      where.name = { contains: query.keyword, mode: 'insensitive' };
+    }
+
+    const [rows, total_count, menus] = await Promise.all([
       this.prisma.group_permissions.findMany({
-        where: { is_active: true },
+        where,
         orderBy: [{ is_system: 'desc' }, { name: 'asc' }],
         select: groupPermissionSelect,
+        skip: query.page * query.page_size,
+        take: query.page_size,
       }),
+      this.prisma.group_permissions.count({ where }),
       this.loadMenus(),
     ]);
 
     return ServiceResponse.ok(
-      rows.map((row) => toGroupPermissionModel(row, menus)),
+      {
+        items: rows.map((row) => toGroupPermissionModel(row, menus)),
+        total_count,
+      },
       'Group permissions retrieved successfully',
     );
   }
@@ -140,31 +156,89 @@ export class GroupPermissionService {
   // Write — สร้าง / แก้ไข / ลบ กลุ่ม
   // ==========================================================================
 
-  /** 3) สร้าง group permission */
+  /**
+   * 3) สร้าง group permission — รับ users/menus/scopes เริ่มต้นมาพร้อมกันได้ (ทั้งหมด optional)
+   * ทุก insert (กลุ่ม + สมาชิก + สิทธิ์เมนู + ขอบเขต) อยู่ใน DB transaction เดียว
+   * ถ้าตัวใดตัวหนึ่ง fail (เช่นอ้าง id ที่ไม่มีจริงหลุดผ่าน validate มา) จะ rollback ทั้งหมด
+   * ไม่เหลือกลุ่มค้างแบบข้อมูลไม่ครบ
+   */
   async create(
     dto: CreateGroupPermissionDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.ensureStatusExists(dto.status_id);
+
+    const userIds = dto.user_ids ?? [];
+    const menuPairs = dto.menus
+      ? this.expandMenuPairs({ menus: dto.menus })
+      : [];
+    const scopePairs = dto.scopes ?? [];
+
+    // validate ทุกอย่างก่อนเปิด transaction — fail เร็ว ไม่เปิด transaction เปล่า ๆ
+    await Promise.all([
+      this.ensureUsersExist(userIds),
+      this.ensureMenuPairsValid(menuPairs),
+      this.ensureScopePairsValid(scopePairs),
+    ]);
+
     const created = await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_CREATED,
-        description: `name=${dto.name}`,
+        description:
+          `name=${dto.name}, users=${userIds.length}, ` +
+          `menu_pairs=${menuPairs.length}, scopes=${scopePairs.length}`,
         actor: this.actorOf(actor),
       },
-      async () => {
-        return this.prisma.group_permissions.create({
-          data: {
-            name: dto.name,
-            description: dto.description ?? null,
-            status_id: dto.status_id,
-            is_system: dto.is_system ?? false,
-            is_active: dto.is_active ?? true,
-            created_by: actor.username,
-            created_at: nowLocal(),
-          },
-          select: { id: true },
-        });
-      },
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          const group = await tx.group_permissions.create({
+            data: {
+              name: dto.name,
+              description: dto.description ?? null,
+              status_id: dto.status_id,
+              is_system: dto.is_system ?? false,
+              is_active: dto.is_active ?? true,
+              created_by: actor.username,
+              created_at: nowLocal(),
+            },
+            select: { id: true },
+          });
+
+          if (userIds.length) {
+            await tx.group_permission_users.createMany({
+              data: userIds.map((uid) => ({
+                user_id: uid,
+                group_permission_id: group.id,
+                created_by: actor.username,
+                created_at: nowLocal(),
+              })),
+            });
+          }
+          if (menuPairs.length) {
+            await tx.group_permission_details.createMany({
+              data: menuPairs.map((p) => ({
+                group_permission_id: group.id,
+                menu_id: p.menu_id,
+                menu_action_id: p.menu_action_id,
+                created_by: actor.username,
+                created_at: nowLocal(),
+              })),
+            });
+          }
+          if (scopePairs.length) {
+            await tx.group_permission_scopes.createMany({
+              data: scopePairs.map((s) => ({
+                group_permission_id: group.id,
+                faculty_id: s.faculty_id,
+                department_id: s.department_id,
+                created_by: actor.username,
+                created_at: nowLocal(),
+              })),
+            });
+          }
+
+          return group;
+        }),
       (result) => result.id,
     );
 
@@ -174,32 +248,62 @@ export class GroupPermissionService {
     );
   }
 
-  /** 4) แก้ไข group permission */
+  /**
+   * 4) แก้ไข group permission — ถ้าส่ง users/menus/scopes มาด้วย จะ sync ให้ตรงกับที่ส่ง
+   * (ที่ไม่ส่ง field ไหนมา = ไม่แตะ field นั้น) โดยแก้ข้อมูลกลุ่มหลัก + sync
+   * สมาชิก/เมนู/ขอบเขต ทั้งหมดอยู่ใน DB transaction เดียว กัน rollback ครึ่งเดียว
+   */
   async update(
     id: string,
     dto: UpdateGroupPermissionDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    if (dto.status_id) {
+      await this.ensureStatusExists(dto.status_id);
+    }
+
+    const { menus, user_ids, scopes, ...fields } = dto;
+    const menuPairs = menus ? this.expandMenuPairs({ menus }) : undefined;
+
+    const validations: Promise<void>[] = [];
+    if (user_ids) validations.push(this.ensureUsersExist(user_ids));
+    if (menuPairs) validations.push(this.ensureMenuPairsValid(menuPairs));
+    if (scopes) validations.push(this.ensureScopePairsValid(scopes));
+    await Promise.all(validations);
+
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
-        changes: Object.entries(dto).map(([field, value]) => ({
+        changes: Object.entries(fields).map(([field, value]) => ({
           field,
           newValue: value == null ? null : String(value),
         })),
       },
       async () => {
         await this.ensureExists(id);
-        return this.prisma.group_permissions.update({
-          where: { id },
-          data: {
-            ...dto,
-            updated_at: nowLocal(),
-            updated_by: actor.username,
-          },
-          select: { id: true },
+
+        await this.prisma.$transaction(async (tx) => {
+          await tx.group_permissions.update({
+            where: { id },
+            data: {
+              ...fields,
+              updated_at: nowLocal(),
+              updated_by: actor.username,
+            },
+            select: { id: true },
+          });
+
+          if (user_ids) {
+            await this.syncUsersRows(tx, id, user_ids, actor);
+          }
+          if (menuPairs) {
+            await this.syncMenuRows(tx, id, menuPairs, actor);
+          }
+          if (scopes) {
+            await this.syncScopeRows(tx, id, scopes, actor);
+          }
         });
       },
     );
@@ -300,46 +404,9 @@ export class GroupPermissionService {
       async () => {
         await this.ensureExists(id);
         await this.ensureUsersExist(dto.user_ids);
-
-        const desired = new Set(dto.user_ids);
-        const currentRows = await this.prisma.group_permission_users.findMany({
-          where: { group_permission_id: id, is_active: true },
-          select: { id: true, user_id: true },
-        });
-
-        const currentIds = new Set(currentRows.map((r) => r.user_id));
-        const removeRowIds = currentRows
-          .filter((r) => !desired.has(r.user_id))
-          .map((r) => r.id);
-        const toAdd = dto.user_ids.filter((uid) => !currentIds.has(uid));
-
-        const ops: Prisma.PrismaPromise<unknown>[] = [];
-        if (removeRowIds.length) {
-          ops.push(
-            this.prisma.group_permission_users.deleteMany({
-              where: { id: { in: removeRowIds } },
-            }),
-          );
-        }
-        if (toAdd.length) {
-          ops.push(
-            this.prisma.group_permission_users.createMany({
-              data: toAdd.map((uid) => ({
-                user_id: uid,
-                group_permission_id: id,
-                created_by: actor.username,
-                created_at: nowLocal(),
-              })),
-            }),
-          );
-        }
-        if (ops.length) await this.prisma.$transaction(ops);
-
-        return {
-          added: toAdd.length,
-          removed: removeRowIds.length,
-          kept: currentIds.size - removeRowIds.length,
-        };
+        return this.prisma.$transaction((tx) =>
+          this.syncUsersRows(tx, id, dto.user_ids, actor),
+        );
       },
     );
 
@@ -416,55 +483,90 @@ export class GroupPermissionService {
       async () => {
         await this.ensureExists(id);
         await this.ensureMenuPairsValid(pairs);
-
-        const desiredKeys = new Set(pairs.map((p) => this.pairKey(p)));
-        const currentRows = await this.prisma.group_permission_details.findMany(
-          {
-            where: { group_permission_id: id, is_active: true },
-            select: { id: true, menu_id: true, menu_action_id: true },
-          },
+        return this.prisma.$transaction((tx) =>
+          this.syncMenuRows(tx, id, pairs, actor),
         );
-
-        const currentKeys = new Set(currentRows.map((r) => this.pairKey(r)));
-        const removeRowIds = currentRows
-          .filter((r) => !desiredKeys.has(this.pairKey(r)))
-          .map((r) => r.id);
-        const toAdd = pairs.filter((p) => !currentKeys.has(this.pairKey(p)));
-
-        const ops: Prisma.PrismaPromise<unknown>[] = [];
-        if (removeRowIds.length) {
-          ops.push(
-            this.prisma.group_permission_details.deleteMany({
-              where: { id: { in: removeRowIds } },
-            }),
-          );
-        }
-        if (toAdd.length) {
-          ops.push(
-            this.prisma.group_permission_details.createMany({
-              data: toAdd.map((p) => ({
-                group_permission_id: id,
-                menu_id: p.menu_id,
-                menu_action_id: p.menu_action_id,
-                created_by: actor.username,
-                created_at: nowLocal(),
-              })),
-            }),
-          );
-        }
-        if (ops.length) await this.prisma.$transaction(ops);
-
-        return {
-          added: toAdd.length,
-          removed: removeRowIds.length,
-          kept: currentKeys.size - removeRowIds.length,
-        };
       },
     );
 
     return ServiceResponse.ok(
       await this.getFullModel(id),
       'Menu permissions synced successfully',
+    );
+  }
+
+  // ==========================================================================
+  // Write — ขอบเขตข้อมูลของกลุ่ม (group_permission_scopes)
+  // ==========================================================================
+
+  /** 9) เพิ่มขอบเขตข้อมูลเข้ากลุ่ม — append เฉพาะคู่ (faculty, department) ที่ยังไม่มี */
+  async addScopes(
+    id: string,
+    dto: GroupPermissionScopesDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.auditLog.track(
+      {
+        ...AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED,
+        entityId: id,
+        actor: this.actorOf(actor),
+        description: `add scopes: ${dto.scopes.length} requested`,
+      },
+      async () => {
+        await this.ensureExists(id);
+        await this.ensureScopePairsValid(dto.scopes);
+
+        const current = await this.currentScopeKeys(id);
+        const toAdd = dto.scopes.filter((s) => !current.has(this.scopeKey(s)));
+
+        if (toAdd.length) {
+          await this.prisma.group_permission_scopes.createMany({
+            data: toAdd.map((s) => ({
+              group_permission_id: id,
+              faculty_id: s.faculty_id,
+              department_id: s.department_id,
+              created_by: actor.username,
+              created_at: nowLocal(),
+            })),
+          });
+        }
+        return { added: toAdd.length };
+      },
+    );
+
+    return ServiceResponse.ok(
+      await this.getFullModel(id),
+      'Scopes added successfully',
+    );
+  }
+
+  /**
+   * 10) sync ขอบเขตข้อมูลในกลุ่ม — ส่งมาเท่าไหร่ = ขอบเขตในกลุ่มเท่านั้น
+   * คู่ (faculty, department) ที่เคยมีแต่ไม่ส่งมา = เอาออก
+   */
+  async syncScopes(
+    id: string,
+    dto: GroupPermissionScopesDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.auditLog.track(
+      {
+        ...AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED,
+        entityId: id,
+        actor: this.actorOf(actor),
+      },
+      async () => {
+        await this.ensureExists(id);
+        await this.ensureScopePairsValid(dto.scopes);
+        return this.prisma.$transaction((tx) =>
+          this.syncScopeRows(tx, id, dto.scopes, actor),
+        );
+      },
+    );
+
+    return ServiceResponse.ok(
+      await this.getFullModel(id),
+      'Scopes synced successfully',
     );
   }
 
@@ -529,18 +631,29 @@ export class GroupPermissionService {
     }
   }
 
-  // ทุก user id ที่ส่งมาต้องมีอยู่จริง ไม่งั้น 400 พร้อมบอกตัวที่หาย
+  // เช็คว่า status_id มีอยู่จริงก่อน insert/update กัน FK error ที่หน้าตาไม่ดี (500)
+  private async ensureStatusExists(statusId: string): Promise<void> {
+    const status = await this.prisma.statuses.findUnique({
+      where: { id: statusId },
+      select: { id: true },
+    });
+    if (!status) {
+      throw new BadRequestException('Status not found');
+    }
+  }
+
+  // ทุก user id ที่ส่งมาต้องมีอยู่จริงและยัง active ไม่งั้น 400 พร้อมบอกตัวที่หาย
   private async ensureUsersExist(userIds: string[]): Promise<void> {
     if (!userIds.length) return;
     const found = await this.prisma.user.findMany({
-      where: { id: { in: userIds } },
+      where: { id: { in: userIds }, is_active: true },
       select: { id: true },
     });
     const foundIds = new Set(found.map((u) => u.id));
     const missing = userIds.filter((uid) => !foundIds.has(uid));
     if (missing.length) {
       throw new BadRequestException(
-        `Unknown user id(s): ${missing.join(', ')}`,
+        `Unknown or inactive user id(s): ${missing.join(', ')}`,
       );
     }
   }
@@ -552,6 +665,51 @@ export class GroupPermissionService {
       select: { user_id: true },
     });
     return new Set(rows.map((r) => r.user_id));
+  }
+
+  /**
+   * sync สมาชิกในกลุ่มจริง ๆ (diff + delete/create) — รับ `tx` เพื่อให้เรียกได้ทั้ง
+   * แบบ standalone (ครอบ transaction เอง) และแบบมัดรวมกับ mutation อื่นใน create/update
+   */
+  private async syncUsersRows(
+    tx: Prisma.TransactionClient,
+    id: string,
+    userIds: string[],
+    actor: AuthUser,
+  ): Promise<{ added: number; removed: number; kept: number }> {
+    const desired = new Set(userIds);
+    const currentRows = await tx.group_permission_users.findMany({
+      where: { group_permission_id: id, is_active: true },
+      select: { id: true, user_id: true },
+    });
+
+    const currentIds = new Set(currentRows.map((r) => r.user_id));
+    const removeRowIds = currentRows
+      .filter((r) => !desired.has(r.user_id))
+      .map((r) => r.id);
+    const toAdd = userIds.filter((uid) => !currentIds.has(uid));
+
+    if (removeRowIds.length) {
+      await tx.group_permission_users.deleteMany({
+        where: { id: { in: removeRowIds } },
+      });
+    }
+    if (toAdd.length) {
+      await tx.group_permission_users.createMany({
+        data: toAdd.map((uid) => ({
+          user_id: uid,
+          group_permission_id: id,
+          created_by: actor.username,
+          created_at: nowLocal(),
+        })),
+      });
+    }
+
+    return {
+      added: toAdd.length,
+      removed: removeRowIds.length,
+      kept: currentIds.size - removeRowIds.length,
+    };
   }
 
   // สิทธิ์ปัจจุบัน (menu:action) ที่ active
@@ -580,14 +738,19 @@ export class GroupPermissionService {
     return pairs;
   }
 
-  // ตรวจว่า action มีจริง และเป็นของ menu ที่ระบุจริง (กัน FK พัง/ผูกผิดเมนู)
+  // ตรวจว่า action มีจริง+active, เมนูที่สังกัดก็ต้อง active, และเป็นของ menu ที่ระบุจริง
+  // (กัน FK พัง/ผูกผิดเมนู/แอบ grant action หรือเมนูที่ถูกปิดใช้งานไปแล้ว)
   private async ensureMenuPairsValid(
     pairs: { menu_id: string; menu_action_id: string }[],
   ): Promise<void> {
     if (!pairs.length) return;
     const actionIds = [...new Set(pairs.map((p) => p.menu_action_id))];
     const actions = await this.prisma.menu_actions.findMany({
-      where: { id: { in: actionIds } },
+      where: {
+        id: { in: actionIds },
+        is_active: true,
+        menus: { is_active: true },
+      },
       select: { id: true, menu_id: true },
     });
     const actionMenu = new Map(actions.map((a) => [a.id, a.menu_id]));
@@ -596,7 +759,7 @@ export class GroupPermissionService {
       const menuId = actionMenu.get(p.menu_action_id);
       if (!menuId) {
         throw new BadRequestException(
-          `Unknown menu action id: ${p.menu_action_id}`,
+          `Unknown or inactive menu action id: ${p.menu_action_id}`,
         );
       }
       if (menuId !== p.menu_id) {
@@ -610,5 +773,144 @@ export class GroupPermissionService {
   // key ของคู่สิทธิ์ ไว้เทียบ add/remove
   private pairKey(p: { menu_id: string; menu_action_id: string }): string {
     return `${p.menu_id}:${p.menu_action_id}`;
+  }
+
+  /**
+   * sync เมนู/สิทธิ์ในกลุ่มจริง ๆ (diff + delete/create) — รับ `tx` ด้วยเหตุผลเดียวกับ
+   * syncUsersRows (ใช้ซ้ำได้ทั้ง standalone endpoint และ bundled create/update)
+   */
+  private async syncMenuRows(
+    tx: Prisma.TransactionClient,
+    id: string,
+    pairs: { menu_id: string; menu_action_id: string }[],
+    actor: AuthUser,
+  ): Promise<{ added: number; removed: number; kept: number }> {
+    const desiredKeys = new Set(pairs.map((p) => this.pairKey(p)));
+    const currentRows = await tx.group_permission_details.findMany({
+      where: { group_permission_id: id, is_active: true },
+      select: { id: true, menu_id: true, menu_action_id: true },
+    });
+
+    const currentKeys = new Set(currentRows.map((r) => this.pairKey(r)));
+    const removeRowIds = currentRows
+      .filter((r) => !desiredKeys.has(this.pairKey(r)))
+      .map((r) => r.id);
+    const toAdd = pairs.filter((p) => !currentKeys.has(this.pairKey(p)));
+
+    if (removeRowIds.length) {
+      await tx.group_permission_details.deleteMany({
+        where: { id: { in: removeRowIds } },
+      });
+    }
+    if (toAdd.length) {
+      await tx.group_permission_details.createMany({
+        data: toAdd.map((p) => ({
+          group_permission_id: id,
+          menu_id: p.menu_id,
+          menu_action_id: p.menu_action_id,
+          created_by: actor.username,
+          created_at: nowLocal(),
+        })),
+      });
+    }
+
+    return {
+      added: toAdd.length,
+      removed: removeRowIds.length,
+      kept: currentKeys.size - removeRowIds.length,
+    };
+  }
+
+  // ขอบเขตปัจจุบัน (faculty:department) ที่ active
+  private async currentScopeKeys(id: string): Promise<Set<string>> {
+    const rows = await this.prisma.group_permission_scopes.findMany({
+      where: { group_permission_id: id, is_active: true },
+      select: { faculty_id: true, department_id: true },
+    });
+    return new Set(rows.map((r) => this.scopeKey(r)));
+  }
+
+  // ตรวจว่า faculty/department มีจริง+active และ department สังกัด faculty ที่ระบุจริง
+  private async ensureScopePairsValid(
+    pairs: { faculty_id: string; department_id: string }[],
+  ): Promise<void> {
+    if (!pairs.length) return;
+    const departmentIds = [...new Set(pairs.map((p) => p.department_id))];
+    const departments = await this.prisma.departments.findMany({
+      where: {
+        id: { in: departmentIds },
+        is_active: true,
+        faculties: { is_active: true },
+      },
+      select: { id: true, faculty_id: true },
+    });
+    const departmentFaculty = new Map(
+      departments.map((d) => [d.id, d.faculty_id]),
+    );
+
+    for (const p of pairs) {
+      const facultyId = departmentFaculty.get(p.department_id);
+      if (!facultyId) {
+        throw new BadRequestException(
+          `Unknown or inactive department id: ${p.department_id}`,
+        );
+      }
+      if (facultyId !== p.faculty_id) {
+        throw new BadRequestException(
+          `Department ${p.department_id} does not belong to faculty ${p.faculty_id}`,
+        );
+      }
+    }
+  }
+
+  // key ของคู่ขอบเขต ไว้เทียบ add/remove
+  private scopeKey(s: { faculty_id: string; department_id: string }): string {
+    return `${s.faculty_id}:${s.department_id}`;
+  }
+
+  /**
+   * sync ขอบเขตข้อมูลในกลุ่มจริง ๆ (diff + delete/create) — รับ `tx` ด้วยเหตุผลเดียวกับ
+   * syncUsersRows/syncMenuRows
+   */
+  private async syncScopeRows(
+    tx: Prisma.TransactionClient,
+    id: string,
+    pairs: { faculty_id: string; department_id: string }[],
+    actor: AuthUser,
+  ): Promise<{ added: number; removed: number; kept: number }> {
+    const desiredKeys = new Set(pairs.map((s) => this.scopeKey(s)));
+    const currentRows = await tx.group_permission_scopes.findMany({
+      where: { group_permission_id: id, is_active: true },
+      select: { id: true, faculty_id: true, department_id: true },
+    });
+
+    const currentKeys = new Set(currentRows.map((r) => this.scopeKey(r)));
+    const removeRowIds = currentRows
+      .filter((r) => !desiredKeys.has(this.scopeKey(r)))
+      .map((r) => r.id);
+    const toAdd = pairs.filter((s) => !currentKeys.has(this.scopeKey(s)));
+
+    if (removeRowIds.length) {
+      await tx.group_permission_scopes.deleteMany({
+        where: { id: { in: removeRowIds } },
+      });
+    }
+    if (toAdd.length) {
+      await tx.group_permission_scopes.createMany({
+        data: toAdd.map((s) => ({
+          group_permission_id: id,
+          faculty_id: s.faculty_id,
+          department_id: s.department_id,
+          created_by: actor.username,
+          created_at: nowLocal(),
+        })),
+      });
+    }
+
+    return {
+      added: toAdd.length,
+      removed: removeRowIds.length,
+      kept: currentKeys.size - removeRowIds.length,
+    };
   }
 }
