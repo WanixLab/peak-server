@@ -7,6 +7,31 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 
+// Scalar theme — CSS variables ตาม light/dark mode (ดู https://guides.scalar.com/scalar/scalar-api-references/themes)
+const SCALAR_CUSTOM_CSS = `
+  .light-mode {
+    --scalar-color-1: #121212;
+    --scalar-color-2: rgba(0, 0, 0, 0.6);
+    --scalar-color-3: rgba(0, 0, 0, 0.4);
+    --scalar-color-accent: #0a85d1;
+    --scalar-background-1: #fff;
+    --scalar-background-2: #f6f5f4;
+    --scalar-background-3: #f1ede9;
+    --scalar-background-accent: #5369d20f;
+    --scalar-border-color: rgba(0, 0, 0, 0.08);
+  }
+  .dark-mode {
+    --scalar-color-1: rgba(255, 255, 255, 0.81);
+    --scalar-color-2: rgba(255, 255, 255, 0.443);
+    --scalar-color-3: rgba(255, 255, 255, 0.282);
+    --scalar-color-accent: #8ab4f8;
+    --scalar-background-1: #202020;
+    --scalar-background-2: #272727;
+    --scalar-background-3: #333333;
+    --scalar-background-accent: #8ab4f81f;
+  }
+`;
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   const config = app.get(ConfigService);
@@ -52,7 +77,15 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, openapi);
 
   // Scalar UI (nicer, interactive) — loads its renderer from the jsdelivr CDN.
-  app.use('/docs', apiReference({ content: document, theme: 'purple' }));
+  // theme: 'none' + customCss เอง กัน built-in theme ทับ --scalar-* variables ที่กำหนดไว้
+  app.use(
+    '/docs',
+    apiReference({
+      content: document,
+      theme: 'none',
+      customCss: SCALAR_CUSTOM_CSS,
+    }),
+  );
 
   // Swagger UI — fully self-hosted (assets from swagger-ui-dist), works offline
   // and behind networks that block the CDN. Same OpenAPI document.
