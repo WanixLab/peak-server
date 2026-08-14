@@ -16,9 +16,9 @@ import {
   PaginationQueryDto,
 } from '../../../common/dto/pagination.dto';
 import { ApiServiceResponse } from '../../../response';
-import { CurrentUser } from '../../auth/decorators/current-user.decorator';
-import type { AuthUser } from '../../auth/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
+import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { CreateFacultyDto } from './dto/create-faculty.dto';
 import { UpdateFacultyDto } from './dto/update-faculty.dto';
 import { FacultyModel } from './entity/faculty.model';

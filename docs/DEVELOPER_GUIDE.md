@@ -11,7 +11,7 @@
 5. [โครงสร้างของ 1 โมดูล](#5-โครงสร้างของ-1-โมดูล)
 6. [การเพิ่มโมดูลใหม่](#6-การเพิ่มโมดูลใหม่)
 7. [แนวทางเพิ่มเติมที่พบบ่อย](#7-แนวทางเพิ่มเติมที่พบบ่อย)
-8. [การเขียนเทสต์](#8-การเขียนเทสต์)
+8. [การทดสอบ](#8-การทดสอบ)
 9. [การตรวจสอบก่อน commit](#9-การตรวจสอบก่อน-commit)
 10. [เอกสาร API](#10-เอกสาร-api)
 
@@ -31,7 +31,7 @@ Backend ของแพลตฟอร์มประเมิน พัฒน�
 | Configuration | `@nestjs/config` ตรวจสอบด้วย `joi` |
 | เอกสาร API | `@nestjs/swagger` แสดงผลผ่าน Scalar (`/docs`) และ Swagger UI (`/swagger`) |
 | Logging | `nestjs-pino` |
-| การทดสอบ | Jest (unit), Supertest/Playwright (e2e) |
+| การทดสอบ | อยู่ที่ repository ทดสอบแยก (repo นี้ไม่มี test tooling) |
 
 ### ข้อกำหนดของโค้ดในโปรเจกต์นี้
 
@@ -100,16 +100,20 @@ src/
 │   └── time.util.ts             # nowLocal() — ใช้แทน new Date() ทุกจุดที่บันทึกเวลาลงฐานข้อมูล
 ├── constants/                # ค่าคงที่ของระบบ เช่น audit event catalog
 ├── response/                 # ServiceResponse envelope, ApiServiceResponse, HttpExceptionFilter
-└── modules/
-    ├── auth/                 # login/refresh/logout, JwtStrategy, JwtAuthGuard
-    ├── audit-log/            # AuditLogService (global)
-    ├── academic-data/        # ตัวอย่างโมดูลอ้างอิงหลักของเอกสารนี้
-    │   ├── faculty/
-    │   └── department/
-    └── ...                   # โมดูลฟีเจอร์อื่น
+└── modules/                  # จัดกลุ่มตาม TAG_GROUPS ใน main.ts (1 โฟลเดอร์ = 1 หมวด API)
+    ├── authentication/       # auth — login/refresh/logout, JwtStrategy, JwtAuthGuard
+    ├── users-access/         # user, group-permission
+    ├── academic-data/        # faculty (โมดูลอ้างอิงหลักของเอกสารนี้), department,
+    │                         # academic-term, course, student, group
+    ├── form-management/      # form-builder, scoring-rubric, template-library
+    ├── evaluation/           # evaluation, evaluator-assignment
+    ├── scores-reports/       # view-score, dashboard
+    └── support/              # audit-log — AuditLogService (global)
 ```
 
-โมดูลใหม่ต้องสร้างเป็นโฟลเดอร์ใหม่ใต้ `src/modules/` และต้อง import เข้า `app.module.ts` เอง (Nest ไม่ auto-discover โมดูล)
+แต่ละโฟลเดอร์หมวดมี `<group>.module.ts` เป็น module กลางที่ import/export เฉพาะโมดูลย่อยในหมวดนั้น และ `app.module.ts` import แค่ 7 module กลางนี้
+
+โมดูลใหม่ต้องสร้างเป็นโฟลเดอร์ใหม่ใต้โฟลเดอร์หมวดที่เกี่ยวข้อง (เช่น `src/modules/academic-data/course/`) แล้วเพิ่มเข้า module กลางของหมวดนั้น (Nest ไม่ auto-discover โมดูล) ถ้าเป็นหมวดใหม่ให้เพิ่มทั้งโฟลเดอร์หมวด + module กลาง แล้ว import เข้า `app.module.ts`
 
 ---
 
@@ -205,7 +209,7 @@ export class FacultyController {
 }
 ```
 
-`AuthUser` (`{ userId, email, username }`) มาจาก [`JwtStrategy.validate()`](../src/modules/auth/strategies/jwt.strategy.ts) ใช้ `actor.username` เป็นค่า `created_by`/`updated_by` เสมอ
+`AuthUser` (`{ userId, email, username }`) มาจาก [`JwtStrategy.validate()`](../src/modules/authentication/auth/strategies/jwt.strategy.ts) ใช้ `actor.username` เป็นค่า `created_by`/`updated_by` เสมอ
 
 ### 4.6 Audit log
 
@@ -239,7 +243,6 @@ faculty/
 ├── faculty.module.ts          # ประกาศ controller และ service ของโมดูล
 ├── faculty.controller.ts      # กำหนด route, guard, swagger decorator เท่านั้น
 ├── faculty.service.ts         # business logic ทั้งหมด
-├── faculty.service.spec.ts    # unit test ของ service
 ├── dto/
 │   ├── create-faculty.dto.ts
 │   └── update-faculty.dto.ts
@@ -267,10 +270,10 @@ faculty/
 สร้างโครง module/controller/service ด้วยคำสั่งของ Nest CLI:
 
 ```bash
-nest g resource modules/<name> --type rest
+nest g resource modules/<group>/<name> --type rest
 ```
 
-คำสั่งนี้สร้าง `module.ts`, `controller.ts`, `service.ts`, `dto/`, `*.service.spec.ts` และผูกโมดูลเข้า `app.module.ts` ให้อัตโนมัติ จากนั้นปรับไฟล์ที่ได้ให้ตรงกับแนวทางของโปรเจกต์ (หัวข้อ 4-5):
+คำสั่งนี้สร้าง `module.ts`, `controller.ts`, `service.ts`, `dto/`, `*.service.spec.ts` และผูกโมดูลเข้า module กลางของหมวดให้อัตโนมัติ (ลบไฟล์ `*.service.spec.ts` ทิ้ง — repo นี้ไม่มีเทสต์ ดูหัวข้อ 8) จากนั้นปรับไฟล์ที่ได้ให้ตรงกับแนวทางของโปรเจกต์ (หัวข้อ 4-5):
 
 1. เปลี่ยนโฟลเดอร์ `entities/` เป็น `entity/` และเปลี่ยนไฟล์ `<name>.entity.ts` เป็น `<name>.model.ts`
 2. สร้างโฟลเดอร์ `mapper/` และ `select/` เพิ่ม
@@ -278,7 +281,7 @@ nest g resource modules/<name> --type rest
 4. แก้ `controller.ts` ให้มี `@ApiBearerAuth()`, `@UseGuards(JwtAuthGuard)`, และ decorator `@ApiServiceResponse`/`@ApiPaginatedResponse` ตามความเหมาะสม
 5. เพิ่ม audit event ของโมดูลใหม่ใน [`constants/audit-event.constant.ts`](../src/constants/audit-event.constant.ts)
 6. เพิ่ม tag ของโมดูลใหม่ใน `TAG_GROUPS` ที่ [`main.ts`](../src/main.ts) เพื่อให้แสดงผลถูกต้องในหน้าเอกสาร API
-7. แก้ `*.service.spec.ts` ที่ถูกสร้างไว้ (เป็น stub เริ่มต้นของ Nest ยังไม่ mock `PrismaService`/`AuditLogService`) ให้ตรงกับรูปแบบในหัวข้อ 8
+7. ลบ `*.service.spec.ts` ที่ Nest CLI สร้างให้ทิ้ง แล้วไปเพิ่มเทสต์ที่ repo ทดสอบแทน (หัวข้อ 8)
 
 ใช้ [`src/modules/academic-data/faculty/`](../src/modules/academic-data/faculty/) เป็นตัวอย่างอ้างอิงระหว่างปรับไฟล์
 
@@ -288,14 +291,14 @@ nest g resource modules/<name> --type rest
 
 ### 7.1 Sub-resource ของ resource หลัก
 
-หากมีตารางที่ผูกกับ resource หลักแบบ many-to-many (เช่นสมาชิกในกลุ่ม) ให้เพิ่มเป็น endpoint ย่อยใต้ path เดิม ไม่แยกเป็นโมดูลใหม่ — ดูตัวอย่างที่ [`group-permission.controller.ts`](../src/modules/group-permission/group-permission.controller.ts):
+หากมีตารางที่ผูกกับ resource หลักแบบ many-to-many (เช่นสมาชิกในกลุ่ม) ให้เพิ่มเป็น endpoint ย่อยใต้ path เดิม ไม่แยกเป็นโมดูลใหม่ — ดูตัวอย่างที่ [`group-permission.controller.ts`](../src/modules/users-access/group-permission/group-permission.controller.ts):
 
 - `POST /group-permission/:id/users` — เพิ่มสมาชิก (เฉพาะที่ยังไม่มี)
 - `PUT /group-permission/:id/users` — sync สมาชิกทั้งหมด (รายการที่ไม่ส่งมาจะถูกลบออก)
 
 ### 7.2 Transaction
 
-หาก mutation หนึ่งครั้งต้องเขียนมากกว่า 1 ตาราง ต้องครอบด้วย `this.prisma.$transaction(async (tx) => { ... })` และใช้ `tx` แทน `this.prisma` ภายในทั้งหมด เพื่อป้องกันข้อมูลค้างเมื่อขั้นตอนใดขั้นตอนหนึ่งล้มเหลว ตรวจสอบความถูกต้องของข้อมูลอ้างอิงก่อนเปิด transaction เสมอ ดูตัวอย่างที่ [`group-permission.service.ts`](../src/modules/group-permission/group-permission.service.ts) เมธอด `create()`
+หาก mutation หนึ่งครั้งต้องเขียนมากกว่า 1 ตาราง ต้องครอบด้วย `this.prisma.$transaction(async (tx) => { ... })` และใช้ `tx` แทน `this.prisma` ภายในทั้งหมด เพื่อป้องกันข้อมูลค้างเมื่อขั้นตอนใดขั้นตอนหนึ่งล้มเหลว ตรวจสอบความถูกต้องของข้อมูลอ้างอิงก่อนเปิด transaction เสมอ ดูตัวอย่างที่ [`group-permission.service.ts`](../src/modules/users-access/group-permission/group-permission.service.ts) เมธอด `create()`
 
 ### 7.3 การตรวจสอบ foreign key ก่อนบันทึก
 
@@ -307,21 +310,11 @@ nest g resource modules/<name> --type rest
 
 ---
 
-## 8. การเขียนเทสต์
+## 8. การทดสอบ
 
-ทุก service มี `*.service.spec.ts` คู่กัน โดย mock `PrismaService` และ `AuditLogService`:
+**repo นี้ไม่มีเทสต์** — unit / integration / e2e ทั้งหมดอยู่ที่ repository ทดสอบแยกต่างหาก ในนี้จึงไม่มี jest, supertest, playwright, โฟลเดอร์ `test/` หรือ `e2e/` และไม่มี script `npm test` ให้เรียก
 
-```ts
-const prisma = {
-  faculties: { findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn() },
-};
-const auditLog = {
-  track: jest.fn((_input, action) => action()),
-  record: jest.fn(),
-};
-```
-
-รันเทสต์เฉพาะโมดูล: `npx jest src/modules/<name>` รันทั้งหมด: `npm test`
+ถ้า `nest g resource` สร้าง `*.service.spec.ts` ให้ ให้ลบทิ้งก่อน commit
 
 ---
 
@@ -330,11 +323,10 @@ const auditLog = {
 ```bash
 npx tsc --noEmit
 npm run lint
-npm test
 npm run build
 ```
 
-ทั้งสี่คำสั่งต้องผ่านทั้งหมดก่อน commit
+ทั้งสามคำสั่งต้องผ่านทั้งหมดก่อน commit (unit test รันที่ repo ทดสอบแยก — ดูหัวข้อ 8)
 
 ---
 

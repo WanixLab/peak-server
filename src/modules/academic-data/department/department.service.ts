@@ -5,8 +5,8 @@ import { nowLocal } from '../../../common/time.util';
 import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
-import { AuthUser } from '../../auth/decorators/current-user.decorator';
-import { AuditLogService } from '../../audit-log/audit-log.service';
+import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { AuditLogService } from '../../support/audit-log/audit-log.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
 import {

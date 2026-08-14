@@ -1,0 +1,54 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { PagedResult } from '../../../../common/dto/pagination.dto';
+
+// อ้างอิงแบบย่อ — แนบไว้ในผลลัพธ์ของรายวิชา (module นี้ไม่ผูกกับ module อื่นโดยตรง)
+export class CourseRefModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
+export class CourseModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ type: CourseRefModel })
+  department!: CourseRefModel;
+
+  @ApiProperty({ type: CourseRefModel })
+  status!: CourseRefModel;
+
+  @ApiProperty()
+  course_code!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ nullable: true })
+  description!: string | null;
+
+  @ApiProperty({ description: 'รูปแบบการประเมินของรายวิชา' })
+  assessment_type!: string;
+
+  @ApiProperty()
+  is_active!: boolean;
+
+  @ApiProperty()
+  created_by!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  created_at!: Date | null;
+
+  @ApiProperty({ nullable: true })
+  updated_by!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  updated_at!: Date | null;
+}
+
+export class PagedCourseModel extends PagedResult(CourseModel) {}

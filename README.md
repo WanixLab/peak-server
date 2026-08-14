@@ -1,8 +1,8 @@
 # Wanix Server Template
 
-NestJS 11 backend template for the evaluation platform. 16 feature modules grouped
-into 5 categories, JWT auth with Valkey-backed account lockout & idle timeout,
-Prisma + PostgreSQL, Scalar API docs, and Docker Compose for **dev / prod / uat / test**.
+NestJS 11 backend template for the evaluation platform. 17 feature modules grouped
+into the 7 API categories, JWT auth with Valkey-backed account lockout & idle timeout,
+Prisma + PostgreSQL, Scalar API docs, and Docker Compose for **dev / prod / uat**.
 
 ## Stack
 
@@ -18,9 +18,6 @@ Prisma + PostgreSQL, Scalar API docs, and Docker Compose for **dev / prod / uat 
 | API docs | `@nestjs/swagger` (OpenAPI) rendered by **Scalar** at `/docs` |
 | Security | `helmet`, `@nestjs/throttler` (global rate limit) |
 | Logging | `nestjs-pino` |
-| Unit / integration test | Jest + Supertest |
-| E2E test | Playwright (`/e2e`) |
-| Manual API test | Bruno collection (`/bruno`) |
 
 ## Folder structure
 
@@ -29,19 +26,28 @@ src/
 ├── config/                     # configuration() + joi validation schema
 ├── database/                   # PrismaModule / PrismaService (global)
 ├── redis/                      # RedisModule → ioredis client (global, Valkey)
-├── app.module.ts               # wires config, logger, throttler + all 16 modules
+├── app.module.ts               # wires config, logger, throttler + the 7 API groups
 ├── main.ts                     # helmet, CORS, ValidationPipe, Swagger→Scalar
-└── modules/
-    ├── setup/                  # 1 auth  2 organization  3 subject  4 member  5 group-permission
-    ├── dynamic-form-core/      # 6 form-builder  7 template-library  8 scoring-rubric
-    ├── operation/              # 9 evaluator-assignment  10 evaluation  11 comment
-    ├── output/                 # 12 dashboard  13 view-score  15 export-report
-    └── support/                # 14 audit-log  16 notification
+└── modules/                    # grouped exactly like TAG_GROUPS in main.ts
+    ├── authentication/         # auth
+    ├── users-access/           # user, group-permission
+    ├── academic-data/          # faculty, department, academic-term, course, student, group
+    ├── form-management/        # form-builder, scoring-rubric, template-library
+    ├── evaluation/             # evaluation, evaluator-assignment
+    ├── scores-reports/         # view-score, dashboard
+    └── support/                # audit-log
 ```
 
+Each group folder holds a `<group>.module.ts` that only imports/exports the feature
+modules inside it; `app.module.ts` wires the 7 group modules.
+
 Each module follows the `nest g resource` layout (`*.module.ts`, `*.controller.ts`,
-`*.service.ts`, `*.service.spec.ts`, `dto/`, `entities/`). `auth` additionally has
-`strategies/` (JWT) and `guards/`. Every stub controller exposes `GET /api/<module>/health`.
+`*.service.ts`, `dto/`, `entity/`, plus `mapper/` and `select/` for the implemented
+ones). `auth` additionally has `strategies/` (JWT) and `guards/`. Stub controllers
+expose `GET /api/<module>/health`.
+
+Tests are not part of this repo — unit, integration and e2e suites live in a separate
+test repository, so there is no test tooling or `*.spec.ts` file here.
 
 ## Getting started (local, without Docker)
 
@@ -56,8 +62,8 @@ npm run start:dev
 - API docs (Scalar): `http://localhost:5000/docs`
 
 `.env` (gitignored) is read by `@nestjs/config` for local runs. It holds the real
-connection secrets; `.env.development` / `.env.test` are committed with safe defaults
-for the Docker stacks.
+connection secrets; `.env.development` is committed with safe defaults for the
+Docker stacks.
 
 ## Database workflow — Prisma introspection (DB managed externally via pgAdmin)
 
@@ -85,9 +91,6 @@ scripts remain available if you later want Prisma to manage DDL instead.
 # Dev — hot reload, source mounted, ports exposed
 docker compose -f docker-compose.dev.yml up --build
 
-# Test — ephemeral (tmpfs) Postgres+Valkey, runs jest + e2e then exits
-docker compose -f docker-compose.test.yml up --build --abort-on-container-exit
-
 # UAT — production image, isolated data/env (app on :3100)
 cp .env.uat.example .env.uat && docker compose -f docker-compose.uat.yml up --build -d
 
@@ -95,22 +98,10 @@ cp .env.uat.example .env.uat && docker compose -f docker-compose.uat.yml up --bu
 cp .env.production.example .env.production && docker compose -f docker-compose.prod.yml up --build -d
 ```
 
-`.env.development` and `.env.test` are committed (non-secret defaults).
+`.env.development` is committed (non-secret defaults).
 `.env.production` and `.env.uat` are gitignored — copy them from the `.example` files
 and set real secrets. The Dockerfile is multi-stage (`development` / `build` /
 `production` targets).
-
-## Testing
-
-```bash
-npm test            # unit (Jest) — mocked, no infra needed
-npm run test:cov    # coverage
-npm run test:e2e    # integration (Jest + Supertest) — needs Postgres + Valkey
-npm run test:playwright   # E2E — needs a running stack (BASE_URL)
-```
-
-Bruno collection lives in `/bruno` (plain-text `.bru`, commit-friendly) — open it in
-the Bruno desktop app and select the `local` environment.
 
 ## Auth: account lockout & idle timeout (FR #1)
 

@@ -45,7 +45,7 @@ const TAG_GROUPS: {
   }[];
 }[] = [
   {
-    name: 'Auth & Access',
+    name: '1. Authentication',
     icon: 'key',
     color: '#8b5cf6',
     tags: [
@@ -53,117 +53,150 @@ const TAG_GROUPS: {
         name: 'auth',
         label: 'Auth',
         icon: 'lock',
-        description: 'เข้าสู่ระบบ ออกจากระบบ จัดการ token/session',
+        description:
+          'เข้าสู่ระบบ ออกจากระบบ ต่ออายุ token และดูข้อมูลผู้ใช้ที่ล็อกอินอยู่ — ทุกหมวดถัดไปต้องผ่าน JWT guard ตัวนี้ก่อน',
+      },
+    ],
+  },
+  {
+    name: '2. Users & Access',
+    icon: 'users-three',
+    color: '#6366f1',
+    tags: [
+      {
+        name: 'user',
+        label: 'Members',
+        icon: 'user',
+        description: 'จัดการบัญชีผู้ใช้งานและการผูก role (เมนู Members)',
       },
       {
         name: 'group-permission',
         label: 'Group Permission',
         icon: 'shield-check',
-        description: 'จัดการกลุ่มสิทธิ์ สมาชิก เมนู และขอบเขตข้อมูล',
-      },
-      {
-        name: 'user',
-        label: 'User',
-        icon: 'user',
-        description: 'จัดการบัญชีผู้ใช้งาน',
+        description:
+          'กลุ่มสิทธิ์ (RBAC) สมาชิกในกลุ่ม เมนูที่เข้าถึงได้ และขอบเขตข้อมูล — ทุก endpoint ถัดไปเช็คสิทธิ์จากหมวดนี้ (เมนู Group Permission)',
       },
     ],
   },
   {
-    name: 'Academic Data',
-    icon: 'student',
+    name: '3. Academic Data',
+    icon: 'database',
     color: '#06b6d4',
     tags: [
       {
         name: 'faculties',
         label: 'Faculties',
         icon: 'graduation-cap',
-        description: 'ข้อมูลคณะ',
+        description: 'ข้อมูลคณะ (เมนู Organization Structure)',
       },
       {
         name: 'departments',
         label: 'Departments',
         icon: 'buildings',
-        description: 'ข้อมูลภาควิชา',
+        description: 'ข้อมูลภาควิชา (เมนู Organization Structure)',
       },
       {
-        name: 'subject',
-        label: 'Subject',
+        name: 'academic-terms',
+        label: 'Academic Terms',
+        icon: 'calendar-blank',
+        description:
+          'ปีการศึกษาและภาคเรียน — คืนภาคเรียนมาพร้อมปีการศึกษาเสมอ (เมนู Academic Year / Semester)',
+      },
+      {
+        name: 'courses',
+        label: 'Courses',
         icon: 'book-open',
-        description: 'ข้อมูลรายวิชา',
+        description:
+          'ข้อมูลรายวิชา — master data ที่หมวด Form/Evaluation อ้างอิงเป็น foreign key (เมนู Courses)',
+      },
+      {
+        name: 'students',
+        label: 'Students',
+        icon: 'student',
+        description:
+          'โปรไฟล์ทางวิชาการของนักศึกษา (รหัสนักศึกษา ปีที่เข้า ภาควิชา) ผูก 1:1 กับบัญชีผู้ใช้ในหมวด Members และเป็นเป้าหมายของการประเมิน (เมนู Students)',
+      },
+      {
+        name: 'groups',
+        label: 'Groups',
+        icon: 'users-four',
+        description:
+          'กลุ่มและสมาชิกกลุ่ม — สมาชิกผูกกับรายวิชา (group_id + user_id + course_id) จึงต้องระบุ course_id เสมอเมื่อเรียก /groups/:id/members ใช้เป็นเป้าหมายการประเมินแบบกลุ่ม (เมนู Groups)',
       },
     ],
   },
   {
-    name: 'Evaluation Workflow',
-    icon: 'list-checks',
-    color: '#f59e0b',
+    name: '4. Form Management',
+    icon: 'note-pencil',
+    color: '#10b981',
     tags: [
       {
         name: 'form-builder',
-        label: 'Form Builder',
-        icon: 'puzzle-piece',
-        description: 'สร้าง/จัดการแบบฟอร์มประเมิน',
+        label: 'Forms',
+        icon: 'list-plus',
+        description:
+          'รายการฟอร์มและการแก้ไข schema ของฟอร์มประเมิน (เมนู Form List, Form Builder)',
+      },
+      {
+        name: 'scoring-rubric',
+        label: 'Rubric Config',
+        icon: 'ruler',
+        description:
+          'เกณฑ์การให้คะแนนของฟอร์ม — ผูกกับฟอร์มเสมอ ไม่มีความหมายเดี่ยว ๆ (เมนู Rubric Config)',
       },
       {
         name: 'template-library',
         label: 'Template Library',
-        icon: 'books',
-        description: 'คลังเทมเพลตแบบฟอร์ม',
-      },
-      {
-        name: 'scoring-rubric',
-        label: 'Scoring Rubric',
-        icon: 'chart-bar',
-        description: 'เกณฑ์การให้คะแนน',
-      },
-      {
-        name: 'evaluator-assignment',
-        label: 'Evaluator Assignment',
-        icon: 'chalkboard-teacher',
-        description: 'มอบหมายผู้ประเมิน',
-      },
-      {
-        name: 'evaluation',
-        label: 'Evaluation',
-        icon: 'note-pencil',
-        description: 'การประเมินผล',
-      },
-      {
-        name: 'comment',
-        label: 'Comment',
-        icon: 'chat-circle',
-        description: 'ความคิดเห็น/ฟีดแบ็ก',
+        icon: 'files',
+        description:
+          'คลังเทมเพลตฟอร์ม (ต้นแบบ) ที่นำไปสร้างฟอร์มจริงซ้ำได้ (เมนู Template Library)',
       },
     ],
   },
   {
-    name: 'Reporting & Insights',
-    icon: 'chart-pie-slice',
-    color: '#22c55e',
+    name: '5. Evaluation',
+    icon: 'checks',
+    color: '#f59e0b',
     tags: [
+      {
+        name: 'evaluation',
+        label: 'Evaluations',
+        icon: 'exam',
+        description:
+          'งานประเมินทั้งหมด — My Evaluations / Evaluation History เป็น resource เดียวกัน ต่างกันแค่ filter (เมนู Evaluation)',
+      },
+      {
+        name: 'evaluator-assignment',
+        label: 'Assignment',
+        icon: 'user-check',
+        description:
+          'มอบหมายผู้ประเมินให้แต่ละงานประเมิน (เมนู Evaluation › Assignment)',
+      },
+    ],
+  },
+  {
+    name: '6. Scores & Reports',
+    icon: 'chart-pie-slice',
+    color: '#3b82f6',
+    tags: [
+      {
+        name: 'view-score',
+        label: 'Scores',
+        icon: 'target',
+        description:
+          'ผลคะแนนที่เป็น output ของการประเมิน — My Scores / View Scores ต่างกันที่ scope และสิทธิ์ (เมนู Score)',
+      },
       {
         name: 'dashboard',
         label: 'Dashboard',
         icon: 'chart-line-up',
-        description: 'ภาพรวม/สถิติ',
-      },
-      {
-        name: 'view-score',
-        label: 'View Score',
-        icon: 'target',
-        description: 'ดูผลคะแนน',
-      },
-      {
-        name: 'export-report',
-        label: 'Export Report',
-        icon: 'export',
-        description: 'ส่งออกรายงาน',
+        description:
+          'ตัวเลขสรุปภาพรวม อ่านจากข้อมูล evaluation/score ที่ประมวลผลแล้ว (เมนู Dashboard)',
       },
     ],
   },
   {
-    name: 'System',
+    name: '7. Support',
     icon: 'gear-six',
     color: '#ef4444',
     tags: [
@@ -171,13 +204,8 @@ const TAG_GROUPS: {
         name: 'audit-log',
         label: 'Audit Log',
         icon: 'clipboard-text',
-        description: 'บันทึกการใช้งานระบบ',
-      },
-      {
-        name: 'notification',
-        label: 'Notification',
-        icon: 'bell',
-        description: 'การแจ้งเตือน',
+        description:
+          'บันทึกการใช้งานระบบ — cross-cutting ไม่มีหมวดไหนพึ่งพา (เมนู Audit Log)',
       },
     ],
   },
@@ -215,10 +243,11 @@ function toGroupSlug(name: string): string {
 }
 
 // ไอคอน mask-image ตัวเดียว ใช้ซ้ำทั้งบรรทัด tag และ tag-group
-function iconRule(selector: string, iconName: string): string {
+// รับได้หลาย selector เพราะ tag ที่มี/ไม่มี endpoint คนละโครง DOM กัน (ดู buildSidebarIconCss)
+function iconRule(selectors: string[], iconName: string): string {
   const iconUrl = `${PHOSPHOR_CDN}/${iconName}.svg`;
   return `
-  ${selector}::before {
+  ${selectors.map((selector) => `${selector}::before`).join(',\n  ')} {
     content: '';
     display: inline-block;
     flex-shrink: 0;
@@ -244,16 +273,25 @@ function iconRule(selector: string, iconName: string): string {
  * ⚠️ ใช้ `[data-sidebar-id="..."]` + class `.group\/button-label` ซึ่งเป็น DOM ภายในของ
  * @scalar/sidebar (ไม่ใช่ public API / ไม่มีในเอกสาร) — ยืนยันโครงสร้างทั้งหมดนี้แล้วผ่าน
  * devtools บน /docs ที่รันจริง (เวอร์ชันที่ pin ไว้ที่ SCALAR_CDN):
- *  - tag:       [data-sidebar-id="{DOCUMENT_ID}/tag/{name}"] > div > button .group/button-label
- *  - tag-group: [data-sidebar-id="{DOCUMENT_ID}/tag-group/{slug}"] > div:nth-child(2) .group/button-label
+ *  - tag ที่มี endpoint (พับได้):  li > div > button .group/button-label
+ *  - tag ที่ยังไม่มี endpoint:     li > button .group/button-label   ← ไม่มี div คั่น
+ *  - tag-group:                    li > div:nth-child(2) .group/button-label
+ * สองเคสแรกต้องเขียนแยก selector เพราะ Scalar render tag ที่ไม่มี operation เป็น leaf
+ * (ไม่มี wrapper div ของปุ่มพับ) — ถ้าจับแค่แบบเดียวไอคอนจะหายไปทั้งแถว
  * ถ้า Scalar เปลี่ยนโครง component พวกนี้ในเวอร์ชันใหม่ ไอคอน/สีอาจไม่ขึ้น (ข้อความยังอ่านได้ปกติ
  * เพราะ x-displayName เป็น mechanism คนละตัวที่ทำงานอิสระจากส่วนนี้) — ล็อกเวอร์ชัน CDN ไว้แล้ว
  * (ดู SCALAR_CDN) เพื่อลดความเสี่ยงตรงนี้
  */
 function buildSidebarIconCss(): string {
   const tagRules = TAG_GROUPS.flatMap((group) => group.tags).map((tag) => {
-    const label = `[data-sidebar-id="${DOCUMENT_ID}/tag/${tag.name}"] > div > button .group\\/button-label`;
-    return iconRule(label, tag.icon);
+    const item = `[data-sidebar-id="${DOCUMENT_ID}/tag/${tag.name}"]`;
+    return iconRule(
+      [
+        `${item} > div > button .group\\/button-label`,
+        `${item} > button .group\\/button-label`,
+      ],
+      tag.icon,
+    );
   });
 
   const groupRules = TAG_GROUPS.map((group) => {
@@ -262,7 +300,7 @@ function buildSidebarIconCss(): string {
   ${label} {
     color: ${group.color};
   }
-  ${iconRule(label, group.icon)}`;
+  ${iconRule([label], group.icon)}`;
   });
 
   return [...groupRules, ...tagRules].join('\n');
@@ -371,7 +409,7 @@ async function bootstrap() {
   // OpenAPI document generated by @nestjs/swagger from the decorators.
   const openapi = new DocumentBuilder()
     .setTitle('Wanix Server API')
-    .setDescription('Evaluation platform backend — 16 modules')
+    .setDescription('Evaluation platform backend — 17 modules ใน 7 หมวด API')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

@@ -10,23 +10,15 @@ import { PrismaModule } from './database/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { HttpExceptionFilter } from './response/filters/http-exception.filter';
 
-// Feature modules (16)
-import { AuthModule } from './modules/auth/auth.module';
+// Feature modules — จัดกลุ่มตามหมวด API เดียวกับ TAG_GROUPS ใน main.ts
+// (แต่ละ module กลางรวม module ย่อยของหมวดนั้นไว้ข้างใน)
+import { AuthenticationModule } from './modules/authentication/authentication.module';
+import { UsersAccessModule } from './modules/users-access/users-access.module';
 import { AcademicDataModule } from './modules/academic-data/academic-data.module';
-import { SubjectModule } from './modules/subject/subject.module';
-import { UserModule } from './modules/user/user.module';
-import { GroupPermissionModule } from './modules/group-permission/group-permission.module';
-import { FormBuilderModule } from './modules/form-builder/form-builder.module';
-import { TemplateLibraryModule } from './modules/template-library/template-library.module';
-import { ScoringRubricModule } from './modules/scoring-rubric/scoring-rubric.module';
-import { EvaluatorAssignmentModule } from './modules/evaluator-assignment/evaluator-assignment.module';
-import { EvaluationModule } from './modules/evaluation/evaluation.module';
-import { CommentModule } from './modules/comment/comment.module';
-import { DashboardModule } from './modules/dashboard/dashboard.module';
-import { ViewScoreModule } from './modules/view-score/view-score.module';
-import { ExportReportModule } from './modules/export-report/export-report.module';
-import { AuditLogModule } from './modules/audit-log/audit-log.module';
-import { NotificationModule } from './modules/notification/notification.module';
+import { FormManagementModule } from './modules/form-management/form-management.module';
+import { EvaluationGroupModule } from './modules/evaluation/evaluation.module';
+import { ScoresReportsModule } from './modules/scores-reports/scores-reports.module';
+import { SupportModule } from './modules/support/support.module';
 
 @Module({
   imports: [
@@ -57,23 +49,14 @@ import { NotificationModule } from './modules/notification/notification.module';
     PrismaModule,
     RedisModule,
 
-    // 16 feature modules
-    AuthModule,
+    // 7 หมวด API (ดู TAG_GROUPS ใน main.ts)
+    AuthenticationModule,
+    UsersAccessModule,
     AcademicDataModule,
-    SubjectModule,
-    UserModule,
-    GroupPermissionModule,
-    FormBuilderModule,
-    TemplateLibraryModule,
-    ScoringRubricModule,
-    EvaluatorAssignmentModule,
-    EvaluationModule,
-    CommentModule,
-    DashboardModule,
-    ViewScoreModule,
-    ExportReportModule,
-    AuditLogModule,
-    NotificationModule,
+    FormManagementModule,
+    EvaluationGroupModule,
+    ScoresReportsModule,
+    SupportModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

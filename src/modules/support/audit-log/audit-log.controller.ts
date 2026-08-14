@@ -1,0 +1,56 @@
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
+import { AuditLogService } from './audit-log.service';
+import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
+
+@ApiTags('audit-log')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('audit-log')
+export class AuditLogController {
+  constructor(private readonly auditLogService: AuditLogService) {}
+
+  // 1) รายการทั้งหมด + filter + แบ่งหน้า
+  // GET /audit-log?page=1&limit=20&module_code=USER&action_type=UPDATE&search=...
+  @Get()
+  findAll(@Query() query: ListAuditLogsDto) {
+    return this.auditLogService.findAll(query);
+  }
+
+  // แคตตาล็อก event/module (code + ชื่ออังกฤษ) — ให้หน้าบ้านทำ dropdown/แสดงชื่อ
+  // NOTE: ต้องอยู่ก่อน :id
+  @Get('events')
+  catalog() {
+    return this.auditLogService.catalog();
+  }
+
+  // 3) ประวัติของ record หนึ่ง ๆ (timeline)
+  // GET /audit-log/entity/user/<userId>
+  // NOTE: ต้องประกาศก่อน :id ไม่งั้น 'entity' จะถูกจับเป็น :id
+  @Get('entity/:entityType/:entityId')
+  findByEntity(
+    @Param('entityType') entityType: string,
+    @Param('entityId') entityId: string,
+    @Query() query: ListAuditLogsDto,
+  ) {
+    return this.auditLogService.findByEntity(entityType, entityId, query);
+  }
+
+  // 4) กิจกรรมของผู้กระทำคนหนึ่ง
+  // GET /audit-log/actor/<actorId>
+  @Get('actor/:actorId')
+  findByActor(
+    @Param('actorId') actorId: string,
+    @Query() query: ListAuditLogsDto,
+  ) {
+    return this.auditLogService.findByActor(actorId, query);
+  }
+
+  // 2) รายละเอียด log 1 รายการ (พร้อม field ที่เปลี่ยน)
+  // GET /audit-log/<id>
+  @Get(':id')
+  findOne(@Param('id') id: string) {
+    return this.auditLogService.findOne(id);
+  }
+}

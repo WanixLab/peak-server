@@ -21,10 +21,6 @@ lerna-debug.log*
 # OS
 .DS_Store
 
-# Tests
-/coverage
-/.nyc_output
-
 # IDEs and editors
 /.idea
 .project
@@ -42,21 +38,15 @@ lerna-debug.log*
 !.vscode/extensions.json
 
 # dotenv environment variable files
-# .env.development and .env.test hold safe local defaults and ARE committed.
+# .env.development holds safe local defaults and IS committed.
 # Secrets for prod/uat are kept out of git (copy from the .example files).
 .env
 .env.local
 .env.production
 .env.uat
 .env.development.local
-.env.test.local
 .env.production.local
 .env.local
-
-# Playwright
-/test-results
-/playwright-report
-/playwright/.cache
 
 # temp directory
 .temp
