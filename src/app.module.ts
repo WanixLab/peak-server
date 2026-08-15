@@ -19,6 +19,7 @@ import { FormManagementModule } from './modules/form-management/form-management.
 import { EvaluationGroupModule } from './modules/evaluation/evaluation.module';
 import { ScoresReportsModule } from './modules/scores-reports/scores-reports.module';
 import { SupportModule } from './modules/support/support.module';
+import { OtherModule } from './modules/other/other.module';
 
 @Module({
   imports: [
@@ -49,7 +50,7 @@ import { SupportModule } from './modules/support/support.module';
     PrismaModule,
     RedisModule,
 
-    // 7 หมวด API (ดู TAG_GROUPS ใน main.ts)
+    // 8 หมวด API (ดู TAG_GROUPS ใน main.ts)
     AuthenticationModule,
     UsersAccessModule,
     AcademicDataModule,
@@ -57,6 +58,7 @@ import { SupportModule } from './modules/support/support.module';
     EvaluationGroupModule,
     ScoresReportsModule,
     SupportModule,
+    OtherModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
