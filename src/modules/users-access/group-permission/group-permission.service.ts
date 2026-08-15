@@ -133,21 +133,28 @@ export class GroupPermissionService {
     );
   }
 
-  /** เมนูทั้งหมด (+ ทุก action) จัดเป็น tree → ให้หน้าบ้านใช้ตอนเลือกตั้งสิทธิ์ */
+  /**
+   * เมนูทั้งหมด (+ ทุก action) จัดเป็น tree → ให้หน้าบ้านใช้ตอนเลือกตั้งสิทธิ์
+   *
+   * menu_actions เป็น catalog กลางของทั้งระบบ (ไม่ผูกกับเมนูใดเมนูหนึ่ง) จึงอ่านมาชุดเดียว
+   * แล้วแนบให้ทุกเมนูเหมือนกัน
+   */
   async availableMenus(): Promise<ServiceResponse<GroupMenuNodeModel[]>> {
-    const menus = await this.prisma.menus.findMany({
-      where: { is_active: true },
-      select: {
-        ...menuTreeSelect,
-        menu_actions: {
-          where: { is_active: true },
-          select: { id: true, action_code: true, description: true },
-        },
-      },
-    });
+    const [menus, actions] = await Promise.all([
+      this.prisma.menus.findMany({
+        where: { is_active: true },
+        select: menuTreeSelect,
+      }),
+      this.prisma.menu_actions.findMany({
+        where: { is_active: true },
+        select: { id: true, action_code: true, description: true },
+      }),
+    ]);
 
     return ServiceResponse.ok(
-      toMenuCatalogTree(menus),
+      toMenuCatalogTree(
+        menus.map((menu) => ({ ...menu, menu_actions: actions })),
+      ),
       'Menu catalog retrieved successfully',
     );
   }
@@ -738,33 +745,40 @@ export class GroupPermissionService {
     return pairs;
   }
 
-  // ตรวจว่า action มีจริง+active, เมนูที่สังกัดก็ต้อง active, และเป็นของ menu ที่ระบุจริง
-  // (กัน FK พัง/ผูกผิดเมนู/แอบ grant action หรือเมนูที่ถูกปิดใช้งานไปแล้ว)
+  // ตรวจว่าทั้ง menu และ action มีจริงและยัง active (กัน FK พัง/แอบ grant ของที่ปิดใช้งานไปแล้ว)
+  //
+  // NOTE: menu_actions ไม่ได้ผูกกับเมนูอีกต่อไป (เป็น catalog กลาง view/create/edit/delete
+  // ใช้ร่วมทุกเมนู) จึงเช็ค "action นี้เป็นของเมนูนี้จริงไหม" ไม่ได้แล้ว — ทุก action
+  // ใช้ได้กับทุกเมนูโดยนิยาม
   private async ensureMenuPairsValid(
     pairs: { menu_id: string; menu_action_id: string }[],
   ): Promise<void> {
     if (!pairs.length) return;
+    const menuIds = [...new Set(pairs.map((p) => p.menu_id))];
     const actionIds = [...new Set(pairs.map((p) => p.menu_action_id))];
-    const actions = await this.prisma.menu_actions.findMany({
-      where: {
-        id: { in: actionIds },
-        is_active: true,
-        menus: { is_active: true },
-      },
-      select: { id: true, menu_id: true },
-    });
-    const actionMenu = new Map(actions.map((a) => [a.id, a.menu_id]));
+
+    const [menus, actions] = await Promise.all([
+      this.prisma.menus.findMany({
+        where: { id: { in: menuIds }, is_active: true },
+        select: { id: true },
+      }),
+      this.prisma.menu_actions.findMany({
+        where: { id: { in: actionIds }, is_active: true },
+        select: { id: true },
+      }),
+    ]);
+    const validMenus = new Set(menus.map((m) => m.id));
+    const validActions = new Set(actions.map((a) => a.id));
 
     for (const p of pairs) {
-      const menuId = actionMenu.get(p.menu_action_id);
-      if (!menuId) {
+      if (!validMenus.has(p.menu_id)) {
         throw new BadRequestException(
-          `Unknown or inactive menu action id: ${p.menu_action_id}`,
+          `Unknown or inactive menu id: ${p.menu_id}`,
         );
       }
-      if (menuId !== p.menu_id) {
+      if (!validActions.has(p.menu_action_id)) {
         throw new BadRequestException(
-          `Menu action ${p.menu_action_id} does not belong to menu ${p.menu_id}`,
+          `Unknown or inactive menu action id: ${p.menu_action_id}`,
         );
       }
     }

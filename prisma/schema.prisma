@@ -235,7 +235,6 @@ model menus {
   updated_by               String?                    @db.VarChar(255)
   updated_at               DateTime?                  @db.Timestamp(6)
   group_permission_details group_permission_details[]
-  menu_actions             menu_actions[]
   menus                    menus?                     @relation("menusTomenus", fields: [parent_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   other_menus              menus[]                    @relation("menusTomenus")
 
@@ -244,7 +243,6 @@ model menus {
 
 model menu_actions {
   id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  menu_id                  String                     @db.Uuid
   action_code              String                     @db.VarChar(100)
   description              String?
   is_active                Boolean                    @default(true)
@@ -253,10 +251,6 @@ model menu_actions {
   updated_by               String?                    @db.VarChar(255)
   updated_at               DateTime?                  @db.Timestamp(6)
   group_permission_details group_permission_details[]
-  menus                    menus                      @relation(fields: [menu_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@unique([menu_id, action_code], map: "uq_menu_actions_menu_id_action_code", where: raw("(is_active = true)"))
-  @@index([menu_id], map: "idx_menu_actions_menu_id")
 }
 
 model group_permissions {
