@@ -58,7 +58,7 @@ export class GroupPermissionService {
     const [rows, total_count, menus] = await Promise.all([
       this.prisma.group_permissions.findMany({
         where,
-        orderBy: [{ is_system: 'desc' }, { name: 'asc' }],
+        orderBy: [{ created_at: 'desc' }, { name: 'asc' }],
         select: groupPermissionSelect,
         skip: query.page * query.page_size,
         take: query.page_size,
