@@ -35,7 +35,7 @@ src/
     ├── form-management/        # form-builder, scoring-rubric, template-library
     ├── evaluation/             # evaluation, evaluator-assignment
     ├── scores-reports/         # view-score, dashboard
-    └── support/                # audit-log
+    └── system/                 # audit-log
 ```
 
 Each group folder holds a `<group>.module.ts` that only imports/exports the feature

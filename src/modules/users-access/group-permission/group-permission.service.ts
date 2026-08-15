@@ -11,7 +11,7 @@ import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
-import { AuditLogService } from '../../support/audit-log/audit-log.service';
+import { AuditLogService } from '../../system/audit-log/audit-log.service';
 import { CreateGroupPermissionDto } from './dto/create-group-permission.dto';
 import { GroupPermissionMenusDto } from './dto/group-permission-menus.dto';
 import { GroupPermissionScopesDto } from './dto/group-permission-scopes.dto';

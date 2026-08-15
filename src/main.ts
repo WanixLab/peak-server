@@ -196,7 +196,7 @@ const TAG_GROUPS: {
     ],
   },
   {
-    name: '7. Support',
+    name: '7. System',
     icon: 'gear-six',
     color: '#ef4444',
     tags: [

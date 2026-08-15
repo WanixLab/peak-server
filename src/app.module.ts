@@ -18,7 +18,7 @@ import { AcademicDataModule } from './modules/academic-data/academic-data.module
 import { FormManagementModule } from './modules/form-management/form-management.module';
 import { EvaluationGroupModule } from './modules/evaluation/evaluation.module';
 import { ScoresReportsModule } from './modules/scores-reports/scores-reports.module';
-import { SupportModule } from './modules/support/support.module';
+import { SystemModule } from './modules/system/system.module';
 import { OtherModule } from './modules/other/other.module';
 
 @Module({
@@ -57,7 +57,7 @@ import { OtherModule } from './modules/other/other.module';
     FormManagementModule,
     EvaluationGroupModule,
     ScoresReportsModule,
-    SupportModule,
+    SystemModule,
     OtherModule,
   ],
   providers: [

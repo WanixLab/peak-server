@@ -1,30 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
-import {
-  IsBoolean,
-  IsInt,
-  IsISO8601,
-  IsOptional,
-  IsString,
-  Max,
-  Min,
-} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsISO8601, IsOptional, IsString } from 'class-validator';
+import { PaginationQueryDto } from '../../../../common/dto/pagination.dto';
 
 // query params สำหรับดึงรายการ audit log (ใช้ร่วมกันหลาย endpoint)
-export class ListAuditLogsDto {
-  @ApiPropertyOptional({
-    default: 100,
-    minimum: 1,
-    maximum: 500,
-    description: 'จำนวนสูงสุดที่ดึง (กันดึงทั้งตาราง)',
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(500)
-  limit: number = 100;
-
+export class ListAuditLogsDto extends PaginationQueryDto {
   @ApiPropertyOptional({ description: 'กรองตามรหัส module เช่น USER' })
   @IsOptional()
   @IsString()

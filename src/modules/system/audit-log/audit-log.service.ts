@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { nowLocal, toLocalTime } from '../../../common/time.util';
@@ -17,6 +18,9 @@ import { ServiceResponse } from '../../../response';
 import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
 import { toAuditLogModel } from './mapper/audit-log.mapper';
 import { RecordAuditLogInput } from './interfaces/record-audit-log.interface';
+import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+
+const AUDIT_ALL_USER_TYPES = new Set(['ADMIN', 'SYSTEM_MANAGER']);
 
 @Injectable()
 export class AuditLogService {
@@ -129,15 +133,21 @@ export class AuditLogService {
   }
 
   /** 1) ดึงรายการทั้งหมด + filter หลายแบบ */
-  async findAll(query: ListAuditLogsDto) {
-    const items = await this.fetchLogs(this.buildWhere(query), query);
-    return ServiceResponse.ok(items, 'Audit logs retrieved successfully');
+  async findAll(query: ListAuditLogsDto, actor: AuthUser) {
+    const result = await this.fetchLogs(
+      await this.visibleWhere(query, actor),
+      query,
+    );
+    return ServiceResponse.ok(result, 'Audit logs retrieved successfully');
   }
 
   /** 2) ดึง log 1 รายการพร้อมรายละเอียด field ที่เปลี่ยน */
-  async findOne(id: string) {
-    const log = await this.prisma.audit_logs.findUnique({
-      where: { id: this.parseId(id) },
+  async findOne(id: string, actor: AuthUser) {
+    const log = await this.prisma.audit_logs.findFirst({
+      where: {
+        id: this.parseId(id),
+        ...(await this.visibilityWhere(actor)),
+      },
       include: { audit_log_details: true },
     });
     if (!log) {
@@ -154,9 +164,10 @@ export class AuditLogService {
     entityType: string,
     entityId: string,
     query: ListAuditLogsDto,
+    actor: AuthUser,
   ) {
     const where: Prisma.audit_logsWhereInput = {
-      ...this.buildWhere(query),
+      ...(await this.visibleWhere(query, actor)),
       entity_type: entityType,
       entity_id: entityId,
     };
@@ -165,10 +176,11 @@ export class AuditLogService {
   }
 
   /** 4) กิจกรรมทั้งหมดของผู้กระทำคนหนึ่ง (เช่น admin คนนี้ทำอะไรบ้าง) */
-  async findByActor(actorId: string, query: ListAuditLogsDto) {
+  async findByActor(actorId: string, query: ListAuditLogsDto, actor: AuthUser) {
     const where: Prisma.audit_logsWhereInput = {
       ...this.buildWhere(query),
       actor_id: actorId,
+      ...(await this.visibilityWhere(actor)),
     };
     const items = await this.fetchLogs(where, query);
     return ServiceResponse.ok(items, 'Actor activity retrieved successfully');
@@ -198,26 +210,73 @@ export class AuditLogService {
 
     if (query.search) {
       where.OR = [
+        { event_code: { contains: query.search, mode: 'insensitive' } },
         { event_name: { contains: query.search, mode: 'insensitive' } },
         { description: { contains: query.search, mode: 'insensitive' } },
         { actor_name: { contains: query.search, mode: 'insensitive' } },
+        { actor_id: { contains: query.search, mode: 'insensitive' } },
+        { entity_id: { contains: query.search, mode: 'insensitive' } },
       ];
     }
 
     return where;
   }
 
-  // ดึง log เรียงใหม่สุดก่อน (จำกัดจำนวนด้วย limit กันดึงทั้งตาราง)
+  private async visibleWhere(
+    query: ListAuditLogsDto,
+    actor: AuthUser,
+  ): Promise<Prisma.audit_logsWhereInput> {
+    return {
+      ...this.buildWhere(query),
+      ...(await this.visibilityWhere(actor)),
+    };
+  }
+
+  /** ผู้ดูแลเห็นทั้งหมด ส่วน user type อื่นถูกบังคับให้เห็นเฉพาะ actor_id ของตัวเอง */
+  private async visibilityWhere(
+    actor: AuthUser,
+  ): Promise<Prisma.audit_logsWhereInput> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: actor.userId },
+      select: { user_types: { select: { code: true } } },
+    });
+    if (!user) throw new UnauthorizedException('User no longer exists');
+
+    const userType = user.user_types.code.toUpperCase();
+    return AUDIT_ALL_USER_TYPES.has(userType) ? {} : { actor_id: actor.userId };
+  }
+
+  // ดึง log เรียงใหม่สุดก่อน พร้อมยอดสรุปตามสิทธิ์และตัวกรองเดียวกับรายการ
   private async fetchLogs(
     where: Prisma.audit_logsWhereInput,
     query: ListAuditLogsDto,
   ) {
-    const rows = await this.prisma.audit_logs.findMany({
-      where,
-      orderBy: { created_at: 'desc' },
-      take: query.limit,
-    });
-    return rows.map(toAuditLogModel);
+    const [rows, total, success, failed, modules] = await Promise.all([
+      this.prisma.audit_logs.findMany({
+        where,
+        orderBy: { created_at: 'desc' },
+        skip: query.page * query.page_size,
+        take: query.page_size,
+      }),
+      this.prisma.audit_logs.count({ where }),
+      this.prisma.audit_logs.count({
+        where: { AND: [where, { status: true }] },
+      }),
+      this.prisma.audit_logs.count({
+        where: { AND: [where, { status: false }] },
+      }),
+      this.prisma.audit_logs.groupBy({ by: ['module_code'], where }),
+    ]);
+    return {
+      items: rows.map(toAuditLogModel),
+      total_count: total,
+      summary: {
+        total,
+        success,
+        failed,
+        module_count: modules.length,
+      },
+    };
   }
 
   // แปลง id (string) → BigInt สำหรับ query (audit_logs.id เป็น BigInt)

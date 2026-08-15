@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { AuditLogService } from './audit-log.service';
 import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
+import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
+import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 
 @ApiTags('audit-log')
 @ApiBearerAuth()
@@ -12,10 +14,10 @@ export class AuditLogController {
   constructor(private readonly auditLogService: AuditLogService) {}
 
   // 1) รายการทั้งหมด + filter + แบ่งหน้า
-  // GET /audit-log?page=1&limit=20&module_code=USER&action_type=UPDATE&search=...
+  // GET /audit-log?page=0&page_size=20&module_code=USER&action_type=UPDATE&search=...
   @Get()
-  findAll(@Query() query: ListAuditLogsDto) {
-    return this.auditLogService.findAll(query);
+  findAll(@Query() query: ListAuditLogsDto, @CurrentUser() actor: AuthUser) {
+    return this.auditLogService.findAll(query, actor);
   }
 
   // แคตตาล็อก event/module (code + ชื่ออังกฤษ) — ให้หน้าบ้านทำ dropdown/แสดงชื่อ
@@ -33,8 +35,14 @@ export class AuditLogController {
     @Param('entityType') entityType: string,
     @Param('entityId') entityId: string,
     @Query() query: ListAuditLogsDto,
+    @CurrentUser() actor: AuthUser,
   ) {
-    return this.auditLogService.findByEntity(entityType, entityId, query);
+    return this.auditLogService.findByEntity(
+      entityType,
+      entityId,
+      query,
+      actor,
+    );
   }
 
   // 4) กิจกรรมของผู้กระทำคนหนึ่ง
@@ -43,14 +51,15 @@ export class AuditLogController {
   findByActor(
     @Param('actorId') actorId: string,
     @Query() query: ListAuditLogsDto,
+    @CurrentUser() actor: AuthUser,
   ) {
-    return this.auditLogService.findByActor(actorId, query);
+    return this.auditLogService.findByActor(actorId, query, actor);
   }
 
   // 2) รายละเอียด log 1 รายการ (พร้อม field ที่เปลี่ยน)
   // GET /audit-log/<id>
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.auditLogService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.auditLogService.findOne(id, actor);
   }
 }
