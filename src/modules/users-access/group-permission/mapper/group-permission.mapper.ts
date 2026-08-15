@@ -1,8 +1,8 @@
 import {
   GroupMenuNodeModel,
   GroupPermissionModel,
-  RefModel,
   UserMenuNodeModel,
+  UserPermissionGroupModel,
   UserPermissionModel,
 } from '../entity/group-permission.model';
 import {
@@ -263,7 +263,8 @@ export function toGroupPermissionModel(
 /** สิทธิ์รวมของ user 1 คน (รวมทุกกลุ่ม) → ไว้ตอน login render เมนู */
 export function toUserPermissionModel(
   userId: string,
-  groups: RefModel[],
+  username: string,
+  groups: UserPermissionGroupModel[],
   details: {
     menu_id: string;
     menu_actions: {
@@ -292,6 +293,7 @@ export function toUserPermissionModel(
 
   return {
     user_id: userId,
+    username,
     groups,
     menus: buildUserMenuTree(details, menus),
     permissions,

@@ -1,5 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { PagedResult } from '../../../../common/dto/pagination.dto';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
 
 // เมนูแม่แบบย่อ — null เมื่อเป็นเมนูระดับบนสุด
 export class ParentMenuRefModel {
@@ -55,4 +54,14 @@ export class MenuModel {
   updated_at!: Date | null;
 }
 
-export class PagedMenuModel extends PagedResult(MenuModel) {}
+// เมนูแบบ tree — เมนูหลักหนึ่งตัวพร้อมเมนูย่อยของตัวเองใน children
+// (ไม่มีฟิลด์ parent เพราะโครงสร้างบอกความสัมพันธ์อยู่แล้ว)
+export class MenuTreeNodeModel extends OmitType(MenuModel, [
+  'parent',
+] as const) {
+  @ApiProperty({
+    type: () => [MenuTreeNodeModel],
+    description: 'เมนูย่อย (array ว่างถ้าไม่มีเมนูย่อย)',
+  })
+  children!: MenuTreeNodeModel[];
+}

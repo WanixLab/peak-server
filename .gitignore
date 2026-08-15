@@ -23,6 +23,7 @@ lerna-debug.log*
 
 # IDEs and editors
 /.idea
+.claude/settings.local.json
 .project
 .classpath
 .c9/

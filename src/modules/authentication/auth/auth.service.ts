@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -32,6 +33,7 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { LockAccountDto } from './dto/lock-account.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { LockoutConfig, RequestMeta } from './interfaces/auth.interface';
 
 // จำนวนรอบ salt ของ bcrypt (มาตรฐาน 10)
@@ -115,17 +117,26 @@ export class AuthService {
       where: {
         OR: [{ email: dto.identifier }, { username: dto.identifier }],
       },
+      include: {
+        statuses: { select: { code: true } },
+      },
     });
 
-    if (!user || !user.is_active) {
+    if (!user) {
       await this.logAuth(AUTH_ACTION.LOGIN_FAILED, {
-        userId: user?.id,
-        failReason: user
-          ? AUTH_FAIL_REASON.INACTIVE
-          : AUTH_FAIL_REASON.USER_NOT_FOUND,
+        failReason: AUTH_FAIL_REASON.USER_NOT_FOUND,
         meta,
       });
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (!user.is_active || user.statuses.code?.toUpperCase() !== 'ACTIVE') {
+      await this.logAuth(AUTH_ACTION.LOGIN_FAILED, {
+        userId: user.id,
+        failReason: AUTH_FAIL_REASON.INACTIVE,
+        meta,
+      });
+      throw new ForbiddenException('Account is inactive');
     }
 
     // Account lockout (FR #1) — authoritative in the DB.
@@ -192,6 +203,8 @@ export class AuthService {
           username: user.username,
           name: user.name,
           email: user.email,
+          profile_url: user.profile_url,
+          must_change_password: user.must_change_password,
         },
         ...tokens,
         expiresIn: sessionSec,
@@ -265,7 +278,12 @@ export class AuthService {
         username: true,
         name: true,
         email: true,
+        profile_url: true,
+        must_change_password: true,
         last_login_at: true,
+        user_types: {
+          select: { id: true, code: true, name: true },
+        },
       },
     });
     if (!user) throw new UnauthorizedException('User no longer exists');
@@ -291,6 +309,9 @@ export class AuthService {
           username: user.username,
           name: user.name,
           email: user.email,
+          profile_url: user.profile_url,
+          must_change_password: user.must_change_password,
+          userType: user.user_types,
           // เก็บด้วย nowLocal() อยู่แล้ว (เวลาไทย) — ส่งกลับตรง ๆ ไม่ต้อง shift ซ้ำ
           lastLoginAt: user.last_login_at,
         },
@@ -310,6 +331,86 @@ export class AuthService {
         },
       },
       'Session loaded',
+    );
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const current = await this.prisma.user.findFirst({
+      where: { id: userId, is_active: true },
+      select: { id: true, username: true },
+    });
+    if (!current) throw new UnauthorizedException('User not found');
+
+    const name = dto.name?.trim();
+    const email = dto.email?.trim();
+    const profileUrl = dto.profile_url?.trim();
+
+    if (dto.name !== undefined && !name) {
+      throw new BadRequestException('Name is required');
+    }
+
+    if (email) {
+      const duplicate = await this.prisma.user.findFirst({
+        where: {
+          email,
+          is_active: true,
+          id: { not: userId },
+        },
+        select: { id: true },
+      });
+      if (duplicate) throw new ConflictException('Email already exists');
+    }
+
+    const updated = await this.auditLog.track(
+      {
+        ...AUDIT_EVENT.USER_UPDATED,
+        entityId: userId,
+        description: 'User updated their own profile',
+        actor: {
+          id: userId,
+          name: current.username,
+          type: AUDIT_ACTOR_TYPE.USER,
+        },
+        changes: Object.entries(dto).map(([field, value]) => ({
+          field,
+          newValue: value == null ? null : String(value),
+        })),
+      },
+      () =>
+        this.prisma.user.update({
+          where: { id: userId },
+          data: {
+            ...(name !== undefined ? { name } : {}),
+            ...(email !== undefined ? { email } : {}),
+            ...(dto.profile_url !== undefined
+              ? { profile_url: profileUrl || null }
+              : {}),
+            updated_by: current.username,
+            updated_at: nowLocal(),
+          },
+          select: {
+            id: true,
+            username: true,
+            name: true,
+            email: true,
+            profile_url: true,
+            user_types: {
+              select: { id: true, code: true, name: true },
+            },
+          },
+        }),
+    );
+
+    return ServiceResponse.ok(
+      {
+        id: updated.id,
+        username: updated.username,
+        name: updated.name,
+        email: updated.email,
+        profile_url: updated.profile_url,
+        userType: updated.user_types,
+      },
+      'Profile updated successfully',
     );
   }
 

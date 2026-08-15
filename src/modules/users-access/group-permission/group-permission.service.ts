@@ -89,20 +89,27 @@ export class GroupPermissionService {
   async findByUserId(
     userId: string,
   ): Promise<ServiceResponse<UserPermissionModel>> {
-    await this.ensureUserExists(userId);
+    const user = await this.ensureUserExists(userId);
 
-    // ดึงเฉพาะ membership ที่ active และกลุ่มยัง active
+    // เมนูของผู้ใช้ต้องมาจาก membership ที่ active และกลุ่มที่เปิดใช้งาน
+    // พร้อมสถานะ ACTIVE เท่านั้น กลุ่ม DRAFT/สถานะอื่นต้องไม่รั่วเข้า menu tree
     const memberships = await this.prisma.group_permission_users.findMany({
       where: {
         user_id: userId,
         is_active: true,
-        group_permissions: { is_active: true },
+        group_permissions: {
+          is_active: true,
+          statuses: { code: 'ACTIVE', is_active: true },
+        },
       },
       select: {
         group_permissions: {
           select: {
             id: true,
             name: true,
+            statuses: {
+              select: { id: true, code: true, name: true },
+            },
             group_permission_details: {
               where: { is_active: true },
               select: {
@@ -119,8 +126,8 @@ export class GroupPermissionService {
 
     const groups = memberships.map((m) => ({
       id: m.group_permissions.id,
-      code: null,
       name: m.group_permissions.name,
+      status: m.group_permissions.statuses,
     }));
     const details = memberships.flatMap(
       (m) => m.group_permissions.group_permission_details,
@@ -128,7 +135,7 @@ export class GroupPermissionService {
 
     const menus = await this.loadMenus();
     return ServiceResponse.ok(
-      toUserPermissionModel(userId, groups, details, menus),
+      toUserPermissionModel(user.id, user.username, groups, details, menus),
       'User permissions retrieved successfully',
     );
   }
@@ -628,14 +635,17 @@ export class GroupPermissionService {
     return group;
   }
 
-  private async ensureUserExists(userId: string): Promise<void> {
+  private async ensureUserExists(
+    userId: string,
+  ): Promise<{ id: string; username: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true },
+      select: { id: true, username: true },
     });
     if (!user) {
       throw new NotFoundException('User not found');
     }
+    return user;
   }
 
   // เช็คว่า status_id มีอยู่จริงก่อน insert/update กัน FK error ที่หน้าตาไม่ดี (500)

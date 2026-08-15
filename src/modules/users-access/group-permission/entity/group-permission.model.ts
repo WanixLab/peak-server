@@ -229,17 +229,31 @@ export class UserPermissionEntryModel {
   actions!: string[];
 }
 
+export class UserPermissionGroupModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ type: RefModel })
+  status!: RefModel;
+}
+
 // ผลรวมสิทธิ์ของ user (รวมทุกกลุ่มที่สังกัด) ไว้ตอน login
 export class UserPermissionModel {
   @ApiProperty({ format: 'uuid' })
   user_id!: string;
 
+  @ApiProperty({ example: 'admin' })
+  username!: string;
+
   @ApiProperty({
-    type: RefModel,
+    type: UserPermissionGroupModel,
     isArray: true,
-    description: 'กลุ่มสิทธิ์ที่ user สังกัดอยู่',
+    description: 'กลุ่มสิทธิ์สถานะ ACTIVE ที่ user สังกัดอยู่',
   })
-  groups!: RefModel[];
+  groups!: UserPermissionGroupModel[];
 
   @ApiProperty({
     type: UserMenuNodeModel,

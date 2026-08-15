@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
@@ -12,8 +13,9 @@ import { CurrentUser } from '../../authentication/auth/decorators/current-user.d
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { ApiServiceResponse } from '../../../response';
+import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { UserModel } from './entity/user.model';
+import { RefModel, UserModel } from './entity/user.model';
 import { UserService } from './user.service';
 
 @ApiTags('user')
@@ -29,10 +31,22 @@ export class UserController {
     return this.userService.findAll();
   }
 
+  @Get('types')
+  @ApiServiceResponse(RefModel, { isArray: true })
+  findTypes() {
+    return this.userService.findTypes();
+  }
+
   @Get(':id')
   @ApiServiceResponse(UserModel)
   findOne(@Param('id') id: string) {
     return this.userService.findOne(id);
+  }
+
+  @Post()
+  @ApiServiceResponse(UserModel)
+  create(@Body() dto: CreateUserDto, @CurrentUser() actor: AuthUser) {
+    return this.userService.create(dto, actor);
   }
 
   @Put(':id')
@@ -43,6 +57,11 @@ export class UserController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.userService.update(id, dto, actor);
+  }
+
+  @Post(':id/reset-password')
+  resetPassword(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.userService.resetPassword(id, actor);
   }
 
   @Delete(':id')

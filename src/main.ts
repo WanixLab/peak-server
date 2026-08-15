@@ -65,9 +65,9 @@ const TAG_GROUPS: {
     tags: [
       {
         name: 'user',
-        label: 'Members',
+        label: 'Users',
         icon: 'user',
-        description: 'จัดการบัญชีผู้ใช้งานและการผูก role (เมนู Members)',
+        description: 'จัดการบัญชีผู้ใช้งานและการผูก role (เมนู Users)',
       },
       {
         name: 'group-permission',
@@ -219,7 +219,14 @@ const TAG_GROUPS: {
         label: 'Menus',
         icon: 'list-dashes',
         description:
-          'แคตตาล็อกเมนูของระบบ (รายการแบน + parent_id) — ถ้าต้องการ tree พร้อม action ไว้ตั้งสิทธิ์ ใช้ GET /group-permissions/available-menus',
+          'แคตตาล็อกเมนูของระบบแบบ tree (เมนูหลัก + children) — ถ้าต้องการ tree พร้อม action ไว้ตั้งสิทธิ์ ใช้ GET /group-permissions/available-menus',
+      },
+      {
+        name: 'statuses',
+        label: 'Statuses',
+        icon: 'toggle-left',
+        description:
+          'แคตตาล็อกสถานะของระบบ (ACTIVE / INACTIVE) — ไว้ดึง status_id ไปใช้ตอนสร้าง/แก้ไขข้อมูลที่ต้องอ้างสถานะ',
       },
     ],
   },

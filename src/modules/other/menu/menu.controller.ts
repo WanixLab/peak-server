@@ -7,11 +7,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
 import { ApiServiceResponse } from '../../../response';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
-import { ListMenusDto } from './dto/list-menus.dto';
-import { MenuModel } from './entity/menu.model';
+import { MenuTreeDto } from './dto/menu-tree.dto';
+import { MenuModel, MenuTreeNodeModel } from './entity/menu.model';
 import { MenuService } from './menu.service';
 
 @ApiTags('menus')
@@ -21,10 +20,10 @@ import { MenuService } from './menu.service';
 export class MenuController {
   constructor(private readonly menuService: MenuService) {}
 
-  /** เมนูทั้งหมดของระบบ (รายการแบน + parent_id) */
+  /** รายการเมนูทั้งหมด (tree: เมนูหลัก + เมนูย่อยใน children) + ค้นหา */
   @Get()
-  @ApiPaginatedResponse(MenuModel)
-  findAll(@Query() query: ListMenusDto) {
+  @ApiServiceResponse(MenuTreeNodeModel, { isArray: true })
+  findAll(@Query() query: MenuTreeDto) {
     return this.menuService.findAll(query);
   }
 
