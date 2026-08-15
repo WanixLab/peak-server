@@ -4,6 +4,14 @@ export default () => ({
   database: {
     url: process.env.DATABASE_URL,
   },
+  cors: {
+    // Origin ของ frontend ที่อนุญาต (คั่นด้วย comma ถ้ามีหลายตัว)
+    // ต้องระบุให้ชัด ใช้ '*' ไม่ได้ เพราะเปิด credentials (cookie) ไว้
+    origins: (process.env.CORS_ORIGINS ?? 'http://localhost:3000')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  },
   // Valkey (Redis protocol). VALKEY_* is the primary naming; REDIS_* kept as fallback.
   redis: {
     host: process.env.VALKEY_HOST ?? process.env.REDIS_HOST ?? 'localhost',

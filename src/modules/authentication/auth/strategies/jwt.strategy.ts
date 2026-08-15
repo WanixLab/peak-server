@@ -43,6 +43,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Session revoked or signed in elsewhere');
     }
 
-    return { userId: user.id, email: user.email, username: user.username };
+    return {
+      userId: user.id,
+      email: user.email,
+      username: user.username,
+      sessionId: payload.sid,
+    };
   }
 }

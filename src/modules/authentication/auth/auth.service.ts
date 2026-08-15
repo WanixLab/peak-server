@@ -248,6 +248,71 @@ export class AuthService {
     await this.revokeUserSessions(userId, SESSION_REVOKE_REASON.LOGOUT);
   }
 
+  // --- Current session ------------------------------------------------------
+
+  /**
+   * ข้อมูล session ที่กำลังใช้งานอยู่ (ของโทเคนที่แนบมา)
+   *
+   * ฝั่ง frontend เรียกหลัง login / ตอนเปิดแอป เพื่อยืนยันว่า session ยังใช้ได้
+   * และเอาข้อมูล user ล่าสุดมาแสดง — ที่สำคัญคือเห็นเป็น request แยกใน
+   * DevTools → Network ตรวจสอบ response ได้ง่าย
+   */
+  async getSession(userId: string, sessionId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        name: true,
+        email: true,
+        last_login_at: true,
+      },
+    });
+    if (!user) throw new UnauthorizedException('User no longer exists');
+
+    const session = await this.prisma.user_sessions.findFirst({
+      where: { id: sessionId, revoked_at: null },
+      select: {
+        id: true,
+        issued_at: true,
+        expires_at: true,
+        ip_address: true,
+        user_agent: true,
+      },
+    });
+    if (!session || session.expires_at < nowLocal()) {
+      throw new UnauthorizedException('Session revoked or signed in elsewhere');
+    }
+
+    return ServiceResponse.ok(
+      {
+        user: {
+          id: user.id,
+          username: user.username,
+          name: user.name,
+          email: user.email,
+          // เก็บด้วย nowLocal() อยู่แล้ว (เวลาไทย) — ส่งกลับตรง ๆ ไม่ต้อง shift ซ้ำ
+          lastLoginAt: user.last_login_at,
+        },
+        session: {
+          id: session.id,
+          issuedAt: session.issued_at,
+          expiresAt: session.expires_at,
+          // วินาทีที่เหลือก่อน session หมดอายุ
+          expiresInSec: Math.max(
+            0,
+            Math.floor(
+              (session.expires_at.getTime() - nowLocal().getTime()) / 1000,
+            ),
+          ),
+          ipAddress: session.ip_address,
+          userAgent: session.user_agent,
+        },
+      },
+      'Session loaded',
+    );
+  }
+
   // --- Lock / Unlock account (admin) ----------------------------------------
 
   /**

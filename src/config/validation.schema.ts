@@ -8,6 +8,9 @@ export const validationSchema = Joi.object({
 
   DATABASE_URL: Joi.string().required(),
 
+  // Frontend origins ที่อนุญาตให้เรียก API (คั่นด้วย comma)
+  CORS_ORIGINS: Joi.string().default('http://localhost:3000'),
+
   // Valkey (VALKEY_* primary, REDIS_* fallback)
   VALKEY_HOST: Joi.string().optional(),
   VALKEY_PORT: Joi.number().optional(),

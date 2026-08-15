@@ -396,7 +396,12 @@ async function bootstrap() {
       },
     }),
   );
-  app.enableCors();
+  // credentials: true = ยอมให้ browser แนบ cookie ของ session มาด้วย
+  // (จึงระบุ origin ให้ชัด — spec ห้ามใช้ '*' คู่กับ credentials)
+  app.enableCors({
+    origin: config.get<string[]>('cors.origins'),
+    credentials: true,
+  });
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({

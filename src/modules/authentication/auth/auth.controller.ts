@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Headers,
   HttpCode,
   HttpStatus,
@@ -36,6 +37,14 @@ export class AuthController {
     @Headers('user-agent') userAgent?: string,
   ) {
     return this.authService.login(dto, { ip, userAgent });
+  }
+
+  // ข้อมูล session ปัจจุบันของโทเคนที่แนบมา (frontend เรียกหลัง login / ตอนเปิดแอป)
+  @Get('me')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  me(@CurrentUser() user: AuthUser) {
+    return this.authService.getSession(user.userId, user.sessionId);
   }
 
   @Post('refresh')

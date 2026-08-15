@@ -5,6 +5,8 @@ export interface AuthUser {
   userId: string;
   email: string;
   username: string;
+  /** session id (sid ในโทเคน) — ใช้ดึงข้อมูล session ปัจจุบัน */
+  sessionId: string;
 }
 
 /**
