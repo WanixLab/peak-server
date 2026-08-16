@@ -123,6 +123,18 @@ git -C ~/peak-client status --short --branch
 | `peak-server` | `.env.production` | DB, Valkey, JWT, CORS และค่าของ API |
 | `peak-client` | `.env.production` | URL ของ API ที่ถูกฝังลง browser bundle |
 
+หากเตรียมไฟล์ทั้งสองไว้บนเครื่อง Windows แล้ว ให้เปิด PowerShell และส่งไฟล์ไปยัง
+dekdee2 ด้วยคำสั่งต่อไปนี้:
+
+```powershell
+scp C:/Users/User/Documents/GitHub/peak-client/.env.production 66160237@dekdee2.informatics.buu.ac.th:~/peak-client/.env.production
+scp C:/Users/User/Documents/GitHub/peak-server/.env.production 66160237@dekdee2.informatics.buu.ac.th:~/peak-server/.env.production
+```
+
+คำสั่งนี้จะแทนที่ไฟล์ `.env.production` ที่ปลายทาง หากมีไฟล์เดิมอยู่แล้ว จึงควรตรวจ
+path และค่าภายในไฟล์ต้นทางให้ถูกต้องก่อนรัน จากนั้นตรวจค่าตามหัวข้อด้านล่างและจำกัด
+สิทธิ์การอ่านไฟล์บน dekdee2 ก่อน deploy
+
 ### 5.1 Server
 
 เริ่มจากไฟล์ตัวอย่าง:
