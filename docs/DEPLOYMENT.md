@@ -121,7 +121,7 @@ git -C ~/peak-client status --short --branch
 | Repository | ไฟล์ production | หน้าที่ |
 | --- | --- | --- |
 | `peak-server` | `.env.production` | DB, Valkey, JWT, CORS และค่าของ API |
-| `peak-client` | `.env` | URL ของ API ที่ถูกฝังลง browser bundle |
+| `peak-client` | `.env.production` | URL ของ API ที่ถูกฝังลง browser bundle |
 
 ### 5.1 Server
 
@@ -184,8 +184,8 @@ openssl rand -base64 48
 
 ```bash
 cd ~/peak-client
-cp .env.example .env
-nano .env
+cp .env.example .env.production
+nano .env.production
 ```
 
 กำหนดค่า:
@@ -197,13 +197,16 @@ NEXT_PUBLIC_API_URL=http://dekdee2.informatics.buu.ac.th:9111/api
 `NEXT_PUBLIC_API_URL` ต้องเป็น URL ที่เบราว์เซอร์ของผู้ใช้เข้าถึงได้ จึงห้ามใช้
 `localhost`, `host.docker.internal` หรือชื่อ Docker service
 
-Next.js ฝังค่า `NEXT_PUBLIC_*` ตอน build หากแก้ `.env` ต้อง build client ใหม่เสมอ
+Next.js ฝังค่า `NEXT_PUBLIC_*` ตอน build หากแก้ `.env.production` ต้อง build client ใหม่เสมอ
 การสั่ง `docker compose restart` อย่างเดียวไม่ทำให้ค่าใหม่มีผล
+
+`deploy.sh` ส่งไฟล์นี้ให้ Docker Compose ผ่าน `--env-file .env.production` โดยตรง
+หากสั่ง compose เองต้องระบุ option เดียวกัน
 
 ล็อกสิทธิ์ไฟล์ environment:
 
 ```bash
-chmod 600 ~/peak-server/.env.production ~/peak-client/.env
+chmod 600 ~/peak-server/.env.production ~/peak-client/.env.production
 ```
 
 ## 6. Deploy ครั้งแรก
@@ -381,7 +384,7 @@ source code ที่เครื่องพัฒนาแล้ว commit/pus
 
 เปิด Browser DevTools → Network/Console แล้วตรวจ:
 
-- request ไป `localhost` — ค่า `NEXT_PUBLIC_API_URL` ผิด แก้ `~/peak-client/.env`
+- request ไป `localhost` — ค่า `NEXT_PUBLIC_API_URL` ผิด แก้ `~/peak-client/.env.production`
   แล้วรัน `./deploy.sh` เพื่อ build ใหม่
 - CORS error — แก้ `CORS_ORIGINS` ใน `~/peak-server/.env.production` ให้ตรงกับ
   URL ของ client แล้ว deploy server ใหม่
@@ -462,7 +465,7 @@ git pull --ff-only
 
 - [ ] โค้ดถูก merge และ push ขึ้น `main`
 - [ ] `git status` บน dekdee2 ไม่มี source code แก้ค้าง
-- [ ] `.env.production` และ `.env` อยู่ครบและสิทธิ์เป็น `600`
+- [ ] `.env.production` ของทั้งสอง repository อยู่ครบและสิทธิ์เป็น `600`
 - [ ] ไม่มี secret ถูก commit
 - [ ] ทราบว่าการเปลี่ยนแปลงกระทบ DB หรือ API contract หรือไม่
 
