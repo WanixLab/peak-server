@@ -31,6 +31,13 @@ docker image prune -f
 echo "==> รอ API ตอบ"
 # ไม่ใช้ -f เพราะ /api ไม่มี route ตรง ๆ (ตอบ 404) — แค่ต่อได้ก็ถือว่า API ขึ้นแล้ว
 for i in $(seq 1 18); do
+  if ! docker compose -f "$COMPOSE_FILE" ps --status running --services | grep -qx app; then
+    echo "API container หยุดทำงาน — status และ log ล่าสุด:" >&2
+    docker compose -f "$COMPOSE_FILE" ps app >&2
+    docker compose -f "$COMPOSE_FILE" logs --tail=100 app >&2
+    exit 1
+  fi
+
   if curl -sS --max-time 5 -o /dev/null "http://localhost:$PORT/api" 2>/dev/null; then
     echo "API ขึ้นแล้วที่ :$PORT"
     exit 0
@@ -40,5 +47,6 @@ for i in $(seq 1 18); do
 done
 
 echo "API ไม่ตอบใน 90 วินาที — ดู log ด้วย:" >&2
-echo "  docker compose -f $COMPOSE_FILE logs --tail=50 app" >&2
+docker compose -f "$COMPOSE_FILE" ps app >&2
+docker compose -f "$COMPOSE_FILE" logs --tail=100 app >&2
 exit 1

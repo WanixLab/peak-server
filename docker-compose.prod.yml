@@ -15,4 +15,6 @@ services:
     network_mode: bridge
     ports:
       - '9111:5000'   # API เข้าที่ host :9111
-    command: sh -c "npx prisma migrate deploy && node dist/main.js"
+    # Prisma CLI และ config ถูกเก็บใน production image เพื่อให้ migrate ทำงาน
+    # แบบ deterministic และไม่พยายามดาวน์โหลด package ผ่าน npx ตอนเปิด container
+    command: sh -c "./node_modules/.bin/prisma migrate deploy && node dist/main.js"
