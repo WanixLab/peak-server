@@ -117,11 +117,11 @@ chmod 600 ~/.ssh/authorized_keys && chmod 700 ~/.ssh
 ส่งขึ้นจากเครื่อง dev (สังเกตว่าฝั่ง client ต้อง**เปลี่ยนชื่อ**เป็น `.env`):
 
 ```bash
-scp .env.production 'BUU\66160237@dekdee2.informatics.buu.ac.th:~/peak-client/.env'
+scp .env.production 66160237@dekdee2.informatics.buu.ac.th:~/peak-client/.env'
 ```
 
 ```bash
-scp .env.production 'BUU\66160237@dekdee2.informatics.buu.ac.th:~/peak-server/.env.production'
+scp .env.production 66160237@dekdee2.informatics.buu.ac.th:~/peak-server/.env.production'
 ```
 
 ล็อกสิทธิ์ทันทีหลังส่ง (ไฟล์ฝั่ง server มีรหัสผ่าน DB และ JWT secret):
@@ -170,43 +170,29 @@ curl -I http://localhost:9110 && curl -I http://localhost:9111/api
 
 ---
 
-## 5. ตั้ง CI/CD (GitHub Actions)
-
-### 5.1 Workflow ที่มี
+## 5. CI (GitHub Actions)
 
 | ไฟล์ | ทำงานเมื่อ | ทำอะไร |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | ทุก push / PR เข้า main | lint + typecheck + build (client), lint + prisma generate + build (server) |
-| `.github/workflows/deploy.yml` | push เข้า main หรือกดเอง | ssh → `git reset --hard origin/main` → `up -d --build` → health check |
+| `.github/workflows/ci.yml` | ทุก push / PR เข้า main | client: lint + typecheck + build — server: lint + prisma generate + build |
 
-### 5.2 ใส่ Secrets
+**ไม่มี deploy workflow โดยตั้งใจ** — `dekdee2` มี IP เป็น `10.80.7.17` ซึ่งเป็น address ภายใน
+เข้าถึงได้เฉพาะในเครือข่าย BUU หรือผ่าน VPN เท่านั้น GitHub-hosted runner อยู่บนอินเทอร์เน็ต
+จึงต่อเข้า ssh ไม่ได้ ไม่ว่าจะตั้ง secret ถูกแค่ไหน
 
-ที่ **repo → Settings → Secrets and variables → Actions → Repository secrets** (ไม่ใช่ Environment/Organization) ใส่ทั้ง 2 repo
-
-| Name | ค่า |
-| --- | --- |
-| `SSH_HOST` | `dekdee2.informatics.buu.ac.th` |
-| `SSH_USER` | `BUU\66160237` |
-| `SSH_KEY` | เนื้อไฟล์ `~/.ssh/gha_deploy` ทั้งไฟล์ รวมบรรทัด `-----BEGIN/END OPENSSH PRIVATE KEY-----` |
-| `SSH_KNOWN_HOSTS` | ผลจาก `ssh-keyscan -p 22 dekdee2.informatics.buu.ac.th` |
-| `DEPLOY_PATH` | `/home/BUU/66160237/peak-client` หรือ `/home/BUU/66160237/peak-server` |
-
-มีตัวเดียวที่ต่างกันระหว่าง 2 repo คือ `DEPLOY_PATH`
-
-แท็บ **Variables** ไม่ต้องใส่ (`SSH_PORT` default 22, `PUBLIC_PORT` default 9110/9111) ใส่เมื่ออยากเปลี่ยนพอร์ตโดยไม่แก้โค้ด
-
-### 5.3 ทดสอบ
-
-Actions → Deploy → Run workflow (ไม่ต้อง push)
+ถ้าอนาคตอยากได้ auto-deploy จริง ๆ ทางเดียวคือติดตั้ง **self-hosted runner** บน dekdee2
+(ตัว runner ต่อ *ออก* ไปหา GitHub เอง จึงไม่ติด firewall ขาเข้า และไม่ต้องใช้สิทธิ์ root)
 
 ---
 
 ## 6. งานประจำวัน
 
-| อยากทำ | คำสั่ง |
+> ต้องอยู่ในเครือข่าย BUU หรือต่อ VPN ก่อนถึงจะ ssh เข้า server ได้
+
+| อยากทำ | คำสั่ง (รันบน server) |
 | --- | --- |
-| deploy | merge เข้า `main` (อัตโนมัติ) |
-| deploy ด้วยมือ | `git pull && docker compose -f docker-compose.prod.yml up -d --build` |
+| **deploy** | `./deploy.sh` — pull + build + start + เช็คว่าขึ้น |
+| deploy แบบสั่งเอง | `git pull && docker compose -f docker-compose.prod.yml up -d --build` |
 | ดู log สด | `docker compose -f docker-compose.prod.yml logs -f app` |
 | restart | `docker compose -f docker-compose.prod.yml restart` |
 | หยุด | `docker compose -f docker-compose.prod.yml down` |
@@ -220,11 +206,13 @@ Actions → Deploy → Run workflow (ไม่ต้อง push)
 ### `Repository not found` ตอน clone
 ชื่อ org ผิด (ต้องเป็น `WanixLab`) หรือ deploy key ใส่สลับ repo — GitHub ตอบข้อความเดียวกันทั้งกรณีไม่มี repo และไม่มีสิทธิ์
 
-### `Load key: invalid format` ใน Actions
-`SSH_KEY` ขาดบรรทัด BEGIN/END หรือบรรทัดถูกตัด ให้ดึงไฟล์ด้วย `scp` มาเปิดใน text editor แล้วก๊อป อย่าก๊อปจากหน้าจอ terminal
+### `ssh: connect to host ... port 22: Connection timed out`
+เครื่องไม่ได้อยู่ในเครือข่าย BUU — `dekdee2` เป็น IP ภายใน (10.80.7.17) ต้องต่อ VPN หรือใช้เน็ตในมหาลัยก่อน
+เช็คเร็ว ๆ ว่าต่อถึงหรือยัง: `ssh 66160237@dekdee2.informatics.buu.ac.th "echo OK"`
 
-### Deploy job ค้างที่ขั้น ssh แล้ว timeout
-GitHub runner (อยู่นอกเครือข่าย BUU) ต่อเข้า dekdee2:22 ไม่ได้ ทางแก้คือติดตั้ง **self-hosted runner** บน dekdee2 แล้วเปลี่ยน `runs-on: ubuntu-latest` เป็น `runs-on: self-hosted` (ไม่ต้องใช้สิทธิ์ root)
+### `Permission denied` ตอน ssh / scp
+ชื่อผู้ใช้ต้องเป็น `66160237` เฉย ๆ ไม่ใช่ `BUU\66160237` (อันหลังเป็นชื่อที่ AD แสดงใน prompt เท่านั้น)
+และถ้าใช้ `cmd.exe` ห้ามครอบด้วย single quote — cmd ไม่ตัด `'` ออกให้ มันจะติดไปเป็นส่วนหนึ่งของชื่อผู้ใช้
 
 ### หน้าเว็บขึ้น แต่ login ไม่ได้ / เรียก API ไม่ผ่าน
 เปิด DevTools → Console ดูว่า
@@ -236,8 +224,9 @@ GitHub runner (อยู่นอกเครือข่าย BUU) ต่อ�
 ### `prisma migrate deploy` ล้ม
 ดู log ด้วย `docker compose -f docker-compose.prod.yml logs app` — ส่วนใหญ่คือ `DATABASE_URL` ผิด หรือ schema `peak_prod` ยังไม่ถูกสร้าง
 
-### client ขึ้นแล้วแต่ health check ใน Actions ไม่ผ่าน
-ปกติ Next.js standalone ใช้เวลาบูตไม่ถึง 20 วิ ถ้าเกิน 2 นาทีแปลว่า container ตาย ให้ดู `docker compose logs`
+### `deploy.sh` ขึ้นว่า "ไม่ตอบใน 90 วินาที"
+container ไม่ขึ้น ให้ดูสาเหตุจริงที่ `docker compose -f docker-compose.prod.yml logs --tail=50 app`
+ส่วนใหญ่คือ env ผิดหรือ migrate ล้ม ไม่ใช่แค่บูตช้า (Next.js standalone บูตไม่ถึง 20 วิ)
 
 ---
 
@@ -246,14 +235,16 @@ GitHub runner (อยู่นอกเครือข่าย BUU) ต่อ�
 - `.env`, `.env.production`, `~/.ssh/*` (ที่ไม่มี `.pub`) — **ห้าม commit ห้ามส่งในแชท** ถ้าหลุดให้เปลี่ยนค่าใหม่ทันที
 - JWT secret ของ prod ต้องคนละชุดกับ dev — สร้างด้วย `openssl rand -base64 48`
 - เปลี่ยน JWT secret = ผู้ใช้ทุกคนหลุด session ต้อง login ใหม่ (ตั้งใจให้เป็นแบบนั้นเวลา key รั่ว)
-- ถ้า key ของ GitHub Actions หลุด: สร้างใหม่แล้วลบดอกเก่าออกจาก `~/.ssh/authorized_keys` ด้วย ไม่ใช่แค่เปลี่ยน secret
+- ถ้า ssh key หลุด: สร้างใหม่แล้ว**ลบดอกเก่าออกจาก `~/.ssh/authorized_keys` ด้วย** ไม่ใช่แค่สร้างใหม่ทับ
+- ห้ามใช้รหัสผ่านสำนักคอมฯ ไปเก็บไว้ในไฟล์ config หรือ CI ใด ๆ — เป็นรหัสเดียวกับ REG/WiFi/อีเมล ถ้าหลุดให้เปลี่ยนทันที
 
 ---
 
 ## 9. ยังไม่ได้ทำ / ข้อจำกัดปัจจุบัน
 
 - **ยังเป็น HTTP ไม่ใช่ HTTPS** — รหัสผ่านและ JWT วิ่งเป็น plaintext ถ้าจะใช้งานจริงกับข้อมูลนิสิต ควรขอ reverse proxy + ใบรับรองจากสำนักคอมฯ
-- **ยังไม่ได้ยืนยันว่า GitHub runner ต่อเข้า dekdee2 ได้** ตรวจสอบได้แค่ว่าพอร์ต 22 เปิดจากในเครือข่าย ถ้า deploy job timeout ให้ดูข้อ 7
+- **deploy เป็นแบบทำมือ** — GitHub-hosted runner ต่อเข้า dekdee2 ไม่ได้เพราะเป็น IP ภายใน ถ้าต้องการ auto-deploy ต้องลง self-hosted runner บน server (ดูข้อ 5)
+- **ต้องอยู่ในเครือข่าย BUU หรือต่อ VPN** ถึงจะ deploy ได้
 - **uat กับ prod ใช้พอร์ตชนกัน** (9110/9111 ทั้งคู่) รันพร้อมกันบนเครื่องเดียวไม่ได้ ถ้าต้องการต้องแยกพอร์ตก่อน
 - **ไม่มี test ใน CI** เพราะ test อยู่คนละ repo
 - **rollback ต้องทำมือ** — `git reset --hard <commit เก่า> && docker compose -f docker-compose.prod.yml up -d --build`

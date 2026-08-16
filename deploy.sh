@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# deploy.sh — deploy peak-server บน dekdee2 ด้วยมือ
+# ------------------------------------------------------------------------------
+# ใช้:  ./deploy.sh
+# ทำ:   ดึงโค้ดล่าสุด -> build image ใหม่ -> รัน (migrate อัตโนมัติ) -> เช็คว่าขึ้น
+# ==============================================================================
+set -euo pipefail
+
+COMPOSE_FILE=docker-compose.prod.yml
+ENV_FILE=.env.production
+PORT=9111
+
+cd "$(dirname "$0")"
+
+# ตรวจก่อนว่ามีไฟล์ env ไม่งั้น container จะขึ้นแล้วตายเงียบ ๆ
+if [ ! -f "$ENV_FILE" ]; then
+  echo "ไม่พบ $ENV_FILE — ต้องวางไฟล์นี้ก่อน deploy" >&2
+  exit 1
+fi
+
+echo "==> ดึงโค้ดล่าสุด"
+git pull --ff-only
+
+echo "==> build + start"
+docker compose -f "$COMPOSE_FILE" up -d --build
+
+echo "==> ล้าง image เก่า"
+docker image prune -f
+
+echo "==> รอ API ตอบ"
+for i in $(seq 1 18); do
+  if curl -fsS --max-time 5 "http://localhost:$PORT/api" >/dev/null 2>&1; then
+    echo "API ขึ้นแล้วที่ :$PORT"
+    exit 0
+  fi
+  echo "   รอ... ($i/18)"
+  sleep 5
+done
+
+echo "API ไม่ตอบใน 90 วินาที — ดู log ด้วย:" >&2
+echo "  docker compose -f $COMPOSE_FILE logs --tail=50 app" >&2
+exit 1
