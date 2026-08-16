@@ -1,5 +1,7 @@
 name: wanix-prod
 
+# Production บน dekdee2 ใช้ Postgres + Valkey ที่สำนักคอมฯ จัดให้ (remote)
+# จึงไม่ต้องรัน service ฐานข้อมูลเอง — ค่าเชื่อมต่อทั้งหมดอยู่ใน .env.production
 services:
   app:
     build:
@@ -8,37 +10,5 @@ services:
     env_file: .env.production
     restart: unless-stopped
     ports:
-      - '${PORT:-5000}:5000'
-    depends_on:
-      postgres:
-        condition: service_healthy
-      valkey:
-        condition: service_started
+      - '9111:5000'   # API เข้าที่ host :9111
     command: sh -c "npx prisma migrate deploy && node dist/main.js"
-
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    env_file: .env.production
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - pg-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  valkey:
-    image: valkey/valkey:8-alpine
-    restart: unless-stopped
-    command: valkey-server --requirepass ${REDIS_PASSWORD}
-    volumes:
-      - valkey-data:/data
-
-volumes:
-  pg-data:
-  valkey-data:

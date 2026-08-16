@@ -10,7 +10,7 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/wanix?schema=public
       REDIS_HOST: valkey
     ports:
-      - '${PORT:-5000}:5000'
+      - '9111:5000'   # API เข้าที่ host :9111
     volumes:
       - ./src:/app/src
       - ./prisma:/app/prisma

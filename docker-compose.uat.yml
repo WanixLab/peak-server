@@ -10,7 +10,7 @@ services:
     env_file: .env.uat
     restart: unless-stopped
     ports:
-      - '${PORT:-3100}:5000'
+      - '9111:5000'   # API เข้าที่ host :9111
     depends_on:
       postgres:
         condition: service_healthy
