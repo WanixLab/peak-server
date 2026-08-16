@@ -1,250 +1,476 @@
-# คู่มือ Deploy — PEAK (client + server) บน dekdee2
+# คู่มือตั้งค่าและ Deploy PEAK บน dekdee2
 
-คู่มือนี้ครอบคลุมทั้ง `peak-client` และ `peak-server` เพราะสองตัวนี้ deploy คู่กันเป็นระบบเดียว
+เอกสารนี้อธิบายการติดตั้งและ deploy ระบบ PEAK แบบ manual บน
+`dekdee2.informatics.buu.ac.th` โดยครอบคลุมทั้งสอง repository:
 
----
+- `~/peak-server` — NestJS API เปิดที่พอร์ต `9111`
+- `~/peak-client` — Next.js web app เปิดที่พอร์ต `9110`
 
-## 1. ภาพรวมระบบ
+ระบบ production ใช้ PostgreSQL และ Valkey ที่ดูแลแยกจาก Docker Compose ของโปรเจกต์
+จึงต้องได้รับ hostname, port, username และ password จากผู้ดูแลระบบก่อนเริ่มติดตั้ง
 
-```
-                    ┌─────────────────────────────────────────┐
-  ผู้ใช้            │  dekdee2.informatics.buu.ac.th          │
-  (เบราว์เซอร์)      │                                         │
-      │             │   :9110 ──► wanix-client (Next.js)      │
-      ├────:9110────►│                                         │
-      │             │   :9111 ──► wanix-server (NestJS)       │
-      └────:9111────►│                │                        │
-   (เรียก API ตรง)   │                ▼                        │
-                    │   :9112 Postgres  :9114 Valkey          │
-                    │   (ของสำนักคอมฯ ไม่ได้อยู่ใน compose)     │
-                    └─────────────────────────────────────────┘
-```
+> ห้ามใส่รหัสผ่าน, JWT secret, private SSH key หรือเนื้อหาไฟล์ `.env` จริงลง Git
+> และไม่ควรส่งข้อมูลเหล่านี้ผ่านแชท
 
-| พอร์ต | ใคร | หมายเหตุ |
+## 1. ภาพรวม
+
+| ส่วนประกอบ | URL/พอร์ตจากเครื่องผู้ใช้ | พอร์ตใน container |
 | --- | --- | --- |
-| 9110 | client (Next.js) | container ฟังที่ 3000 |
-| 9111 | server (NestJS API) | container ฟังที่ 5000, prefix `/api` |
-| 9112 | PostgreSQL | remote, สำนักคอมฯ ดูแล |
-| 9113 | pgAdmin | web UI ไม่ใช่พอร์ต DB |
-| 9114 | Valkey (Redis protocol) | remote |
+| Client | `http://dekdee2.informatics.buu.ac.th:9110` | `3000` |
+| Server API | `http://dekdee2.informatics.buu.ac.th:9111/api` | `5000` |
+| API documentation | `http://dekdee2.informatics.buu.ac.th:9111/docs` | `5000` |
+| PostgreSQL | ใช้ค่าที่ผู้ดูแลระบบกำหนด | ไม่ได้รันใน compose นี้ |
+| Valkey | ใช้ค่าที่ผู้ดูแลระบบกำหนด | ไม่ได้รันใน compose นี้ |
 
-**สำคัญ:** เบราว์เซอร์เรียก API ตรงไปที่ `:9111` ไม่ได้ผ่าน client — เพราะฉะนั้น 9111 ต้องเปิดให้เข้าจากภายนอกด้วย ไม่ใช่แค่ 9110
+เบราว์เซอร์เรียก API ที่พอร์ต `9111` โดยตรง ไม่ได้ส่งผ่าน container ของ client
+ดังนั้น firewall ต้องอนุญาตทั้งพอร์ต `9110` และ `9111`
 
----
+## 2. สิ่งที่ต้องมีก่อนเริ่ม
 
-## 2. เตรียม server ครั้งแรก (ทำครั้งเดียว)
+1. อยู่ในเครือข่าย BUU หรือเชื่อมต่อ VPN ของมหาวิทยาลัย
+2. มีบัญชี SSH ที่เข้า `dekdee2.informatics.buu.ac.th` ได้
+3. เครื่อง server มี Git, Docker Engine, Docker Compose v2 และ `curl`
+4. บัญชีหรือ deploy key มีสิทธิ์อ่าน repository `WanixLab/peak-server` และ
+   `WanixLab/peak-client`
+5. มีค่าการเชื่อมต่อ PostgreSQL และ Valkey สำหรับ production
 
-### 2.1 ตรวจว่ามีของครบ
+ตรวจเครื่องมือบน server:
 
 ```bash
-git --version && docker --version && docker compose version
+git --version
+docker --version
+docker compose version
+curl --version
 ```
 
-ต้องได้ Docker Engine 24.x และ compose v2.x ขึ้นไป
-
-### 2.2 สร้าง deploy key ให้ server ดึงโค้ดจาก GitHub ได้
-
-repo เป็น private ของ org `WanixLab` — ต้องมี key ต่อ repo (GitHub ไม่ให้ใช้ key ซ้ำข้าม repo)
+ตรวจว่าสามารถใช้งาน Docker ได้โดยไม่ต้องใช้ `sudo`:
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/peak_client -N "" -C "peak-client@dekdee2"
+docker ps
+```
+
+หากคำสั่งนี้ขึ้น `permission denied` ให้ผู้ดูแลเครื่องเพิ่มบัญชีเข้า Docker group
+หรือกำหนดวิธีใช้งาน Docker ที่เหมาะสมก่อนดำเนินการต่อ
+
+## 3. ตั้งสิทธิ์ดึงโค้ดจาก GitHub
+
+ข้ามหัวข้อนี้ได้หากทั้งสอง repository ถูก clone และ `git pull` ทำงานอยู่แล้ว
+
+กรณี repository เป็น private แนะนำให้ใช้ read-only deploy key แยกหนึ่ง key ต่อหนึ่ง
+repository:
+
+```bash
 ssh-keygen -t ed25519 -f ~/.ssh/peak_server -N "" -C "peak-server@dekdee2"
+ssh-keygen -t ed25519 -f ~/.ssh/peak_client -N "" -C "peak-client@dekdee2"
 ```
 
-ตั้ง host alias ให้ git เลือก key ถูกดอก:
+นำ public key ไปเพิ่มที่ GitHub repository ที่ตรงกันใน
+**Settings → Deploy keys → Add deploy key** โดยไม่ต้องเปิด **Allow write access**:
 
 ```bash
-cat >> ~/.ssh/config <<'EOF'
+cat ~/.ssh/peak_server.pub
+cat ~/.ssh/peak_client.pub
+```
+
+เพิ่ม host alias ใน `~/.ssh/config`:
+
+```sshconfig
+Host gh-peak-server
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/peak_server
+  IdentitiesOnly yes
 
 Host gh-peak-client
   HostName github.com
   User git
   IdentityFile ~/.ssh/peak_client
   IdentitiesOnly yes
-
-Host gh-peak-server
-  HostName github.com
-  User git
-  IdentityFile ~/.ssh/peak_server
-  IdentitiesOnly yes
-EOF
-chmod 600 ~/.ssh/config
 ```
 
-เอา **public key** ไปใส่:
-- `~/.ssh/peak_client.pub` → repo `peak-client` → Settings → Deploy keys → Add deploy key
-- `~/.ssh/peak_server.pub` → repo `peak-server` → Settings → Deploy keys → Add deploy key
-
-ไม่ต้องติ๊ก *Allow write access*
-
-ทดสอบ:
+ล็อกสิทธิ์ไฟล์และทดสอบ key:
 
 ```bash
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/config ~/.ssh/peak_server ~/.ssh/peak_client
+ssh -T git@gh-peak-server
 ssh -T git@gh-peak-client
 ```
 
-ได้ `Hi WanixLab/peak-client! You've successfully authenticated, but GitHub does not provide shell access.` = ผ่าน (ประโยคหลังเป็นเรื่องปกติ)
+ข้อความ `GitHub does not provide shell access` หลังยืนยันตัวตนสำเร็จเป็นพฤติกรรมปกติ
 
-### 2.3 clone ทั้งสอง repo
+## 4. Clone โปรเจกต์ครั้งแรก
 
 ```bash
 cd ~
-git clone git@gh-peak-client:WanixLab/peak-client.git
 git clone git@gh-peak-server:WanixLab/peak-server.git
+git clone git@gh-peak-client:WanixLab/peak-client.git
 ```
 
-### 2.4 สร้าง key ให้ GitHub Actions ต่อเข้า server
-
-คนละดอกกับข้อ 2.2 — อันนั้น server → GitHub, อันนี้ GitHub → server
+ตรวจว่าอยู่บน branch `main` และไม่มีไฟล์ source ที่แก้ค้าง:
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/gha_deploy -N "" -C "github-actions"
-cat ~/.ssh/gha_deploy.pub >> ~/.ssh/authorized_keys
-chmod 600 ~/.ssh/authorized_keys && chmod 700 ~/.ssh
+git -C ~/peak-server status --short --branch
+git -C ~/peak-client status --short --branch
 ```
 
-> **ห้ามใช้รหัสผ่านสำนักคอมฯ เป็น secret** — นั่นคือรหัสส่วนตัวที่ใช้ได้กับระบบมหาลัยทั้งหมด key เฉพาะกิจแบบนี้เพิกถอนได้โดยไม่กระทบอย่างอื่น
+## 5. ตั้งค่า environment
 
----
+ไฟล์ environment จริงถูก `.gitignore` และต้องสร้างบน server เอง:
 
-## 3. ไฟล์ .env (ไม่อยู่ใน git ต้องวางเอง)
-
-| ไฟล์บน server | ใช้กับ | มีอะไร |
+| Repository | ไฟล์ production | หน้าที่ |
 | --- | --- | --- |
-| `~/peak-client/.env` | client ทุก compose | `NEXT_PUBLIC_API_URL` |
-| `~/peak-server/.env.production` | `docker-compose.prod.yml` | DB / Valkey / JWT / CORS |
+| `peak-server` | `.env.production` | DB, Valkey, JWT, CORS และค่าของ API |
+| `peak-client` | `.env` | URL ของ API ที่ถูกฝังลง browser bundle |
 
-ส่งขึ้นจากเครื่อง dev (สังเกตว่าฝั่ง client ต้อง**เปลี่ยนชื่อ**เป็น `.env`):
+### 5.1 Server
 
-```bash
-scp .env.production 66160237@dekdee2.informatics.buu.ac.th:~/peak-client/.env'
-```
+เริ่มจากไฟล์ตัวอย่าง:
 
 ```bash
-scp .env.production 66160237@dekdee2.informatics.buu.ac.th:~/peak-server/.env.production'
+cd ~/peak-server
+cp .env.production.example .env.production
+nano .env.production
 ```
 
-ล็อกสิทธิ์ทันทีหลังส่ง (ไฟล์ฝั่ง server มีรหัสผ่าน DB และ JWT secret):
+ค่าหลักที่ต้องตรวจมีดังนี้ โดยแทน `<...>` ด้วยค่าจริงจากผู้ดูแลระบบ:
+
+```dotenv
+NODE_ENV=production
+PORT=5000
+TZ=Asia/Bangkok
+CORS_ORIGINS=http://dekdee2.informatics.buu.ac.th:9110
+
+DATABASE_URL=postgresql://<user>:<password>@<postgres-host>:<postgres-port>/<database>?schema=<schema>
+
+VALKEY_HOST=<valkey-host>
+VALKEY_PORT=<valkey-port>
+VALKEY_PASSWORD=<valkey-password>
+
+JWT_SECRET=<random-secret-at-least-16-characters>
+JWT_ACCESS_TTL=15m
+JWT_REFRESH_SECRET=<different-random-secret-at-least-16-characters>
+JWT_REFRESH_TTL=7d
+
+AUTH_LOCKOUT_MAX_ATTEMPTS=5
+AUTH_LOCKOUT_DURATION_SEC=900
+AUTH_LOCKOUT_WINDOW_SEC=900
+AUTH_IDLE_TIMEOUT_SEC=1800
+AUTH_REMEMBER_ME_SEC=2592000
+
+THROTTLE_TTL_SEC=60
+THROTTLE_LIMIT=100
+```
+
+สร้าง JWT secrets คนละค่ากันได้ด้วย:
+
+```bash
+openssl rand -base64 48
+openssl rand -base64 48
+```
+
+ข้อควรระวัง:
+
+- `PORT` ต้องเป็น `5000` เพราะ compose map host `9111` ไป container `5000`
+- `CORS_ORIGINS` ต้องตรงกับ URL ที่ผู้ใช้เปิด รวม protocol และ port
+- hostname ของ PostgreSQL/Valkey ต้องเข้าถึงได้จากใน Docker container
+- หาก user/password มีอักขระพิเศษ ต้อง URL-encode ก่อนใส่ใน `DATABASE_URL`
+- ห้ามใช้ `localhost` เป็น DB/Valkey host หาก service อยู่คนละเครื่อง เพราะ
+  `localhost` ภายใน container หมายถึง container ของ API เอง
+- รองรับชื่อ `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` เป็น fallback แต่ production
+  ใหม่ควรใช้ชื่อ `VALKEY_*`
+
+### 5.2 Client
+
+```bash
+cd ~/peak-client
+cp .env.example .env
+nano .env
+```
+
+กำหนดค่า:
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://dekdee2.informatics.buu.ac.th:9111/api
+```
+
+`NEXT_PUBLIC_API_URL` ต้องเป็น URL ที่เบราว์เซอร์ของผู้ใช้เข้าถึงได้ จึงห้ามใช้
+`localhost`, `host.docker.internal` หรือชื่อ Docker service
+
+Next.js ฝังค่า `NEXT_PUBLIC_*` ตอน build หากแก้ `.env` ต้อง build client ใหม่เสมอ
+การสั่ง `docker compose restart` อย่างเดียวไม่ทำให้ค่าใหม่มีผล
+
+ล็อกสิทธิ์ไฟล์ environment:
 
 ```bash
 chmod 600 ~/peak-server/.env.production ~/peak-client/.env
 ```
 
-### ทำไม client ต้องใช้ชื่อ `.env`
+## 6. Deploy ครั้งแรก
 
-`docker compose` อ่านไฟล์ชื่อ `.env` ในโฟลเดอร์ project เท่านั้นเพื่อแทนค่า `${...}` — ไม่รู้จัก `.env.production` (ต่างจากฝั่ง server ที่ระบุผ่าน `env_file:` ใน compose จึงตั้งชื่ออะไรก็ได้)
-
-### กับดัก NEXT_PUBLIC_API_URL
-
-Next.js **ฝังค่า `NEXT_PUBLIC_*` ลง bundle ตอน build** ไม่ใช่ตอนรัน แปลว่า:
-
-- แก้ค่าแล้วต้อง `up -d --build` เสมอ แค่ `restart` ไม่พอ
-- ค่าต้องเป็น URL ที่ **เบราว์เซอร์ผู้ใช้** เรียกถึงได้ → `http://dekdee2.informatics.buu.ac.th:9111/api`
-- ห้ามใส่ `localhost` หรือชื่อ service ใน docker network (เช่น `http://app:5000`) เพราะโค้ดส่วนนี้รันบนเครื่องผู้ใช้ ไม่ได้รันใน container
-
----
-
-## 4. Deploy ครั้งแรก (ด้วยมือ)
-
-ต้องขึ้น **server ก่อน** เพราะ client จะ health check ไม่ผ่านถ้า API ยังไม่ตอบ
+Deploy server ก่อน client:
 
 ```bash
-cd ~/peak-server && docker compose -f docker-compose.prod.yml up -d --build
+cd ~/peak-server
+chmod +x deploy.sh
+./deploy.sh
 ```
 
+เมื่อ server ขึ้นแล้วจึง deploy client:
+
 ```bash
-cd ~/peak-client && docker compose -f docker-compose.prod.yml up -d --build
+cd ~/peak-client
+chmod +x deploy.sh
+./deploy.sh
 ```
 
-`prisma migrate deploy` ถูกสั่งใน `command:` ของ compose อยู่แล้ว — migration รันเองตอน container start ไม่ต้องสั่งแยก
+สคริปต์แต่ละ repository จะ:
 
-ตรวจผล:
+1. ตรวจว่ามีไฟล์ environment
+2. ดึง `main` ล่าสุดด้วย `git pull --ff-only`
+3. build Docker image ใหม่
+4. start/recreate container
+5. ล้าง dangling images
+6. รอ endpoint ตอบไม่เกิน 90 วินาที
+
+ฝั่ง server เรียก `prisma migrate deploy` ก่อนเปิด API ตามคำสั่งใน
+`docker-compose.prod.yml` ปัจจุบัน หากคำสั่งนี้ล้ม container จะไม่เริ่ม NestJS
+
+> โปรเจกต์ปัจจุบันอธิบายใน README ว่าฐานข้อมูลดูแลด้วย SQL/pgAdmin และใช้ Prisma
+> แบบ introspection จึงไม่ควรสร้าง migration ใหม่โดยพลการ หากจะเปลี่ยนให้ Prisma
+> เป็นผู้ดูแล schema ต้องตกลง workflow กับทีมก่อน
+
+## 7. ตรวจผลหลัง Deploy
+
+### 7.1 ตรวจ container
 
 ```bash
+cd ~/peak-server
+docker compose -f docker-compose.prod.yml ps
+
+cd ~/peak-client
 docker compose -f docker-compose.prod.yml ps
 ```
 
+สถานะควรเป็น `running` หรือ `Up` และไม่ restart วน
+
+### 7.2 ตรวจจากในเครื่อง dekdee2
+
 ```bash
-curl -I http://localhost:9110 && curl -I http://localhost:9111/api
+curl -sS -o /dev/null -w "server HTTP %{http_code}\n" http://localhost:9111/api
+curl -sS -o /dev/null -w "client HTTP %{http_code}\n" http://localhost:9110
 ```
 
----
+`/api` ไม่มี route ตรง จึงอาจตอบ `404` ได้ แต่แสดงว่า API process รับ connection แล้ว
+ส่วน client ควรตอบ `200` หรือ redirect ที่สมเหตุสมผล
 
-## 5. CI (GitHub Actions)
+ตรวจ API documentation เพิ่มเติม:
 
-| ไฟล์ | ทำงานเมื่อ | ทำอะไร |
-| --- | --- | --- |
-| `.github/workflows/ci.yml` | ทุก push / PR เข้า main | client: lint + typecheck + build — server: lint + prisma generate + build |
+```bash
+curl -sS -o /dev/null -w "docs HTTP %{http_code}\n" http://localhost:9111/docs
+```
 
-**ไม่มี deploy workflow โดยตั้งใจ** — `dekdee2` มี IP เป็น `10.80.7.17` ซึ่งเป็น address ภายใน
-เข้าถึงได้เฉพาะในเครือข่าย BUU หรือผ่าน VPN เท่านั้น GitHub-hosted runner อยู่บนอินเทอร์เน็ต
-จึงต่อเข้า ssh ไม่ได้ ไม่ว่าจะตั้ง secret ถูกแค่ไหน
+### 7.3 ตรวจจากเครื่องผู้ใช้
 
-ถ้าอนาคตอยากได้ auto-deploy จริง ๆ ทางเดียวคือติดตั้ง **self-hosted runner** บน dekdee2
-(ตัว runner ต่อ *ออก* ไปหา GitHub เอง จึงไม่ติด firewall ขาเข้า และไม่ต้องใช้สิทธิ์ root)
+เปิด:
 
----
+- `http://dekdee2.informatics.buu.ac.th:9110`
+- `http://dekdee2.informatics.buu.ac.th:9111/docs`
 
-## 6. งานประจำวัน
+หาก localhost บน dekdee2 ใช้งานได้แต่ URL ภายนอก timeout ให้ตรวจ VPN, firewall และ
+การเปิดพอร์ตกับผู้ดูแลระบบ ไม่ใช่แก้ Docker image ซ้ำ
 
-> ต้องอยู่ในเครือข่าย BUU หรือต่อ VPN ก่อนถึงจะ ssh เข้า server ได้
+## 8. Deploy เวอร์ชันใหม่
 
-| อยากทำ | คำสั่ง (รันบน server) |
-| --- | --- |
-| **deploy** | `./deploy.sh` — pull + build + start + เช็คว่าขึ้น |
-| deploy แบบสั่งเอง | `git pull && docker compose -f docker-compose.prod.yml up -d --build` |
-| ดู log สด | `docker compose -f docker-compose.prod.yml logs -f app` |
-| restart | `docker compose -f docker-compose.prod.yml restart` |
-| หยุด | `docker compose -f docker-compose.prod.yml down` |
-| เข้า shell ใน container | `docker compose -f docker-compose.prod.yml exec app sh` |
-| ล้าง image เก่า | `docker image prune -f` |
+หลัง merge และ push โค้ดขึ้น `main` แล้ว ให้ SSH เข้า dekdee2 และรัน:
 
----
+```bash
+cd ~/peak-server && ./deploy.sh
+cd ~/peak-client && ./deploy.sh
+```
 
-## 7. แก้ปัญหาที่เจอบ่อย
+หากเปลี่ยนเฉพาะ repository เดียว deploy เฉพาะตัวนั้นได้ ยกเว้นการเปลี่ยน API contract
+หรือ environment ที่ต้องอัปเดตทั้งคู่
 
-### `Repository not found` ตอน clone
-ชื่อ org ผิด (ต้องเป็น `WanixLab`) หรือ deploy key ใส่สลับ repo — GitHub ตอบข้อความเดียวกันทั้งกรณีไม่มี repo และไม่มีสิทธิ์
+ระบบนี้ deploy แบบ manual เนื่องจาก dekdee2 อยู่ในเครือข่ายภายใน GitHub-hosted runner
+จึง SSH เข้ามาไม่ได้ หากต้องการ auto-deploy ต้องใช้ self-hosted runner ที่ผ่านการอนุมัติ
+จากผู้ดูแลเครื่อง
 
-### `ssh: connect to host ... port 22: Connection timed out`
-เครื่องไม่ได้อยู่ในเครือข่าย BUU — `dekdee2` เป็น IP ภายใน (10.80.7.17) ต้องต่อ VPN หรือใช้เน็ตในมหาลัยก่อน
-เช็คเร็ว ๆ ว่าต่อถึงหรือยัง: `ssh 66160237@dekdee2.informatics.buu.ac.th "echo OK"`
+## 9. คำสั่งดูแลระบบ
 
-### `Permission denied` ตอน ssh / scp
-ชื่อผู้ใช้ต้องเป็น `66160237` เฉย ๆ ไม่ใช่ `BUU\66160237` (อันหลังเป็นชื่อที่ AD แสดงใน prompt เท่านั้น)
-และถ้าใช้ `cmd.exe` ห้ามครอบด้วย single quote — cmd ไม่ตัด `'` ออกให้ มันจะติดไปเป็นส่วนหนึ่งของชื่อผู้ใช้
+รันคำสั่งใน repository ที่ต้องการจัดการ:
 
-### หน้าเว็บขึ้น แต่ login ไม่ได้ / เรียก API ไม่ผ่าน
-เปิด DevTools → Console ดูว่า
+```bash
+# ดูสถานะ
+docker compose -f docker-compose.prod.yml ps
 
-- **CORS error** → `CORS_ORIGINS` ใน `.env.production` ไม่ตรงกับ URL ที่เปิดจริง ต้องตรงทั้ง scheme + host + port
-- **เรียกไปที่ `localhost:5000`** → ตอน build ไม่ได้รับ `NEXT_PUBLIC_API_URL` (ไฟล์ `.env` ไม่อยู่ หรือชื่อไฟล์ผิด) แก้แล้วต้อง build ใหม่
-- **ERR_CONNECTION_REFUSED ที่ :9111** → พอร์ต 9111 ไม่ได้เปิดออกนอก firewall ต้องแจ้งสำนักคอมฯ
+# ดู log ล่าสุด
+docker compose -f docker-compose.prod.yml logs --tail=100 app
 
-### `prisma migrate deploy` ล้ม
-ดู log ด้วย `docker compose -f docker-compose.prod.yml logs app` — ส่วนใหญ่คือ `DATABASE_URL` ผิด หรือ schema `peak_prod` ยังไม่ถูกสร้าง
+# ดู log แบบต่อเนื่อง กด Ctrl+C เพื่อออก
+docker compose -f docker-compose.prod.yml logs -f app
 
-### `deploy.sh` ขึ้นว่า "ไม่ตอบใน 90 วินาที"
-container ไม่ขึ้น ให้ดูสาเหตุจริงที่ `docker compose -f docker-compose.prod.yml logs --tail=50 app`
-ส่วนใหญ่คือ env ผิดหรือ migrate ล้ม ไม่ใช่แค่บูตช้า (Next.js standalone บูตไม่ถึง 20 วิ)
+# restart โดยไม่ build
+docker compose -f docker-compose.prod.yml restart app
 
----
+# build และ recreate
+docker compose -f docker-compose.prod.yml up -d --build
 
-## 8. เรื่องความปลอดภัยที่ต้องรู้
+# หยุด stack นี้
+docker compose -f docker-compose.prod.yml down
 
-- `.env`, `.env.production`, `~/.ssh/*` (ที่ไม่มี `.pub`) — **ห้าม commit ห้ามส่งในแชท** ถ้าหลุดให้เปลี่ยนค่าใหม่ทันที
-- JWT secret ของ prod ต้องคนละชุดกับ dev — สร้างด้วย `openssl rand -base64 48`
-- เปลี่ยน JWT secret = ผู้ใช้ทุกคนหลุด session ต้อง login ใหม่ (ตั้งใจให้เป็นแบบนั้นเวลา key รั่ว)
-- ถ้า ssh key หลุด: สร้างใหม่แล้ว**ลบดอกเก่าออกจาก `~/.ssh/authorized_keys` ด้วย** ไม่ใช่แค่สร้างใหม่ทับ
-- ห้ามใช้รหัสผ่านสำนักคอมฯ ไปเก็บไว้ในไฟล์ config หรือ CI ใด ๆ — เป็นรหัสเดียวกับ REG/WiFi/อีเมล ถ้าหลุดให้เปลี่ยนทันที
+# เข้า shell ใน container ที่กำลังทำงาน
+docker compose -f docker-compose.prod.yml exec app sh
+```
 
----
+## 10. แก้ปัญหาที่พบบ่อย
 
-## 9. ยังไม่ได้ทำ / ข้อจำกัดปัจจุบัน
+### `git pull --ff-only` ไม่ผ่าน
 
-- **ยังเป็น HTTP ไม่ใช่ HTTPS** — รหัสผ่านและ JWT วิ่งเป็น plaintext ถ้าจะใช้งานจริงกับข้อมูลนิสิต ควรขอ reverse proxy + ใบรับรองจากสำนักคอมฯ
-- **deploy เป็นแบบทำมือ** — GitHub-hosted runner ต่อเข้า dekdee2 ไม่ได้เพราะเป็น IP ภายใน ถ้าต้องการ auto-deploy ต้องลง self-hosted runner บน server (ดูข้อ 5)
-- **ต้องอยู่ในเครือข่าย BUU หรือต่อ VPN** ถึงจะ deploy ได้
-- **uat กับ prod ใช้พอร์ตชนกัน** (9110/9111 ทั้งคู่) รันพร้อมกันบนเครื่องเดียวไม่ได้ ถ้าต้องการต้องแยกพอร์ตก่อน
-- **ไม่มี test ใน CI** เพราะ test อยู่คนละ repo
-- **rollback ต้องทำมือ** — `git reset --hard <commit เก่า> && docker compose -f docker-compose.prod.yml up -d --build`
+ตรวจไฟล์ที่แก้ค้างก่อน:
+
+```bash
+git status --short --branch
+```
+
+อย่าลบหรือ reset งานบน server โดยไม่ทราบว่าใครเป็นเจ้าของ ให้เก็บ diff และประสานทีมก่อน
+production server ไม่ควรมีการแก้ source code โดยตรง
+
+### `npm ci` แจ้งว่า `package.json` และ `package-lock.json` ไม่ตรงกัน
+
+แก้ที่เครื่องพัฒนา ไม่ใช่แก้ Dockerfile ให้ใช้ `npm install`:
+
+```bash
+npm install
+npm ci
+git add package.json package-lock.json
+git commit -m "fix(deps): sync package lock"
+git push
+```
+
+จากนั้นกลับมา deploy ใหม่เพื่อให้ dekdee2 ดึง lock file ที่แก้แล้ว
+
+### Container server หยุดหรือ restart วน
+
+```bash
+cd ~/peak-server
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs --tail=100 app
+```
+
+สาเหตุที่พบบ่อย:
+
+- `.env.production` ไม่มีหรือค่าบังคับไม่ครบ
+- `DATABASE_URL` ผิด, database/schema ไม่มี หรือ network ไป PostgreSQL ไม่ถึง
+- Prisma CLI/config ไม่อยู่ใน production image
+- Valkey host/port/password ผิด
+- พอร์ต `9111` ถูก process อื่นใช้อยู่
+
+### Client build ล้ม
+
+```bash
+cd ~/peak-client
+docker compose -f docker-compose.prod.yml logs --tail=100 app
+docker compose -f docker-compose.prod.yml build --no-cache app
+```
+
+หากเป็น `npm ci` ให้ sync lock file ตามหัวข้อก่อนหน้า หากเป็น Next.js build error ต้องแก้
+source code ที่เครื่องพัฒนาแล้ว commit/push ก่อน deploy ใหม่
+
+### หน้าเว็บขึ้นแต่เรียก API ไม่ได้
+
+เปิด Browser DevTools → Network/Console แล้วตรวจ:
+
+- request ไป `localhost` — ค่า `NEXT_PUBLIC_API_URL` ผิด แก้ `~/peak-client/.env`
+  แล้วรัน `./deploy.sh` เพื่อ build ใหม่
+- CORS error — แก้ `CORS_ORIGINS` ใน `~/peak-server/.env.production` ให้ตรงกับ
+  URL ของ client แล้ว deploy server ใหม่
+- `ERR_CONNECTION_REFUSED` หรือ timeout ที่ `:9111` — ตรวจ server container และ firewall
+- `401/403` — API ทำงานแล้ว แต่ credential, permission หรือ session ไม่ถูกต้อง
+
+### พอร์ตถูกใช้งานอยู่
+
+```bash
+ss -ltn | grep -E ':9110|:9111'
+docker ps --format 'table {{.Names}}\t{{.Ports}}'
+```
+
+หยุดเฉพาะ container/process ที่ยืนยันแล้วว่าเป็นของ deployment เก่า อย่าหยุด container
+ของผู้ใช้อื่นบนเครื่องรวม
+
+### Docker แจ้ง `all predefined address pools have been fully subnetted`
+
+compose production ของทั้งสอง repository ใช้ `network_mode: bridge` เพื่อไม่สร้าง network
+ใหม่อยู่แล้ว ตรวจว่า dekdee2 ดึง `main` ล่าสุดก่อน หากยังพบ error อย่าลบ Docker network
+ของผู้อื่น ให้ประสานผู้ดูแลเครื่อง
+
+### Deploy script แจ้งว่าไม่ตอบใน 90 วินาที
+
+ฝั่ง server จะแสดง status และ log ล่าสุดให้อัตโนมัติ หากต้องตรวจเพิ่ม:
+
+```bash
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs --tail=200 app
+```
+
+อย่ารัน deploy ซ้ำต่อเนื่องโดยไม่อ่าน error จริง เพราะปัญหา environment, database หรือ
+port conflict จะไม่หายด้วยการ rebuild ซ้ำ
+
+## 11. Rollback
+
+ดู commit ที่ต้องการย้อนกลับก่อน:
+
+```bash
+git log --oneline -10
+```
+
+ทดสอบ rollback แบบ detached โดยไม่แก้ประวัติ branch:
+
+```bash
+git switch --detach <known-good-commit>
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+เมื่อพร้อมกลับมาใช้ `main`:
+
+```bash
+git switch main
+git pull --ff-only
+./deploy.sh
+```
+
+การ rollback database ต้องวางแผนแยกจาก application ห้ามย้อน schema หรือข้อมูล production
+โดยไม่มี backup และการอนุมัติจากผู้ดูแลฐานข้อมูล
+
+## 12. ความปลอดภัยและข้อจำกัด
+
+- ระบบปัจจุบันใช้ HTTP หากใช้งานกับข้อมูลจริงควรให้ผู้ดูแลระบบติดตั้ง HTTPS ผ่าน
+  reverse proxy และ certificate ที่เชื่อถือได้
+- ห้ามเก็บรหัสผ่านบัญชีมหาวิทยาลัยไว้ใน `.env`, GitHub secrets หรือ CI ให้ใช้ deploy key
+  ที่เพิกถอนได้แทน
+- private SSH key และไฟล์ `.env*` ต้องอ่านได้เฉพาะเจ้าของ หากข้อมูลลับหลุดให้ revoke
+  หรือ rotate ทันที
+- การเปลี่ยน JWT secrets ทำให้ session เดิมใช้ต่อไม่ได้ ผู้ใช้ต้อง login ใหม่
+- ห้ามลบ Docker images, containers หรือ networks ที่ยังไม่ได้ยืนยันว่าเป็นของโปรเจกต์นี้
+  เพราะ dekdee2 เป็นเครื่องที่ใช้งานร่วมกัน
+- production และ UAT ใช้พอร์ตซ้ำกันในค่าปัจจุบัน จึงไม่ควรรันพร้อมกันบน host เดียว
+  จนกว่าจะกำหนดพอร์ตแยก
+
+## 13. Checklist
+
+ก่อน deploy:
+
+- [ ] โค้ดถูก merge และ push ขึ้น `main`
+- [ ] `git status` บน dekdee2 ไม่มี source code แก้ค้าง
+- [ ] `.env.production` และ `.env` อยู่ครบและสิทธิ์เป็น `600`
+- [ ] ไม่มี secret ถูก commit
+- [ ] ทราบว่าการเปลี่ยนแปลงกระทบ DB หรือ API contract หรือไม่
+
+หลัง deploy:
+
+- [ ] `peak-server` container เป็น `running`
+- [ ] `peak-client` container เป็น `running`/`healthy`
+- [ ] localhost `:9110` และ `:9111` ตอบ
+- [ ] URL ภายนอกเปิดได้ผ่านเครือข่าย BUU/VPN
+- [ ] login และหน้าหลักเรียก API ได้โดยไม่มี CORS error
+- [ ] ตรวจ log แล้วไม่มี restart loop หรือ error ต่อเนื่อง
