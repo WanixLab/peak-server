@@ -29,8 +29,9 @@ echo "==> ล้าง image เก่า"
 docker image prune -f
 
 echo "==> รอ API ตอบ"
+# ไม่ใช้ -f เพราะ /api ไม่มี route ตรง ๆ (ตอบ 404) — แค่ต่อได้ก็ถือว่า API ขึ้นแล้ว
 for i in $(seq 1 18); do
-  if curl -fsS --max-time 5 "http://localhost:$PORT/api" >/dev/null 2>&1; then
+  if curl -sS --max-time 5 -o /dev/null "http://localhost:$PORT/api" 2>/dev/null; then
     echo "API ขึ้นแล้วที่ :$PORT"
     exit 0
   fi
