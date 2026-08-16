@@ -236,12 +236,9 @@ chmod +x deploy.sh
 5. ล้าง dangling images
 6. รอ endpoint ตอบไม่เกิน 90 วินาที
 
-ฝั่ง server เรียก `prisma migrate deploy` ก่อนเปิด API ตามคำสั่งใน
-`docker-compose.prod.yml` ปัจจุบัน หากคำสั่งนี้ล้ม container จะไม่เริ่ม NestJS
-
-> โปรเจกต์ปัจจุบันอธิบายใน README ว่าฐานข้อมูลดูแลด้วย SQL/pgAdmin และใช้ Prisma
-> แบบ introspection จึงไม่ควรสร้าง migration ใหม่โดยพลการ หากจะเปลี่ยนให้ Prisma
-> เป็นผู้ดูแล schema ต้องตกลง workflow กับทีมก่อน
+ฝั่ง server ไม่เรียก `prisma migrate deploy` เพราะฐานข้อมูลดูแลด้วย SQL/pgAdmin และใช้
+Prisma แบบ introspection ต้องเตรียม schema/tables ภายนอกให้พร้อมก่อน deploy ส่วน health
+check ของสคริปต์จะเรียก `/api/statuses` เพื่อยืนยันว่า API query ฐานข้อมูลได้จริง
 
 ## 7. ตรวจผลหลัง Deploy
 
@@ -365,7 +362,7 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 
 - `.env.production` ไม่มีหรือค่าบังคับไม่ครบ
 - `DATABASE_URL` ผิด, database/schema ไม่มี หรือ network ไป PostgreSQL ไม่ถึง
-- Prisma CLI/config ไม่อยู่ใน production image
+- schema ที่ระบุใน `DATABASE_URL` ไม่มีตารางตาม `prisma/schema.prisma`
 - Valkey host/port/password ผิด
 - พอร์ต `9111` ถูก process อื่นใช้อยู่
 

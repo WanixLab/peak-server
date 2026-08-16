@@ -15,6 +15,5 @@ services:
     network_mode: bridge
     ports:
       - '9111:5000'   # API เข้าที่ host :9111
-    # Prisma CLI และ config ถูกเก็บใน production image เพื่อให้ migrate ทำงาน
-    # แบบ deterministic และไม่พยายามดาวน์โหลด package ผ่าน npx ตอนเปิด container
-    command: sh -c "./node_modules/.bin/prisma migrate deploy && node dist/main.js"
+    # Database schema ถูกดูแลภายนอกด้วย SQL/pgAdmin (introspection workflow)
+    # จึงใช้ CMD ของ image เปิด NestJS โดยตรงและไม่รัน Prisma migrations
