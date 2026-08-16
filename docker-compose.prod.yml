@@ -9,6 +9,10 @@ services:
       target: production
     env_file: .env.production
     restart: unless-stopped
+    # ใช้ bridge เดิมของ docker แทนการสร้าง network ใหม่ — dekdee2 เป็นเครื่องรวม
+    # address pool ของ docker เต็ม (all predefined address pools have been fully
+    # subnetted) และ app ต่อออกไป DB/Valkey ที่ remote จึงไม่ต้องมี network ส่วนตัว
+    network_mode: bridge
     ports:
       - '9111:5000'   # API เข้าที่ host :9111
     command: sh -c "npx prisma migrate deploy && node dist/main.js"
