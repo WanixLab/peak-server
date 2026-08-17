@@ -102,13 +102,13 @@ src/
 ├── response/                 # ServiceResponse envelope, ApiServiceResponse, HttpExceptionFilter
 └── modules/                  # จัดกลุ่มตาม TAG_GROUPS ใน main.ts (1 โฟลเดอร์ = 1 หมวด API)
     ├── authentication/       # auth — login/refresh/logout, JwtStrategy, JwtAuthGuard
-    ├── users-access/         # user, group-permission
+    ├── permission-management/ # user, group-permission
     ├── academic-data/        # faculty (โมดูลอ้างอิงหลักของเอกสารนี้), department,
     │                         # academic-term, course, student, group
     ├── form-management/      # form-builder, scoring-rubric, template-library
     ├── evaluation/           # evaluation, evaluator-assignment
     ├── scores-reports/       # view-score, dashboard
-    └── support/              # audit-log — AuditLogService (global)
+    └── activity-logs/        # audit-log — AuditLogService (global)
 ```
 
 แต่ละโฟลเดอร์หมวดมี `<group>.module.ts` เป็น module กลางที่ import/export เฉพาะโมดูลย่อยในหมวดนั้น และ `app.module.ts` import แค่ 7 module กลางนี้
@@ -291,14 +291,14 @@ nest g resource modules/<group>/<name> --type rest
 
 ### 7.1 Sub-resource ของ resource หลัก
 
-หากมีตารางที่ผูกกับ resource หลักแบบ many-to-many (เช่นสมาชิกในกลุ่ม) ให้เพิ่มเป็น endpoint ย่อยใต้ path เดิม ไม่แยกเป็นโมดูลใหม่ — ดูตัวอย่างที่ [`group-permission.controller.ts`](../src/modules/users-access/group-permission/group-permission.controller.ts):
+หากมีตารางที่ผูกกับ resource หลักแบบ many-to-many (เช่นสมาชิกในกลุ่ม) ให้เพิ่มเป็น endpoint ย่อยใต้ path เดิม ไม่แยกเป็นโมดูลใหม่ — ดูตัวอย่างที่ [`group-permission.controller.ts`](../src/modules/permission-management/group-permission/group-permission.controller.ts):
 
 - `POST /group-permission/:id/users` — เพิ่มสมาชิก (เฉพาะที่ยังไม่มี)
 - `PUT /group-permission/:id/users` — sync สมาชิกทั้งหมด (รายการที่ไม่ส่งมาจะถูกลบออก)
 
 ### 7.2 Transaction
 
-หาก mutation หนึ่งครั้งต้องเขียนมากกว่า 1 ตาราง ต้องครอบด้วย `this.prisma.$transaction(async (tx) => { ... })` และใช้ `tx` แทน `this.prisma` ภายในทั้งหมด เพื่อป้องกันข้อมูลค้างเมื่อขั้นตอนใดขั้นตอนหนึ่งล้มเหลว ตรวจสอบความถูกต้องของข้อมูลอ้างอิงก่อนเปิด transaction เสมอ ดูตัวอย่างที่ [`group-permission.service.ts`](../src/modules/users-access/group-permission/group-permission.service.ts) เมธอด `create()`
+หาก mutation หนึ่งครั้งต้องเขียนมากกว่า 1 ตาราง ต้องครอบด้วย `this.prisma.$transaction(async (tx) => { ... })` และใช้ `tx` แทน `this.prisma` ภายในทั้งหมด เพื่อป้องกันข้อมูลค้างเมื่อขั้นตอนใดขั้นตอนหนึ่งล้มเหลว ตรวจสอบความถูกต้องของข้อมูลอ้างอิงก่อนเปิด transaction เสมอ ดูตัวอย่างที่ [`group-permission.service.ts`](../src/modules/permission-management/group-permission/group-permission.service.ts) เมธอด `create()`
 
 ### 7.3 การตรวจสอบ foreign key ก่อนบันทึก
 

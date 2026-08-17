@@ -10,7 +10,7 @@ import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
-import { AuditLogService } from '../../system/audit-log/audit-log.service';
+import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateFacultyDto } from './dto/create-faculty.dto';
 import { UpdateFacultyDto } from './dto/update-faculty.dto';
 import { FacultyModel, PagedFacultyModel } from './entity/faculty.model';

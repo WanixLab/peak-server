@@ -59,7 +59,7 @@ const TAG_GROUPS: {
     ],
   },
   {
-    name: '2. Users & Access',
+    name: '2. Permission Management',
     icon: 'users-three',
     color: '#6366f1',
     tags: [
@@ -196,7 +196,7 @@ const TAG_GROUPS: {
     ],
   },
   {
-    name: '7. System',
+    name: '7. Activity Logs',
     icon: 'gear-six',
     color: '#ef4444',
     tags: [

@@ -30,12 +30,12 @@ src/
 ├── main.ts                     # helmet, CORS, ValidationPipe, Swagger→Scalar
 └── modules/                    # grouped exactly like TAG_GROUPS in main.ts
     ├── authentication/         # auth
-    ├── users-access/           # user, group-permission
+    ├── permission-management/  # user, group-permission
     ├── academic-data/          # faculty, department, academic-term, course, student, group
     ├── form-management/        # form-builder, scoring-rubric, template-library
     ├── evaluation/             # evaluation, evaluator-assignment
     ├── scores-reports/         # view-score, dashboard
-    └── system/                 # audit-log
+    └── activity-logs/          # audit-log
 ```
 
 Each group folder holds a `<group>.module.ts` that only imports/exports the feature

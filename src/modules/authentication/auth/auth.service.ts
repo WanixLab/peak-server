@@ -27,7 +27,7 @@ import {
 } from '../../../common/time.util';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
-import { AuditLogService } from '../../system/audit-log/audit-log.service';
+import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import type { AuthUser } from './decorators/current-user.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LockAccountDto } from './dto/lock-account.dto';

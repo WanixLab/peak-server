@@ -13,12 +13,12 @@ import { HttpExceptionFilter } from './response/filters/http-exception.filter';
 // Feature modules — จัดกลุ่มตามหมวด API เดียวกับ TAG_GROUPS ใน main.ts
 // (แต่ละ module กลางรวม module ย่อยของหมวดนั้นไว้ข้างใน)
 import { AuthenticationModule } from './modules/authentication/authentication.module';
-import { UsersAccessModule } from './modules/users-access/users-access.module';
+import { PermissionManagementModule } from './modules/permission-management/permission-management.module';
 import { AcademicDataModule } from './modules/academic-data/academic-data.module';
 import { FormManagementModule } from './modules/form-management/form-management.module';
 import { EvaluationGroupModule } from './modules/evaluation/evaluation.module';
 import { ScoresReportsModule } from './modules/scores-reports/scores-reports.module';
-import { SystemModule } from './modules/system/system.module';
+import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module';
 import { OtherModule } from './modules/other/other.module';
 
 @Module({
@@ -52,12 +52,12 @@ import { OtherModule } from './modules/other/other.module';
 
     // 8 หมวด API (ดู TAG_GROUPS ใน main.ts)
     AuthenticationModule,
-    UsersAccessModule,
+    PermissionManagementModule,
     AcademicDataModule,
     FormManagementModule,
     EvaluationGroupModule,
     ScoresReportsModule,
-    SystemModule,
+    ActivityLogsModule,
     OtherModule,
   ],
   providers: [

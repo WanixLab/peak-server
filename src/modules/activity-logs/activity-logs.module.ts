@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { AuditLogModule } from './audit-log/audit-log.module';
 
-// module กลาง — รวมทุก module ย่อยของหมวด System
+// module กลาง — รวมทุก module ย่อยของหมวด Activity Logs
 @Module({
   imports: [AuditLogModule],
   exports: [AuditLogModule],
 })
-export class SystemModule {}
+export class ActivityLogsModule {}
