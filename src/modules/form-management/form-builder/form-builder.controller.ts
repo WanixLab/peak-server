@@ -1,14 +1,422 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
+import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
+import {
+  ApiFormResponseExample,
+  FORM_RESPONSE_EXAMPLES,
+} from '../docs/response-examples';
+import {
+  CreateCategoryDto,
+  CreateConditionDto,
+  CreateFieldDto,
+  CreateFormDto,
+  CreateOptionDto,
+  CreateSectionDto,
+  CreateTagDto,
+  CreateValidationDto,
+  CreateVersionDto,
+  ListFormsDto,
+  PublishVersionDto,
+  ReplaceVersionSchemaDto,
+  ReplaceFormTagsDto,
+  UpdateCategoryDto,
+  UpdateConditionDto,
+  UpdateFieldDto,
+  UpdateFormDto,
+  UpdateOptionDto,
+  UpdateSectionDto,
+  UpdateTagDto,
+  UpdateValidationDto,
+  UpdateVersionDto,
+  UpsertScoringDto,
+} from './dto/form-builder.dto';
 import { FormBuilderService } from './form-builder.service';
 
 @ApiTags('form-builder')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('form-builder')
 export class FormBuilderController {
-  constructor(private readonly formBuilderService: FormBuilderService) {}
+  constructor(private readonly service: FormBuilderService) {}
 
-  @Get('health')
-  health() {
-    return this.formBuilderService.ping();
+  @Get('metadata')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.metadata)
+  @ApiOperation({ summary: 'ค่าที่ API รองรับสำหรับ field และ configuration' })
+  metadata() {
+    return this.service.getMetadata();
+  }
+
+  @Get('categories')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.categories)
+  listCategories() {
+    return this.service.listCategories();
+  }
+
+  @Post('categories')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.category, 201)
+  createCategory(
+    @Body() dto: CreateCategoryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.createCategory(dto, actor);
+  }
+
+  @Put('categories/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.category)
+  updateCategory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCategoryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateCategory(id, dto, actor);
+  }
+
+  @Delete('categories/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeCategory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeCategory(id, actor);
+  }
+
+  @Get('tags')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.tags)
+  listTags() {
+    return this.service.listTags();
+  }
+
+  @Post('tags')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.tag, 201)
+  createTag(@Body() dto: CreateTagDto, @CurrentUser() actor: AuthUser) {
+    return this.service.createTag(dto, actor);
+  }
+
+  @Put('tags/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.tag)
+  updateTag(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTagDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateTag(id, dto, actor);
+  }
+
+  @Delete('tags/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeTag(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeTag(id, actor);
+  }
+
+  @Get('forms')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.forms)
+  findAll(@Query() query: ListFormsDto) {
+    return this.service.findAll(query);
+  }
+
+  @Get('forms/summary')
+  @ApiOperation({ summary: 'สรุปจำนวนฟอร์มสำหรับหน้ารายการ' })
+  getFormsSummary() {
+    return this.service.getFormsSummary();
+  }
+
+  @Post('forms')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form, 201)
+  create(@Body() dto: CreateFormDto, @CurrentUser() actor: AuthUser) {
+    return this.service.create(dto, actor);
+  }
+
+  @Get('forms/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.findOne(id);
+  }
+
+  @Put('forms/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateFormDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.update(id, dto, actor);
+  }
+
+  @Delete('forms/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.remove(id, actor);
+  }
+
+  @Put('forms/:id/tags')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
+  replaceTags(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReplaceFormTagsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.replaceTags(id, dto, actor);
+  }
+
+  @Get('forms/:formId/versions')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.versions)
+  listVersions(@Param('formId', ParseUUIDPipe) formId: string) {
+    return this.service.listVersions(formId);
+  }
+
+  @Post('forms/:formId/versions')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version, 201)
+  @ApiOperation({
+    summary: 'สร้าง version เปล่าหรือ clone schema จาก source_version_id',
+  })
+  createVersion(
+    @Param('formId', ParseUUIDPipe) formId: string,
+    @Body() dto: CreateVersionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.createVersion(formId, dto, actor);
+  }
+
+  @Get('versions/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version)
+  @ApiOperation({
+    summary: 'ดึง schema เต็มสำหรับ builder และเตรียมส่งต่อให้ assign',
+  })
+  getVersion(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.getVersion(id);
+  }
+
+  @Get('versions/:id/readiness')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.readiness)
+  @ApiOperation({
+    summary: 'ตรวจว่า schema พร้อม publish และส่งต่อให้ assign หรือยัง',
+  })
+  checkVersionReadiness(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.checkVersionReadiness(id);
+  }
+
+  @Put('versions/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version)
+  updateVersion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateVersionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateVersion(id, dto, actor);
+  }
+
+  @Put('versions/:id/schema')
+  @ApiOperation({
+    summary: 'แทนที่ schema ทั้งชุดของ version ที่ยังไม่เผยแพร่',
+  })
+  replaceVersionSchema(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReplaceVersionSchemaDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.replaceVersionSchema(id, dto, actor);
+  }
+
+  @Post('versions/:id/publish')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version, 201)
+  @ApiOperation({ summary: 'publish และล็อก schema ของ version' })
+  publishVersion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PublishVersionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.publishVersion(id, dto, actor);
+  }
+
+  @Delete('versions/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeVersion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeVersion(id, actor);
+  }
+
+  @Post('versions/:versionId/sections')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.section, 201)
+  createSection(
+    @Param('versionId', ParseUUIDPipe) versionId: string,
+    @Body() dto: CreateSectionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.createSection(versionId, dto, actor);
+  }
+
+  @Put('sections/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.section)
+  updateSection(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSectionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateSection(id, dto, actor);
+  }
+
+  @Delete('sections/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeSection(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeSection(id, actor);
+  }
+
+  @Post('sections/:sectionId/fields')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.field, 201)
+  createField(
+    @Param('sectionId', ParseUUIDPipe) sectionId: string,
+    @Body() dto: CreateFieldDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.createField(sectionId, dto, actor);
+  }
+
+  @Put('fields/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.field)
+  updateField(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateFieldDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateField(id, dto, actor);
+  }
+
+  @Delete('fields/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeField(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeField(id, actor);
+  }
+
+  @Post('fields/:fieldId/validations')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.validation, 201)
+  createValidation(
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+    @Body() dto: CreateValidationDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.createValidation(fieldId, dto, actor);
+  }
+
+  @Put('validations/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.validation)
+  updateValidation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateValidationDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateValidation(id, dto, actor);
+  }
+
+  @Delete('validations/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeValidation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeValidation(id, actor);
+  }
+
+  @Put('fields/:fieldId/scoring')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.scoring)
+  upsertScoring(
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+    @Body() dto: UpsertScoringDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.upsertScoring(fieldId, dto, actor);
+  }
+
+  @Delete('fields/:fieldId/scoring')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeScoring(
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeScoring(fieldId, actor);
+  }
+
+  @Post('fields/:fieldId/options')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.option, 201)
+  createOption(
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+    @Body() dto: CreateOptionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.createOption(fieldId, dto, actor);
+  }
+
+  @Put('options/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.option)
+  updateOption(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateOptionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateOption(id, dto, actor);
+  }
+
+  @Delete('options/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeOption(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeOption(id, actor);
+  }
+
+  @Post('fields/:sourceFieldId/conditions')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.condition, 201)
+  createCondition(
+    @Param('sourceFieldId', ParseUUIDPipe) sourceFieldId: string,
+    @Body() dto: CreateConditionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.createCondition(sourceFieldId, dto, actor);
+  }
+
+  @Put('conditions/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.condition)
+  updateCondition(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateConditionDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateCondition(id, dto, actor);
+  }
+
+  @Delete('conditions/:id')
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
+  removeCondition(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.removeCondition(id, actor);
   }
 }

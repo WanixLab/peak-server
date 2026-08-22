@@ -8,41 +8,45 @@ datasource db {
 }
 
 model statuses {
-  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code              String              @unique(map: "uq_statuses_code", where: raw("(is_active = true)")) @db.VarChar(100)
-  name              String              @db.VarChar(255)
-  description       String?
-  is_active         Boolean             @default(true)
-  created_by        String              @db.VarChar(255)
-  created_at        DateTime?           @default(now()) @db.Timestamp(6)
-  updated_by        String?             @db.VarChar(255)
-  updated_at        DateTime?           @db.Timestamp(6)
-  assignments       assignments[]
-  courses           courses[]
-  evaluation_tasks  evaluation_tasks[]
-  forms             forms[]
-  group_permissions group_permissions[]
-  rubrics           rubrics[]
-  students          students[]
-  user_auth_logs    user_auth_logs[]
-  user_types        user_types[]
-  users             User[]
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                   String                   @unique(map: "uq_statuses_code", where: raw("(is_active = true)")) @db.VarChar(100)
+  name                   String                   @db.VarChar(255)
+  description            String?
+  is_active              Boolean                  @default(true)
+  created_by             String                   @db.VarChar(255)
+  created_at             DateTime?                @default(now()) @db.Timestamp(6)
+  updated_by             String?                  @db.VarChar(255)
+  updated_at             DateTime?                @db.Timestamp(6)
+  courses                courses[]
+  evaluation_assignments evaluation_assignments[]
+  evaluation_responses   evaluation_responses[]
+  evaluation_tasks       evaluation_tasks[]
+  form_versions          form_versions[]
+  forms                  forms[]
+  group_permissions      group_permissions[]
+  rubrics                rubrics[]
+  students               students[]
+  user_auth_logs         user_auth_logs[]
+  user_types             user_types[]
+  users                  User[]
 }
 
 model user_types {
-  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id     String          @db.Uuid
-  code          String          @unique(map: "uq_user_types_code", where: raw("(is_active = true)")) @db.VarChar(100)
-  name          String          @db.VarChar(500)
-  description   String?
-  is_active     Boolean         @default(true)
-  created_by    String          @db.VarChar(255)
-  created_at    DateTime?       @default(now()) @db.Timestamp(6)
-  updated_by    String?         @db.VarChar(255)
-  updated_at    DateTime?       @db.Timestamp(6)
-  group_members group_members[]
-  statuses      statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users         User[]
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id                  String                       @db.Uuid
+  code                       String                       @unique(map: "uq_user_types_code", where: raw("(is_active = true)")) @db.VarChar(100)
+  name                       String                       @db.VarChar(500)
+  description                String?
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  assignment_evaluator_rules assignment_evaluator_rules[]
+  assignment_target_rules    assignment_target_rules[]
+  group_members              group_members[]
+  statuses                   statuses                     @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                      User[]
 
   @@index([status_id], map: "idx_user_types_status_id")
 }
@@ -81,35 +85,39 @@ model User {
 }
 
 model faculties {
-  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code                    String                    @unique(map: "uq_faculties_code", where: raw("(is_active = true)")) @db.VarChar(100)
-  name                    String                    @db.VarChar(500)
-  description             String?
-  is_active               Boolean                   @default(true)
-  created_by              String                    @db.VarChar(255)
-  created_at              DateTime?                 @default(now()) @db.Timestamp(6)
-  updated_by              String?                   @db.VarChar(255)
-  updated_at              DateTime?                 @db.Timestamp(6)
-  departments             departments[]
-  group_permission_scopes group_permission_scopes[]
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                       String                       @unique(map: "uq_faculties_code", where: raw("(is_active = true)")) @db.VarChar(100)
+  name                       String                       @db.VarChar(500)
+  description                String?
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  assignment_evaluator_rules assignment_evaluator_rules[]
+  assignment_target_rules    assignment_target_rules[]
+  departments                departments[]
+  group_permission_scopes    group_permission_scopes[]
 }
 
 model departments {
-  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  faculty_id              String                    @db.Uuid
-  code                    String                    @db.VarChar(100)
-  name                    String                    @db.VarChar(500)
-  description             String?
-  is_active               Boolean                   @default(true)
-  created_by              String                    @db.VarChar(255)
-  created_at              DateTime?                 @default(now()) @db.Timestamp(6)
-  updated_by              String?                   @db.VarChar(255)
-  updated_at              DateTime?                 @db.Timestamp(6)
-  courses                 courses[]
-  faculties               faculties                 @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  forms                   forms[]
-  group_permission_scopes group_permission_scopes[]
-  students                students[]
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  faculty_id                 String                       @db.Uuid
+  code                       String                       @db.VarChar(100)
+  name                       String                       @db.VarChar(500)
+  description                String?
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  assignment_evaluator_rules assignment_evaluator_rules[]
+  assignment_target_rules    assignment_target_rules[]
+  courses                    courses[]
+  faculties                  faculties                    @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  forms                      forms[]
+  group_permission_scopes    group_permission_scopes[]
+  students                   students[]
 
   @@unique([faculty_id, code], map: "uq_departments_faculty_id_code", where: raw("(is_active = true)"))
   @@index([faculty_id], map: "idx_departments_faculty_id")
@@ -143,37 +151,41 @@ model semesters {
 }
 
 model courses {
-  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id       String          @db.Uuid
-  department_id   String          @db.Uuid
-  course_code     String          @unique(map: "uq_courses_course_code", where: raw("(is_active = true)")) @db.VarChar(100)
-  name            String          @db.VarChar(500)
-  description     String?
-  assessment_type String          @db.VarChar(100)
-  is_active       Boolean         @default(true)
-  created_by      String          @db.VarChar(255)
-  created_at      DateTime?       @default(now()) @db.Timestamp(6)
-  updated_by      String?         @db.VarChar(255)
-  updated_at      DateTime?       @db.Timestamp(6)
-  assignments     assignments[]
-  departments     departments     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses        statuses        @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  group_members   group_members[]
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id                  String                       @db.Uuid
+  department_id              String                       @db.Uuid
+  course_code                String                       @unique(map: "uq_courses_course_code", where: raw("(is_active = true)")) @db.VarChar(100)
+  name                       String                       @db.VarChar(500)
+  description                String?
+  assessment_type            String                       @db.VarChar(100)
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  assignment_evaluator_rules assignment_evaluator_rules[]
+  assignment_target_rules    assignment_target_rules[]
+  departments                departments                  @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses                   statuses                     @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evaluation_assignments     evaluation_assignments[]
+  group_members              group_members[]
 
   @@index([status_id], map: "idx_courses_status_id")
 }
 
 model groups {
-  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name               String               @db.VarChar(500)
-  description        String?
-  is_active          Boolean              @default(true)
-  created_by         String               @db.VarChar(255)
-  created_at         DateTime?            @default(now()) @db.Timestamp(6)
-  updated_by         String?              @db.VarChar(255)
-  updated_at         DateTime?            @db.Timestamp(6)
-  assignment_targets assignment_targets[]
-  group_members      group_members[]
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                       String                       @db.VarChar(500)
+  description                String?
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  assignment_evaluator_rules assignment_evaluator_rules[]
+  assignment_target_rules    assignment_target_rules[]
+  assignment_targets         assignment_targets[]
+  group_members              group_members[]
 }
 
 model students {
@@ -330,11 +342,11 @@ model group_permission_users {
 
 model form_categories {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String    @db.VarChar(500)
+  name        String    @unique(map: "uq_form_categories_name", where: raw("(is_active = true)")) @db.VarChar(500)
   description String?
   is_active   Boolean   @default(true)
   created_by  String    @db.VarChar(255)
-  created_at  DateTime? @default(now()) @db.Timestamp(6)
+  created_at  DateTime  @default(now()) @db.Timestamp(6)
   updated_by  String?   @db.VarChar(255)
   updated_at  DateTime? @db.Timestamp(6)
   forms       forms[]
@@ -348,20 +360,18 @@ model forms {
   code             String           @unique(map: "uq_forms_code", where: raw("(is_active = true)")) @db.VarChar(100)
   name             String           @db.VarChar(500)
   description      String?
-  form_content     Json
   is_template      Boolean          @default(false)
   is_private       Boolean          @default(true)
   is_active        Boolean          @default(true)
   created_by       String           @db.VarChar(255)
-  created_at       DateTime?        @default(now()) @db.Timestamp(6)
+  created_at       DateTime         @default(now()) @db.Timestamp(6)
   updated_by       String?          @db.VarChar(255)
   updated_at       DateTime?        @db.Timestamp(6)
-  assignments      assignments[]
   form_tag_maps    form_tag_maps[]
+  form_versions    form_versions[]
   departments      departments?     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   form_categories  form_categories? @relation(fields: [form_category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses         statuses         @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  rubrics          rubrics?
 
   @@index([department_id], map: "idx_forms_department_id")
   @@index([form_category_id], map: "idx_forms_form_category_id")
@@ -370,57 +380,67 @@ model forms {
 
 model rubrics {
   id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  form_id         String            @unique(map: "uq_rubrics_form_id", where: raw("(is_active = true)")) @db.Uuid
   status_id       String            @db.Uuid
+  form_version_id String            @db.Uuid
   name            String            @db.VarChar(500)
   description     String?
-  formula_type    String            @db.VarChar(255)
-  pass_threshold  Decimal           @db.Decimal(10, 2)
+  formula_type    String            @db.VarChar(100)
+  pass_threshold  Decimal?          @db.Decimal(10, 2)
   is_active       Boolean           @default(true)
   created_by      String            @db.VarChar(255)
-  created_at      DateTime?         @default(now()) @db.Timestamp(6)
+  created_at      DateTime          @default(now()) @db.Timestamp(6)
   updated_by      String?           @db.VarChar(255)
   updated_at      DateTime?         @db.Timestamp(6)
   rubric_criteria rubric_criteria[]
-  rubric_levels   rubric_levels[]
-  forms           forms             @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_versions   form_versions     @relation(fields: [form_version_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   statuses        statuses          @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([status_id], map: "idx_rubrics_status_id")
+  @@index([form_version_id], map: "idx_rubrics_form_version_id")
 }
 
 model rubric_criteria {
   id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   rubric_id                     String                          @db.Uuid
-  field_id                      String?                         @db.VarChar(500)
+  field_id                      String?                         @db.Uuid
   label                         String                          @db.VarChar(500)
-  weight                        Decimal                         @db.Decimal(10, 2)
-  sort_order                    Int                             @default(0)
+  description                   String?
+  weight                        Decimal                         @db.Decimal(5, 2)
+  sort_order                    Int                             @default(1)
   is_active                     Boolean                         @default(true)
   created_by                    String                          @db.VarChar(255)
-  created_at                    DateTime?                       @default(now()) @db.Timestamp(6)
+  created_at                    DateTime                        @default(now()) @db.Timestamp(6)
   updated_by                    String?                         @db.VarChar(255)
   updated_at                    DateTime?                       @db.Timestamp(6)
   assignment_evaluator_criteria assignment_evaluator_criteria[]
+  evaluation_response_scores    evaluation_response_scores[]
+  evaluation_result_details     evaluation_result_details[]
+  form_fields                   form_fields?                    @relation(fields: [field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   rubrics                       rubrics                         @relation(fields: [rubric_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubric_levels                 rubric_levels[]
 
-  @@index([rubric_id], map: "idx_rubric_criteria_rubric_id")
+  @@index([field_id], map: "idx_rubric_criteria_field_id")
+  @@index([rubric_id, sort_order], map: "idx_rubric_criteria_rubric_sort")
 }
 
 model rubric_levels {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  rubric_id   String    @db.Uuid
-  score       Decimal   @db.Decimal(10, 2)
-  label       String    @db.VarChar(500)
-  description String?
-  is_active   Boolean   @default(true)
-  created_by  String    @db.VarChar(255)
-  created_at  DateTime? @default(now()) @db.Timestamp(6)
-  updated_by  String?   @db.VarChar(255)
-  updated_at  DateTime? @db.Timestamp(6)
-  rubrics     rubrics   @relation(fields: [rubric_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rubric_criteria_id         String                       @db.Uuid
+  level_no                   Int
+  score                      Decimal                      @db.Decimal(10, 2)
+  label                      String                       @db.VarChar(500)
+  description                String?
+  sort_order                 Int                          @default(1)
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime                     @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  evaluation_response_scores evaluation_response_scores[]
+  rubric_criteria            rubric_criteria              @relation(fields: [rubric_criteria_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@index([rubric_id], map: "idx_rubric_levels_rubric_id")
+  @@unique([rubric_criteria_id, level_no], map: "uq_rubric_levels_criteria_level_no", where: raw("(is_active = true)"))
+  @@index([rubric_criteria_id, sort_order], map: "idx_rubric_levels_criteria_sort")
 }
 
 model form_tags {
@@ -429,7 +449,7 @@ model form_tags {
   description   String?
   is_active     Boolean         @default(true)
   created_by    String          @db.VarChar(255)
-  created_at    DateTime?       @default(now()) @db.Timestamp(6)
+  created_at    DateTime        @default(now()) @db.Timestamp(6)
   updated_by    String?         @db.VarChar(255)
   updated_at    DateTime?       @db.Timestamp(6)
   form_tag_maps form_tag_maps[]
@@ -441,7 +461,7 @@ model form_tag_maps {
   tag_id     String    @db.Uuid
   is_active  Boolean   @default(true)
   created_by String    @db.VarChar(255)
-  created_at DateTime? @default(now()) @db.Timestamp(6)
+  created_at DateTime  @default(now()) @db.Timestamp(6)
   updated_by String?   @db.VarChar(255)
   updated_at DateTime? @db.Timestamp(6)
   forms      forms     @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -452,46 +472,19 @@ model form_tag_maps {
   @@index([tag_id], map: "idx_form_tag_maps_tag_id")
 }
 
-model assignments {
-  id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id              String                  @db.Uuid
-  form_id                String                  @db.Uuid
-  course_id              String                  @db.Uuid
-  title                  String                  @db.VarChar(500)
-  description            String?
-  eval_type              String                  @db.VarChar(255)
-  start_date             DateTime                @db.Date
-  due_date               DateTime?               @db.Date
-  is_evaluator_anonymous Boolean                 @default(false)
-  is_active              Boolean                 @default(true)
-  created_by             String                  @db.VarChar(255)
-  created_at             DateTime?               @default(now()) @db.Timestamp(6)
-  updated_by             String?                 @db.VarChar(255)
-  updated_at             DateTime?               @db.Timestamp(6)
-  assignment_evaluators  assignment_evaluators[]
-  assignment_targets     assignment_targets[]
-  courses                courses                 @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  forms                  forms                   @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses               statuses                @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([course_id], map: "idx_assignments_course_id")
-  @@index([form_id], map: "idx_assignments_form_id")
-  @@index([status_id], map: "idx_assignments_status_id")
-}
-
 model assignment_evaluators {
   id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   assignment_id                 String                          @db.Uuid
   user_id                       String                          @db.Uuid
   is_active                     Boolean                         @default(true)
   created_by                    String                          @db.VarChar(255)
-  created_at                    DateTime?                       @default(now()) @db.Timestamp(6)
+  created_at                    DateTime                        @default(now()) @db.Timestamp(6)
   updated_by                    String?                         @db.VarChar(255)
   updated_at                    DateTime?                       @db.Timestamp(6)
   assignment_evaluator_criteria assignment_evaluator_criteria[]
-  assignments                   assignments                     @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignments                   evaluation_assignments          @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users                         User                            @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  evaluation_tasks              evaluation_tasks[]
+  assignment_matches            assignment_matches[]
 
   @@unique([assignment_id, user_id], map: "uq_assignment_evaluators_assignment_user", where: raw("(is_active = true)"))
   @@index([assignment_id], map: "idx_assignment_evaluators_assignment_id")
@@ -499,20 +492,24 @@ model assignment_evaluators {
 }
 
 model assignment_targets {
-  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  assignment_id    String             @db.Uuid
-  student_id       String?            @db.Uuid
-  group_id         String?            @db.Uuid
-  is_active        Boolean            @default(true)
-  created_by       String             @db.VarChar(255)
-  created_at       DateTime?          @default(now()) @db.Timestamp(6)
-  updated_by       String?            @db.VarChar(255)
-  updated_at       DateTime?          @db.Timestamp(6)
-  assignments      assignments        @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  groups           groups?            @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  students         students?          @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  evaluation_tasks evaluation_tasks[]
+  id                 String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id      String                 @db.Uuid
+  target_type        String                 @db.VarChar(100)
+  student_id         String?                @db.Uuid
+  group_id           String?                @db.Uuid
+  is_active          Boolean                @default(true)
+  created_by         String                 @db.VarChar(255)
+  created_at         DateTime               @default(now()) @db.Timestamp(6)
+  updated_by         String?                @db.VarChar(255)
+  updated_at         DateTime?              @db.Timestamp(6)
+  assignment_matches assignment_matches[]
+  assignments        evaluation_assignments @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  groups             groups?                @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  students           students?              @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evaluation_results evaluation_results[]
 
+  @@unique([assignment_id, group_id], map: "uq_assignment_targets_assignment_group", where: raw("((is_active = true) AND (group_id IS NOT NULL))"))
+  @@unique([assignment_id, student_id], map: "uq_assignment_targets_assignment_student", where: raw("((is_active = true) AND (student_id IS NOT NULL))"))
   @@index([assignment_id], map: "idx_assignment_targets_assignment_id")
   @@index([group_id], map: "idx_assignment_targets_group_id")
   @@index([student_id], map: "idx_assignment_targets_student_id")
@@ -524,38 +521,34 @@ model assignment_evaluator_criteria {
   rubric_criteria_id      String                @db.Uuid
   is_active               Boolean               @default(true)
   created_by              String                @db.VarChar(255)
-  created_at              DateTime?             @default(now()) @db.Timestamp(6)
+  created_at              DateTime              @default(now()) @db.Timestamp(6)
   updated_by              String?               @db.VarChar(255)
   updated_at              DateTime?             @db.Timestamp(6)
   assignment_evaluators   assignment_evaluators @relation(fields: [assignment_evaluator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   rubric_criteria         rubric_criteria       @relation(fields: [rubric_criteria_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@unique([assignment_evaluator_id, rubric_criteria_id], map: "uq_assignment_evaluator_criteria_evaluator_criteria", where: raw("(is_active = true)"))
+  @@unique([assignment_evaluator_id, rubric_criteria_id], map: "uq_assignment_evaluator_criteria_pair", where: raw("(is_active = true)"))
   @@index([rubric_criteria_id], map: "idx_assignment_evaluator_criteria_criteria_id")
   @@index([assignment_evaluator_id], map: "idx_assignment_evaluator_criteria_evaluator_id")
 }
 
 model evaluation_tasks {
-  id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status_id               String                @db.Uuid
-  assignment_evaluator_id String                @db.Uuid
-  assignment_target_id    String                @db.Uuid
-  answers_json            Json?
-  score_percent           Decimal?              @db.Decimal(10, 2)
-  submitted_at            DateTime?             @db.Timestamp(6)
-  is_active               Boolean               @default(true)
-  created_by              String                @db.VarChar(255)
-  created_at              DateTime?             @default(now()) @db.Timestamp(6)
-  updated_by              String?               @db.VarChar(255)
-  updated_at              DateTime?             @db.Timestamp(6)
-  assignment_evaluators   assignment_evaluators @relation(fields: [assignment_evaluator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  assignment_targets      assignment_targets    @relation(fields: [assignment_target_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  statuses                statuses              @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id            String                 @db.Uuid
+  assignment_match_id  String                 @unique(map: "uq_evaluation_tasks_match_id", where: raw("(is_active = true)")) @db.Uuid
+  started_at           DateTime?              @db.Timestamp(6)
+  completed_at         DateTime?              @db.Timestamp(6)
+  is_active            Boolean                @default(true)
+  created_by           String                 @db.VarChar(255)
+  created_at           DateTime               @default(now()) @db.Timestamp(6)
+  updated_by           String?                @db.VarChar(255)
+  updated_at           DateTime?              @db.Timestamp(6)
+  evaluation_responses evaluation_responses[]
+  assignment_matches   assignment_matches     @relation(fields: [assignment_match_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses             statuses               @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@unique([assignment_evaluator_id, assignment_target_id], map: "uq_evaluation_tasks_evaluator_target", where: raw("(is_active = true)"))
-  @@index([assignment_evaluator_id], map: "idx_evaluation_tasks_assignment_evaluator_id")
-  @@index([assignment_target_id], map: "idx_evaluation_tasks_assignment_target_id")
   @@index([status_id], map: "idx_evaluation_tasks_status_id")
+  @@index([assignment_match_id], map: "idx_evaluation_tasks_match_id")
 }
 
 model user_sessions {
@@ -623,4 +616,434 @@ model audit_log_details {
   audit_logs   audit_logs @relation(fields: [audit_log_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([audit_log_id], map: "idx_audit_log_details_audit_log_id")
+}
+
+model assignment_evaluator_rules {
+  id                     String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id          String                 @db.Uuid
+  selection_mode         String                 @db.VarChar(100)
+  relation_type          String?                @db.VarChar(100)
+  user_type_id           String?                @db.Uuid
+  faculty_id             String?                @db.Uuid
+  department_id          String?                @db.Uuid
+  course_id              String?                @db.Uuid
+  group_id               String?                @db.Uuid
+  is_active              Boolean                @default(true)
+  created_by             String                 @db.VarChar(255)
+  created_at             DateTime               @default(now()) @db.Timestamp(6)
+  updated_by             String?                @db.VarChar(255)
+  updated_at             DateTime?              @db.Timestamp(6)
+  evaluation_assignments evaluation_assignments @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  courses                courses?               @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  departments            departments?           @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  faculties              faculties?             @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  groups                 groups?                @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user_types             user_types?            @relation(fields: [user_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([assignment_id], map: "idx_assignment_evaluator_rules_assignment_id")
+}
+
+model assignment_matches {
+  id                      String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id           String                 @db.Uuid
+  assignment_evaluator_id String                 @db.Uuid
+  assignment_target_id    String                 @db.Uuid
+  is_active               Boolean                @default(true)
+  created_by              String                 @db.VarChar(255)
+  created_at              DateTime               @default(now()) @db.Timestamp(6)
+  updated_by              String?                @db.VarChar(255)
+  updated_at              DateTime?              @db.Timestamp(6)
+  assignment_evaluators   assignment_evaluators  @relation(fields: [assignment_evaluator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evaluation_assignments  evaluation_assignments @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_targets      assignment_targets     @relation(fields: [assignment_target_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evaluation_tasks        evaluation_tasks?
+
+  @@unique([assignment_id, assignment_evaluator_id, assignment_target_id], map: "uq_assignment_matches_evaluator_target", where: raw("(is_active = true)"))
+  @@index([assignment_id], map: "idx_assignment_matches_assignment_id")
+  @@index([assignment_evaluator_id], map: "idx_assignment_matches_evaluator_id")
+  @@index([assignment_target_id], map: "idx_assignment_matches_target_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model assignment_matching_rules {
+  id                        String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id             String                 @db.Uuid
+  matching_type             String                 @db.VarChar(100)
+  should_exclude_self       Boolean                @default(false)
+  is_same_group_only        Boolean                @default(false)
+  is_different_group_only   Boolean                @default(false)
+  max_targets_per_evaluator Int?
+  max_evaluators_per_target Int?
+  is_active                 Boolean                @default(true)
+  created_by                String                 @db.VarChar(255)
+  created_at                DateTime               @default(now()) @db.Timestamp(6)
+  updated_by                String?                @db.VarChar(255)
+  updated_at                DateTime?              @db.Timestamp(6)
+  evaluation_assignments    evaluation_assignments @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([assignment_id], map: "idx_assignment_matching_rules_assignment_id")
+}
+
+model assignment_target_rules {
+  id                     String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id          String                 @db.Uuid
+  selection_mode         String                 @db.VarChar(100)
+  target_type            String                 @db.VarChar(100)
+  faculty_id             String?                @db.Uuid
+  department_id          String?                @db.Uuid
+  course_id              String?                @db.Uuid
+  group_id               String?                @db.Uuid
+  user_type_id           String?                @db.Uuid
+  is_active              Boolean                @default(true)
+  created_by             String                 @db.VarChar(255)
+  created_at             DateTime               @default(now()) @db.Timestamp(6)
+  updated_by             String?                @db.VarChar(255)
+  updated_at             DateTime?              @db.Timestamp(6)
+  evaluation_assignments evaluation_assignments @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  courses                courses?               @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  departments            departments?           @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  faculties              faculties?             @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  groups                 groups?                @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user_types             user_types?            @relation(fields: [user_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([assignment_id], map: "idx_assignment_target_rules_assignment_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model evaluation_assignments {
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id                  String                       @db.Uuid
+  form_version_id            String                       @db.Uuid
+  course_id                  String                       @db.Uuid
+  title                      String                       @db.VarChar(500)
+  description                String?
+  evaluation_type            String                       @db.VarChar(100)
+  start_at                   DateTime                     @db.Timestamp(6)
+  due_at                     DateTime                     @db.Timestamp(6)
+  is_anonymous               Boolean                      @default(false)
+  can_resubmit               Boolean                      @default(false)
+  max_attempts               Int                          @default(1)
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime                     @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  assignment_evaluator_rules assignment_evaluator_rules[]
+  assignment_evaluators      assignment_evaluators[]
+  assignment_matches         assignment_matches[]
+  assignment_matching_rules  assignment_matching_rules[]
+  assignment_target_rules    assignment_target_rules[]
+  assignment_targets         assignment_targets[]
+  courses                    courses                      @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_versions              form_versions                @relation(fields: [form_version_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses                   statuses                     @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evaluation_results         evaluation_results[]
+
+  @@index([course_id], map: "idx_evaluation_assignments_course_id")
+  @@index([form_version_id], map: "idx_evaluation_assignments_form_version_id")
+  @@index([status_id, start_at, due_at], map: "idx_evaluation_assignments_status_schedule")
+}
+
+model evaluation_response_options {
+  id                         String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  response_value_id          String                     @db.Uuid
+  option_id                  String                     @db.Uuid
+  is_active                  Boolean                    @default(true)
+  created_by                 String                     @db.VarChar(255)
+  created_at                 DateTime                   @default(now()) @db.Timestamp(6)
+  updated_by                 String?                    @db.VarChar(255)
+  updated_at                 DateTime?                  @db.Timestamp(6)
+  form_field_options         form_field_options         @relation(fields: [option_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evaluation_response_values evaluation_response_values @relation(fields: [response_value_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([response_value_id, option_id], map: "uq_evaluation_response_options_value_option", where: raw("(is_active = true)"))
+  @@index([option_id], map: "idx_evaluation_response_options_option_id")
+  @@index([response_value_id], map: "idx_evaluation_response_options_value_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model evaluation_response_scores {
+  id                     String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  evaluation_response_id String               @db.Uuid
+  field_id               String?              @db.Uuid
+  rubric_criteria_id     String?              @db.Uuid
+  rubric_level_id        String?              @db.Uuid
+  raw_score              Decimal              @db.Decimal(10, 2)
+  max_score              Decimal              @db.Decimal(10, 2)
+  weight                 Decimal?             @db.Decimal(5, 2)
+  weighted_score         Decimal?             @db.Decimal(10, 2)
+  is_active              Boolean              @default(true)
+  created_by             String               @db.VarChar(255)
+  created_at             DateTime             @default(now()) @db.Timestamp(6)
+  updated_by             String?              @db.VarChar(255)
+  updated_at             DateTime?            @db.Timestamp(6)
+  evaluation_responses   evaluation_responses @relation(fields: [evaluation_response_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_fields            form_fields?         @relation(fields: [field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubric_criteria        rubric_criteria?     @relation(fields: [rubric_criteria_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubric_levels          rubric_levels?       @relation(fields: [rubric_level_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([rubric_criteria_id], map: "idx_evaluation_response_scores_criteria_id")
+  @@index([field_id], map: "idx_evaluation_response_scores_field_id")
+  @@index([rubric_level_id], map: "idx_evaluation_response_scores_level_id")
+  @@index([evaluation_response_id], map: "idx_evaluation_response_scores_response_id")
+}
+
+model evaluation_response_values {
+  id                          String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  evaluation_response_id      String                        @db.Uuid
+  field_id                    String                        @db.Uuid
+  option_id                   String?                       @db.Uuid
+  value_text                  String?
+  value_number                Decimal?                      @db.Decimal(15, 4)
+  value_boolean               Boolean?
+  value_date                  DateTime?                     @db.Date
+  value_datetime              DateTime?                     @db.Timestamp(6)
+  is_active                   Boolean                       @default(true)
+  created_by                  String                        @db.VarChar(255)
+  created_at                  DateTime                      @default(now()) @db.Timestamp(6)
+  updated_by                  String?                       @db.VarChar(255)
+  updated_at                  DateTime?                     @db.Timestamp(6)
+  evaluation_response_options evaluation_response_options[]
+  evaluation_responses        evaluation_responses          @relation(fields: [evaluation_response_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_fields                 form_fields                   @relation(fields: [field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_field_options          form_field_options?           @relation(fields: [option_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([evaluation_response_id, field_id], map: "uq_evaluation_response_values_response_field", where: raw("(is_active = true)"))
+  @@index([field_id], map: "idx_evaluation_response_values_field_id")
+  @@index([option_id], map: "idx_evaluation_response_values_option_id")
+  @@index([evaluation_response_id], map: "idx_evaluation_response_values_response_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model evaluation_responses {
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id                  String                       @db.Uuid
+  evaluation_task_id         String                       @db.Uuid
+  attempt_no                 Int                          @default(1)
+  started_at                 DateTime?                    @db.Timestamp(6)
+  submitted_at               DateTime?                    @db.Timestamp(6)
+  total_score                Decimal?                     @db.Decimal(10, 2)
+  max_score                  Decimal?                     @db.Decimal(10, 2)
+  score_percent              Decimal?                     @db.Decimal(5, 2)
+  is_passed                  Boolean?
+  is_active                  Boolean                      @default(true)
+  created_by                 String                       @db.VarChar(255)
+  created_at                 DateTime                     @default(now()) @db.Timestamp(6)
+  updated_by                 String?                      @db.VarChar(255)
+  updated_at                 DateTime?                    @db.Timestamp(6)
+  evaluation_response_scores evaluation_response_scores[]
+  evaluation_response_values evaluation_response_values[]
+  evaluation_tasks           evaluation_tasks             @relation(fields: [evaluation_task_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses                   statuses                     @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([evaluation_task_id, attempt_no], map: "uq_evaluation_responses_task_attempt", where: raw("(is_active = true)"))
+  @@index([status_id], map: "idx_evaluation_responses_status_id")
+  @@index([evaluation_task_id], map: "idx_evaluation_responses_task_id")
+}
+
+model evaluation_result_details {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  evaluation_result_id String             @db.Uuid
+  form_section_id      String?            @db.Uuid
+  field_id             String?            @db.Uuid
+  rubric_criteria_id   String?            @db.Uuid
+  score                Decimal?           @db.Decimal(10, 2)
+  max_score            Decimal?           @db.Decimal(10, 2)
+  weight               Decimal?           @db.Decimal(5, 2)
+  weighted_score       Decimal?           @db.Decimal(10, 2)
+  is_active            Boolean            @default(true)
+  created_by           String             @db.VarChar(255)
+  created_at           DateTime           @default(now()) @db.Timestamp(6)
+  updated_by           String?            @db.VarChar(255)
+  updated_at           DateTime?          @db.Timestamp(6)
+  evaluation_results   evaluation_results @relation(fields: [evaluation_result_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_fields          form_fields?       @relation(fields: [field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_sections        form_sections?     @relation(fields: [form_section_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubric_criteria      rubric_criteria?   @relation(fields: [rubric_criteria_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([rubric_criteria_id], map: "idx_evaluation_result_details_criteria_id")
+  @@index([field_id], map: "idx_evaluation_result_details_field_id")
+  @@index([evaluation_result_id], map: "idx_evaluation_result_details_result_id")
+  @@index([form_section_id], map: "idx_evaluation_result_details_section_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model evaluation_results {
+  id                        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_id             String                      @db.Uuid
+  assignment_target_id      String                      @db.Uuid
+  final_score               Decimal?                    @db.Decimal(10, 2)
+  max_score                 Decimal?                    @db.Decimal(10, 2)
+  score_percent             Decimal?                    @db.Decimal(5, 2)
+  evaluator_count           Int                         @default(0)
+  is_passed                 Boolean?
+  calculated_at             DateTime?                   @db.Timestamp(6)
+  is_active                 Boolean                     @default(true)
+  created_by                String                      @db.VarChar(255)
+  created_at                DateTime                    @default(now()) @db.Timestamp(6)
+  updated_by                String?                     @db.VarChar(255)
+  updated_at                DateTime?                   @db.Timestamp(6)
+  evaluation_result_details evaluation_result_details[]
+  evaluation_assignments    evaluation_assignments      @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_targets        assignment_targets          @relation(fields: [assignment_target_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([assignment_id, assignment_target_id], map: "uq_evaluation_results_assignment_target", where: raw("(is_active = true)"))
+  @@index([assignment_id], map: "idx_evaluation_results_assignment_id")
+  @@index([assignment_target_id], map: "idx_evaluation_results_target_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model form_field_conditions {
+  id                                                             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source_field_id                                                String      @db.Uuid
+  target_field_id                                                String      @db.Uuid
+  operator                                                       String      @db.VarChar(50)
+  compare_value                                                  String?
+  action_type                                                    String      @db.VarChar(50)
+  sort_order                                                     Int         @default(1)
+  is_active                                                      Boolean     @default(true)
+  created_by                                                     String      @db.VarChar(255)
+  created_at                                                     DateTime    @default(now()) @db.Timestamp(6)
+  updated_by                                                     String?     @db.VarChar(255)
+  updated_at                                                     DateTime?   @db.Timestamp(6)
+  form_fields_form_field_conditions_source_field_idToform_fields form_fields @relation("form_field_conditions_source_field_idToform_fields", fields: [source_field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  form_fields_form_field_conditions_target_field_idToform_fields form_fields @relation("form_field_conditions_target_field_idToform_fields", fields: [target_field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([source_field_id, sort_order], map: "idx_form_field_conditions_source_sort")
+  @@index([target_field_id], map: "idx_form_field_conditions_target_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model form_field_options {
+  id                          String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  field_id                    String                        @db.Uuid
+  option_code                 String                        @db.VarChar(100)
+  label                       String                        @db.VarChar(500)
+  value                       String?
+  score                       Decimal?                      @db.Decimal(10, 2)
+  sort_order                  Int                           @default(1)
+  is_active                   Boolean                       @default(true)
+  created_by                  String                        @db.VarChar(255)
+  created_at                  DateTime                      @default(now()) @db.Timestamp(6)
+  updated_by                  String?                       @db.VarChar(255)
+  updated_at                  DateTime?                     @db.Timestamp(6)
+  evaluation_response_options evaluation_response_options[]
+  evaluation_response_values  evaluation_response_values[]
+  form_fields                 form_fields                   @relation(fields: [field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([field_id, option_code], map: "uq_form_field_options_field_code", where: raw("(is_active = true)"))
+  @@index([field_id, sort_order], map: "idx_form_field_options_field_sort")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model form_field_scoring {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  field_id        String      @unique(map: "uq_form_field_scoring_field_id", where: raw("(is_active = true)")) @db.Uuid
+  scoring_type    String      @db.VarChar(100)
+  min_score       Decimal?    @db.Decimal(10, 2)
+  max_score       Decimal?    @db.Decimal(10, 2)
+  weight          Decimal?    @db.Decimal(5, 2)
+  can_use_decimal Boolean     @default(false)
+  is_active       Boolean     @default(true)
+  created_by      String      @db.VarChar(255)
+  created_at      DateTime    @default(now()) @db.Timestamp(6)
+  updated_by      String?     @db.VarChar(255)
+  updated_at      DateTime?   @db.Timestamp(6)
+  form_fields     form_fields @relation(fields: [field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([field_id], map: "idx_form_field_scoring_field_id")
+}
+
+model form_field_validations {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  field_id        String      @db.Uuid
+  validation_type String      @db.VarChar(100)
+  value_text      String?
+  value_number    Decimal?    @db.Decimal(15, 4)
+  error_message   String?     @db.VarChar(500)
+  is_active       Boolean     @default(true)
+  created_by      String      @db.VarChar(255)
+  created_at      DateTime    @default(now()) @db.Timestamp(6)
+  updated_by      String?     @db.VarChar(255)
+  updated_at      DateTime?   @db.Timestamp(6)
+  form_fields     form_fields @relation(fields: [field_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([field_id], map: "idx_form_field_validations_field_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model form_fields {
+  id                                                                       String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  form_section_id                                                          String                       @db.Uuid
+  field_code                                                               String                       @db.VarChar(100)
+  field_type                                                               String                       @db.VarChar(100)
+  label                                                                    String                       @db.VarChar(500)
+  description                                                              String?
+  placeholder                                                              String?                      @db.VarChar(500)
+  default_value                                                            String?
+  is_required                                                              Boolean                      @default(false)
+  is_read_only                                                             Boolean                      @default(false)
+  sort_order                                                               Int                          @default(1)
+  is_active                                                                Boolean                      @default(true)
+  created_by                                                               String                       @db.VarChar(255)
+  created_at                                                               DateTime                     @default(now()) @db.Timestamp(6)
+  updated_by                                                               String?                      @db.VarChar(255)
+  updated_at                                                               DateTime?                    @db.Timestamp(6)
+  evaluation_response_scores                                               evaluation_response_scores[]
+  evaluation_response_values                                               evaluation_response_values[]
+  evaluation_result_details                                                evaluation_result_details[]
+  form_field_conditions_form_field_conditions_source_field_idToform_fields form_field_conditions[]      @relation("form_field_conditions_source_field_idToform_fields")
+  form_field_conditions_form_field_conditions_target_field_idToform_fields form_field_conditions[]      @relation("form_field_conditions_target_field_idToform_fields")
+  form_field_options                                                       form_field_options[]
+  form_field_scoring                                                       form_field_scoring?
+  form_field_validations                                                   form_field_validations[]
+  form_sections                                                            form_sections                @relation(fields: [form_section_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubric_criteria                                                          rubric_criteria[]
+
+  @@unique([form_section_id, field_code], map: "uq_form_fields_section_code", where: raw("(is_active = true)"))
+  @@index([form_section_id, sort_order], map: "idx_form_fields_section_sort")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model form_sections {
+  id                        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  form_version_id           String                      @db.Uuid
+  label                     String                      @db.VarChar(500)
+  description               String?
+  sort_order                Int                         @default(1)
+  is_active                 Boolean                     @default(true)
+  created_by                String                      @db.VarChar(255)
+  created_at                DateTime                    @default(now()) @db.Timestamp(6)
+  updated_by                String?                     @db.VarChar(255)
+  updated_at                DateTime?                   @db.Timestamp(6)
+  evaluation_result_details evaluation_result_details[]
+  form_fields               form_fields[]
+  form_versions             form_versions               @relation(fields: [form_version_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([form_version_id, sort_order], map: "idx_form_sections_version_sort")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model form_versions {
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status_id              String                   @db.Uuid
+  form_id                String                   @db.Uuid
+  version_no             Int
+  name                   String                   @db.VarChar(500)
+  description            String?
+  published_at           DateTime?                @db.Timestamp(6)
+  is_active              Boolean                  @default(true)
+  created_by             String                   @db.VarChar(255)
+  created_at             DateTime                 @default(now()) @db.Timestamp(6)
+  updated_by             String?                  @db.VarChar(255)
+  updated_at             DateTime?                @db.Timestamp(6)
+  evaluation_assignments evaluation_assignments[]
+  form_sections          form_sections[]
+  forms                  forms                    @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  statuses               statuses                 @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rubrics                rubrics[]
+
+  @@unique([form_id, version_no], map: "uq_form_versions_form_version_no", where: raw("(is_active = true)"))
+  @@index([form_id], map: "idx_form_versions_form_id")
+  @@index([status_id], map: "idx_form_versions_status_id")
 }

@@ -1,16 +1,52 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
+import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
+import {
+  ApiFormResponseExample,
+  TEMPLATE_RESPONSE_EXAMPLES,
+} from '../docs/response-examples';
+import { ListFormsDto } from '../form-builder/dto/form-builder.dto';
+import { InstantiateTemplateDto } from './dto/instantiate-template.dto';
 import { TemplateLibraryService } from './template-library.service';
 
 @ApiTags('template-library')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('template-library')
 export class TemplateLibraryController {
-  constructor(
-    private readonly templateLibraryService: TemplateLibraryService,
-  ) {}
+  constructor(private readonly service: TemplateLibraryService) {}
 
-  @Get('health')
-  health() {
-    return this.templateLibraryService.ping();
+  @Get()
+  @ApiFormResponseExample(TEMPLATE_RESPONSE_EXAMPLES.list)
+  list(@Query() query: ListFormsDto) {
+    return this.service.list(query);
+  }
+
+  @Get(':id')
+  @ApiFormResponseExample(TEMPLATE_RESPONSE_EXAMPLES.detail)
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.findOne(id);
+  }
+
+  @Post(':id/instantiate')
+  @ApiFormResponseExample(TEMPLATE_RESPONSE_EXAMPLES.instantiated, 201)
+  @ApiOperation({ summary: 'สร้าง form จริงพร้อม draft version จาก template' })
+  instantiate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: InstantiateTemplateDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.instantiate(id, dto, actor);
   }
 }
