@@ -29,14 +29,23 @@ export class TemplateLibraryController {
 
   @Get()
   @ApiFormResponseExample(TEMPLATE_RESPONSE_EXAMPLES.list)
-  list(@Query() query: ListFormsDto) {
-    return this.service.list(query);
+  list(@Query() query: ListFormsDto, @CurrentUser() actor: AuthUser) {
+    return this.service.list(query, actor);
+  }
+
+  @Get('summary')
+  @ApiOperation({ summary: 'สรุปจำนวน template ตามสถานะการใช้งาน' })
+  summary(@CurrentUser() actor: AuthUser) {
+    return this.service.getSummary(actor);
   }
 
   @Get(':id')
   @ApiFormResponseExample(TEMPLATE_RESPONSE_EXAMPLES.detail)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.findOne(id);
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.findOne(id, actor);
   }
 
   @Post(':id/instantiate')

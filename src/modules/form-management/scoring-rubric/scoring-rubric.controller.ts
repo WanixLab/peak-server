@@ -19,6 +19,7 @@ import {
   RUBRIC_RESPONSE_EXAMPLES,
 } from '../docs/response-examples';
 import {
+  ApplyRubricLevelTemplateDto,
   CreateCriterionDto,
   CreateLevelDto,
   CreateRubricDto,
@@ -43,8 +44,11 @@ export class ScoringRubricController {
 
   @Get('versions/:versionId/rubrics')
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.list)
-  list(@Param('versionId', ParseUUIDPipe) versionId: string) {
-    return this.service.list(versionId);
+  list(
+    @Param('versionId', ParseUUIDPipe) versionId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.list(versionId, actor);
   }
 
   @Post('versions/:versionId/rubrics')
@@ -59,8 +63,11 @@ export class ScoringRubricController {
 
   @Get('rubrics/:id')
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.findOne(id);
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.findOne(id, actor);
   }
 
   @Put('rubrics/:id')
@@ -92,6 +99,15 @@ export class ScoringRubricController {
     return this.service.createCriterion(rubricId, dto, actor);
   }
 
+  @Post('rubrics/:rubricId/criteria/generate-from-fields')
+  @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric, 201)
+  generateCriteriaFromFields(
+    @Param('rubricId', ParseUUIDPipe) rubricId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.generateCriteriaFromFields(rubricId, actor);
+  }
+
   @Put('criteria/:id')
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.criterion)
   updateCriterion(
@@ -119,6 +135,16 @@ export class ScoringRubricController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.service.createLevel(criterionId, dto, actor);
+  }
+
+  @Post('criteria/:criterionId/levels/apply-template')
+  @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric, 201)
+  applyLevelTemplate(
+    @Param('criterionId', ParseUUIDPipe) criterionId: string,
+    @Body() dto: ApplyRubricLevelTemplateDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.applyLevelTemplate(criterionId, dto, actor);
   }
 
   @Put('levels/:id')

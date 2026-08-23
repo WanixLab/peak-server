@@ -21,6 +21,11 @@ export const RUBRIC_FORMULA_TYPES = [
   'weighted_average',
 ] as const;
 
+export const RUBRIC_LEVEL_TEMPLATE_CODES = [
+  'five_level',
+  'three_level',
+] as const;
+
 export class CreateRubricDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
@@ -52,7 +57,12 @@ export class CreateRubricDto {
 export class UpdateRubricDto extends PartialType(CreateRubricDto) {}
 
 export class CreateCriterionDto {
-  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Scored field used as the raw score source. Null means the evaluator selects a rubric level.',
+  })
   @IsOptional()
   @IsUUID()
   field_id?: string | null;
@@ -68,7 +78,12 @@ export class CreateCriterionDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ minimum: 0, maximum: 100 })
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description:
+      'The only weight applied when calculating this rubric criterion. A linked field weight is only a suggested initial value and must not be multiplied again.',
+  })
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -81,6 +96,15 @@ export class CreateCriterionDto {
   @IsInt()
   @Min(1)
   sort_order?: number;
+
+  @ApiPropertyOptional({
+    enum: RUBRIC_LEVEL_TEMPLATE_CODES,
+    description:
+      'Optional level template applied atomically when creating a rubric-level criterion.',
+  })
+  @IsOptional()
+  @IsIn(RUBRIC_LEVEL_TEMPLATE_CODES)
+  level_template_code?: (typeof RUBRIC_LEVEL_TEMPLATE_CODES)[number];
 }
 
 export class UpdateCriterionDto extends PartialType(CreateCriterionDto) {}
@@ -117,3 +141,9 @@ export class CreateLevelDto {
 }
 
 export class UpdateLevelDto extends PartialType(CreateLevelDto) {}
+
+export class ApplyRubricLevelTemplateDto {
+  @ApiProperty({ enum: RUBRIC_LEVEL_TEMPLATE_CODES })
+  @IsIn(RUBRIC_LEVEL_TEMPLATE_CODES)
+  template_code!: (typeof RUBRIC_LEVEL_TEMPLATE_CODES)[number];
+}

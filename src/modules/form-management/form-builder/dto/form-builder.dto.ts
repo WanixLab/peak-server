@@ -95,6 +95,15 @@ export class ListFormsDto extends PaginationQueryDto {
   @Transform(parseBooleanQuery)
   @IsBoolean()
   is_private?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'true = แสดงเฉพาะรายการที่เก็บถาวร',
+    default: false,
+  })
+  @IsOptional()
+  @Transform(parseBooleanQuery)
+  @IsBoolean()
+  archived?: boolean;
 }
 
 export class CreateCategoryDto {
@@ -173,6 +182,13 @@ export class CreateFormDto {
   @MaxLength(500)
   initial_version_name?: string;
 
+  @ApiPropertyOptional({
+    description: 'รายละเอียดหรือสรุปการเปลี่ยนแปลงของ draft version แรก',
+  })
+  @IsOptional()
+  @IsString()
+  initial_version_description?: string;
+
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()
@@ -180,6 +196,28 @@ export class CreateFormDto {
 }
 
 export class UpdateFormDto extends PartialType(CreateFormDto) {}
+
+export class CloneFormAsTemplateDto {
+  @ApiProperty({ format: 'uuid', description: 'Version ต้นฉบับที่จะคัดลอก' })
+  @IsUUID()
+  source_version_id!: string;
+
+  @ApiProperty({ maxLength: 500 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  name!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  is_private?: boolean;
+}
 
 export class ReplaceFormTagsDto {
   @ApiProperty({ type: [String], format: 'uuid' })

@@ -19,6 +19,7 @@ import {
   FORM_RESPONSE_EXAMPLES,
 } from '../docs/response-examples';
 import {
+  CloneFormAsTemplateDto,
   CreateCategoryDto,
   CreateConditionDto,
   CreateFieldDto,
@@ -126,14 +127,14 @@ export class FormBuilderController {
 
   @Get('forms')
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.forms)
-  findAll(@Query() query: ListFormsDto) {
-    return this.service.findAll(query);
+  findAll(@Query() query: ListFormsDto, @CurrentUser() actor: AuthUser) {
+    return this.service.findAll(query, actor);
   }
 
   @Get('forms/summary')
   @ApiOperation({ summary: 'สรุปจำนวนฟอร์มสำหรับหน้ารายการ' })
-  getFormsSummary() {
-    return this.service.getFormsSummary();
+  getFormsSummary(@CurrentUser() actor: AuthUser) {
+    return this.service.getFormsSummary(actor);
   }
 
   @Post('forms')
@@ -144,8 +145,11 @@ export class FormBuilderController {
 
   @Get('forms/:id')
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.findOne(id);
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.findOne(id, actor);
   }
 
   @Put('forms/:id')
@@ -167,6 +171,35 @@ export class FormBuilderController {
     return this.service.remove(id, actor);
   }
 
+  @Post('forms/:id/clone-as-template')
+  @ApiOperation({ summary: 'คัดลอก Form เป็น Template ใหม่โดยไม่แก้ต้นฉบับ' })
+  @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form, 201)
+  cloneAsTemplate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CloneFormAsTemplateDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.cloneAsTemplate(id, dto, actor);
+  }
+
+  @Post('forms/:id/archive')
+  @ApiOperation({ summary: 'เก็บ form หรือ template ออกจากรายการใช้งาน' })
+  archive(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.archive(id, actor);
+  }
+
+  @Post('forms/:id/restore')
+  @ApiOperation({ summary: 'นำ form หรือ template กลับจากคลังเก็บถาวร' })
+  restore(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.restore(id, actor);
+  }
+
   @Put('forms/:id/tags')
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
   replaceTags(
@@ -179,8 +212,11 @@ export class FormBuilderController {
 
   @Get('forms/:formId/versions')
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.versions)
-  listVersions(@Param('formId', ParseUUIDPipe) formId: string) {
-    return this.service.listVersions(formId);
+  listVersions(
+    @Param('formId', ParseUUIDPipe) formId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.listVersions(formId, actor);
   }
 
   @Post('forms/:formId/versions')
@@ -201,8 +237,11 @@ export class FormBuilderController {
   @ApiOperation({
     summary: 'ดึง schema เต็มสำหรับ builder และเตรียมส่งต่อให้ assign',
   })
-  getVersion(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.getVersion(id);
+  getVersion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.getVersion(id, actor);
   }
 
   @Get('versions/:id/readiness')
@@ -210,8 +249,11 @@ export class FormBuilderController {
   @ApiOperation({
     summary: 'ตรวจว่า schema พร้อม publish และส่งต่อให้ assign หรือยัง',
   })
-  checkVersionReadiness(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.checkVersionReadiness(id);
+  checkVersionReadiness(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.checkVersionReadiness(id, actor);
   }
 
   @Put('versions/:id')
@@ -245,6 +287,24 @@ export class FormBuilderController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.service.publishVersion(id, dto, actor);
+  }
+
+  @Post('versions/:id/deactivate')
+  @ApiOperation({ summary: 'หยุดใช้ version ที่เผยแพร่สำหรับงานใหม่' })
+  deactivateVersion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.deactivateVersion(id, actor);
+  }
+
+  @Post('versions/:id/reactivate')
+  @ApiOperation({ summary: 'นำ version ที่เคยเผยแพร่กลับมาใช้สำหรับงานใหม่' })
+  reactivateVersion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.reactivateVersion(id, actor);
   }
 
   @Delete('versions/:id')

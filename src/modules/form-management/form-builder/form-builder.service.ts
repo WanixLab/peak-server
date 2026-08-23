@@ -11,9 +11,11 @@ import { nowLocal } from '../../../common/time.util';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { FormAccessService } from './form-access.service';
 import {
   CONDITION_ACTIONS,
   CONDITION_OPERATORS,
+  CloneFormAsTemplateDto,
   CreateCategoryDto,
   CreateConditionDto,
   CreateFieldDto,
@@ -167,7 +169,10 @@ type FullVersionRow = Prisma.form_versionsGetPayload<{
 
 @Injectable()
 export class FormBuilderService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: FormAccessService,
+  ) {}
 
   getMetadata(): ServiceResponse<Record<string, readonly string[]>> {
     return ServiceResponse.ok({
@@ -265,23 +270,44 @@ export class FormBuilderService {
     return ServiceResponse.empty('Form tag deleted successfully');
   }
 
-  async findAll(query: ListFormsDto) {
+  async findAll(query: ListFormsDto, actor: AuthUser) {
+    const accessWhere = await this.access.readableWhere(actor);
     const where: Prisma.formsWhereInput = {
       is_active: true,
+      AND: [accessWhere],
       status_id: query.status_id,
       department_id: query.department_id,
       form_category_id: query.form_category_id,
       is_template: query.is_template,
       is_private: query.is_private,
+      statuses: query.archived
+        ? { code: 'ARCHIVED', is_active: true }
+        : { code: { not: 'ARCHIVED' }, is_active: true },
       form_tag_maps: query.tag_id
         ? { some: { tag_id: query.tag_id, is_active: true } }
         : undefined,
     };
     if (query.keyword) {
-      where.OR = [
-        { code: { contains: query.keyword, mode: 'insensitive' } },
-        { name: { contains: query.keyword, mode: 'insensitive' } },
-        { description: { contains: query.keyword, mode: 'insensitive' } },
+      where.AND = [
+        accessWhere,
+        {
+          OR: [
+            { code: { contains: query.keyword, mode: 'insensitive' } },
+            { name: { contains: query.keyword, mode: 'insensitive' } },
+            { description: { contains: query.keyword, mode: 'insensitive' } },
+            {
+              form_tag_maps: {
+                some: {
+                  is_active: true,
+                  form_tags: {
+                    is_active: true,
+                    name: { contains: query.keyword, mode: 'insensitive' },
+                  },
+                },
+              },
+            },
+          ],
+        },
       ];
     }
     const allowed = ['code', 'name', 'created_at', 'updated_at'];
@@ -298,42 +324,89 @@ export class FormBuilderService {
       }),
       this.prisma.forms.count({ where }),
     ]);
+    const manageableIds = await this.access.manageableIds(
+      rows.map((row) => row.id),
+      actor,
+    );
     return ServiceResponse.ok(
-      { items: rows.map((row) => this.mapForm(row)), total_count },
+      {
+        items: rows.map((row) => ({
+          ...this.mapForm(row),
+          can_manage: manageableIds.has(row.id),
+        })),
+        total_count,
+      },
       'Forms retrieved successfully',
     );
   }
 
-  async getFormsSummary() {
-    const activeWhere: Prisma.formsWhereInput = { is_active: true };
+  async getFormsSummary(actor: AuthUser) {
+    const activeWhere: Prisma.formsWhereInput = {
+      is_active: true,
+      is_template: false,
+      ...(await this.access.readableWhere(actor)),
+      statuses: { code: { not: 'ARCHIVED' }, is_active: true },
+    };
     const publishedWhere: Prisma.formsWhereInput = {
       ...activeWhere,
       form_versions: {
-        some: { is_active: true, published_at: { not: null } },
+        some: {
+          is_active: true,
+          published_at: { not: null },
+          statuses: { code: 'ACTIVE', is_active: true },
+        },
       },
     };
-    const [total, published, templates] = await Promise.all([
+    const [total, published, templates, archived] = await Promise.all([
       this.prisma.forms.count({ where: activeWhere }),
       this.prisma.forms.count({ where: publishedWhere }),
       this.prisma.forms.count({
-        where: { ...activeWhere, is_template: true },
+        where: {
+          is_active: true,
+          is_template: true,
+          ...(await this.access.readableWhere(actor)),
+          statuses: { code: { not: 'ARCHIVED' }, is_active: true },
+        },
+      }),
+      this.prisma.forms.count({
+        where: {
+          is_active: true,
+          is_template: false,
+          ...(await this.access.readableWhere(actor)),
+          statuses: { code: 'ARCHIVED', is_active: true },
+        },
       }),
     ]);
     return ServiceResponse.ok(
-      { total, published, draft: total - published, templates },
+      { total, published, draft: total - published, templates, archived },
       'Form summary retrieved successfully',
     );
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor: AuthUser) {
+    await this.access.assertReadable(id, actor);
+    const canManage = await this.access.canManage(id, actor);
     return ServiceResponse.ok(
-      this.mapForm(await this.getForm(id)),
+      { ...this.mapForm(await this.getForm(id)), can_manage: canManage },
       'Form retrieved successfully',
     );
   }
 
   async create(dto: CreateFormDto, actor: AuthUser) {
+    await this.access.assertDepartmentWritable(dto.department_id, actor);
     await this.validateFormReferences(dto);
+    const formStatus = await this.requireStatus(dto.status_id);
+    if (formStatus.code !== 'DRAFT') {
+      throw new BadRequestException('New form status must be DRAFT');
+    }
+    if (dto.initial_version_status_id) {
+      const initialStatus = await this.requireStatus(
+        dto.initial_version_status_id,
+      );
+      if (initialStatus.code !== 'DRAFT') {
+        throw new BadRequestException('Initial version status must be DRAFT');
+      }
+    }
     if (dto.tag_ids?.length) await this.requireTags(dto.tag_ids);
     if (dto.initial_version_name && !dto.initial_version_status_id) {
       throw new BadRequestException(
@@ -374,6 +447,7 @@ export class FormBuilderService {
               status_id: dto.initial_version_status_id,
               version_no: 1,
               name: dto.initial_version_name,
+              description: dto.initial_version_description ?? null,
               created_by: actor.username,
               created_at: nowLocal(),
             },
@@ -389,16 +463,31 @@ export class FormBuilderService {
   }
 
   async update(id: string, dto: UpdateFormDto, actor: AuthUser) {
+    await this.access.assertWritable(id, actor);
+    if (dto.is_template !== undefined) {
+      throw new BadRequestException(
+        'Form type cannot be changed after creation; clone the form as a template instead',
+      );
+    }
+    if (dto.status_id) {
+      throw new BadRequestException(
+        'Form status must be changed through lifecycle endpoints',
+      );
+    }
+    if (dto.department_id !== undefined)
+      await this.access.assertDepartmentWritable(dto.department_id, actor);
     await this.requireActive('forms', id, 'Form');
     await this.validateFormReferences(dto);
     if (dto.tag_ids) await this.requireTags(dto.tag_ids);
     const {
       tag_ids,
       initial_version_name: _initialName,
+      initial_version_description: _initialDescription,
       initial_version_status_id: _initialStatus,
       ...data
     } = dto;
     void _initialName;
+    void _initialDescription;
     void _initialStatus;
     await this.write(() =>
       this.prisma.$transaction(async (tx) => {
@@ -416,6 +505,7 @@ export class FormBuilderService {
   }
 
   async replaceTags(id: string, dto: ReplaceFormTagsDto, actor: AuthUser) {
+    await this.access.assertWritable(id, actor);
     await this.requireActive('forms', id, 'Form');
     await this.requireTags(dto.tag_ids);
     await this.write(() =>
@@ -423,10 +513,83 @@ export class FormBuilderService {
         this.replaceTagsTx(tx, id, dto.tag_ids, actor.username),
       ),
     );
-    return this.findOne(id);
+    return this.findOne(id, actor);
+  }
+
+  async cloneAsTemplate(
+    id: string,
+    dto: CloneFormAsTemplateDto,
+    actor: AuthUser,
+  ) {
+    await this.access.assertWritable(id, actor);
+    const source = await this.getForm(id);
+    if (source.is_template) {
+      throw new BadRequestException('Source is already a template');
+    }
+    const sourceVersion = await this.requireVersion(dto.source_version_id);
+    if (sourceVersion.form_id !== id) {
+      throw new BadRequestException(
+        'Source version does not belong to this form',
+      );
+    }
+    const draftStatus = await this.requireStatusCode('DRAFT');
+    const templateId = await this.write(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          const template = await tx.forms.create({
+            data: {
+              status_id: draftStatus.id,
+              department_id: source.department_id,
+              form_category_id: source.form_category_id,
+              code: `TPL-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+              name: dto.name,
+              description: dto.description ?? source.description,
+              is_template: true,
+              is_private: dto.is_private ?? source.is_private,
+              created_by: actor.username,
+              created_at: nowLocal(),
+            },
+          });
+          if (source.form_tag_maps.length) {
+            await tx.form_tag_maps.createMany({
+              data: source.form_tag_maps.map((item) => ({
+                form_id: template.id,
+                tag_id: item.form_tags.id,
+                created_by: actor.username,
+                created_at: nowLocal(),
+              })),
+            });
+          }
+          const version = await tx.form_versions.create({
+            data: {
+              form_id: template.id,
+              status_id: draftStatus.id,
+              version_no: 1,
+              name: 'แม่แบบ v1',
+              description: `สร้างจาก ${source.name} v${sourceVersion.version_no}`,
+              created_by: actor.username,
+              created_at: nowLocal(),
+            },
+          });
+          await this.cloneVersionSchema(
+            tx,
+            dto.source_version_id,
+            version.id,
+            actor.username,
+          );
+          return template.id;
+        },
+        { maxWait: 5_000, timeout: 12_000 },
+      ),
+    );
+    return ServiceResponse.created(
+      { ...this.mapForm(await this.getForm(templateId)), can_manage: true },
+      'Template created from form successfully',
+    );
   }
 
   async remove(id: string, actor: AuthUser) {
+    await this.access.assertWritable(id, actor);
     await this.requireActive('forms', id, 'Form');
     const used = await this.prisma.evaluation_assignments.count({
       where: { form_versions: { form_id: id }, is_active: true },
@@ -437,7 +600,56 @@ export class FormBuilderService {
     return ServiceResponse.empty('Form deleted successfully');
   }
 
-  async listVersions(formId: string) {
+  async archive(id: string, actor: AuthUser) {
+    await this.access.assertWritable(id, actor);
+    const archivedStatus = await this.requireStatusCode('ARCHIVED');
+    await this.prisma.forms.update({
+      where: { id },
+      data: {
+        status_id: archivedStatus.id,
+        updated_by: actor.username,
+        updated_at: nowLocal(),
+      },
+    });
+    return this.findOne(id, actor);
+  }
+
+  async restore(id: string, actor: AuthUser) {
+    await this.access.assertWritable(id, actor, { allowArchived: true });
+    const form = await this.prisma.forms.findFirst({
+      where: { id, is_active: true },
+      select: { statuses: { select: { code: true } } },
+    });
+    if (!form || form.statuses.code !== 'ARCHIVED') {
+      throw new BadRequestException('Form is not archived');
+    }
+    const hasActiveVersion = Boolean(
+      await this.prisma.form_versions.findFirst({
+        where: {
+          form_id: id,
+          is_active: true,
+          published_at: { not: null },
+          statuses: { code: 'ACTIVE', is_active: true },
+        },
+        select: { id: true },
+      }),
+    );
+    const restoredStatus = await this.requireStatusCode(
+      hasActiveVersion ? 'ACTIVE' : 'DRAFT',
+    );
+    await this.prisma.forms.update({
+      where: { id },
+      data: {
+        status_id: restoredStatus.id,
+        updated_by: actor.username,
+        updated_at: nowLocal(),
+      },
+    });
+    return this.findOne(id, actor);
+  }
+
+  async listVersions(formId: string, actor: AuthUser) {
+    await this.access.assertReadable(formId, actor);
     await this.requireActive('forms', formId, 'Form');
     const rows = await this.prisma.form_versions.findMany({
       where: { form_id: formId, is_active: true },
@@ -447,14 +659,20 @@ export class FormBuilderService {
     return ServiceResponse.ok(rows, 'Form versions retrieved successfully');
   }
 
-  async getVersion(id: string) {
+  async getVersion(id: string, actor?: AuthUser) {
+    if (actor) {
+      const version = await this.requireVersion(id);
+      await this.access.assertReadable(version.form_id, actor);
+    }
     return ServiceResponse.ok(
       await this.getVersionRow(id),
       'Form version schema retrieved successfully',
     );
   }
 
-  async checkVersionReadiness(id: string) {
+  async checkVersionReadiness(id: string, actor: AuthUser) {
+    const versionAccess = await this.requireVersion(id);
+    await this.access.assertWritable(versionAccess.form_id, actor);
     const version = await this.getVersionRow(id);
     const issues = this.collectReadinessIssues(version);
     return ServiceResponse.ok(
@@ -471,37 +689,67 @@ export class FormBuilderService {
   }
 
   async createVersion(formId: string, dto: CreateVersionDto, actor: AuthUser) {
+    await this.access.assertWritable(formId, actor);
     await this.requireActive('forms', formId, 'Form');
-    await this.requireStatus(dto.status_id);
-    if (dto.source_version_id) await this.requireVersion(dto.source_version_id);
+    const versionStatus = await this.requireStatus(dto.status_id);
+    if (versionStatus.code !== 'DRAFT') {
+      throw new BadRequestException('New version status must be DRAFT');
+    }
+    if (dto.source_version_id) {
+      const sourceVersion = await this.requireVersion(dto.source_version_id);
+      if (sourceVersion.form_id !== formId) {
+        throw new BadRequestException(
+          'Source version must belong to the same form',
+        );
+      }
+    }
+    const editableDraft = await this.prisma.form_versions.findFirst({
+      where: {
+        form_id: formId,
+        is_active: true,
+        published_at: null,
+      },
+      orderBy: { version_no: 'desc' },
+      select: { id: true, version_no: true, name: true },
+    });
+    if (editableDraft) {
+      throw new ConflictException({
+        message: 'An editable draft version already exists',
+        draft_version: editableDraft,
+      });
+    }
     const id = await this.write(() =>
-      this.prisma.$transaction(async (tx) => {
-        const aggregate = await tx.form_versions.aggregate({
-          where: { form_id: formId },
-          _max: { version_no: true },
-        });
-        const version = await tx.form_versions.create({
-          data: {
-            form_id: formId,
-            status_id: dto.status_id,
-            version_no: dto.version_no ?? (aggregate._max.version_no ?? 0) + 1,
-            name: dto.name,
-            description: dto.description ?? null,
-            created_by: actor.username,
-            created_at: nowLocal(),
-          },
-          select: { id: true },
-        });
-        if (dto.source_version_id) {
-          await this.cloneVersionSchema(
-            tx,
-            dto.source_version_id,
-            version.id,
-            actor.username,
-          );
-        }
-        return version.id;
-      }),
+      this.prisma.$transaction(
+        async (tx) => {
+          const aggregate = await tx.form_versions.aggregate({
+            where: { form_id: formId },
+            _max: { version_no: true },
+          });
+          const version = await tx.form_versions.create({
+            data: {
+              form_id: formId,
+              status_id: dto.status_id,
+              version_no:
+                dto.version_no ?? (aggregate._max.version_no ?? 0) + 1,
+              name: dto.name,
+              description: dto.description ?? null,
+              created_by: actor.username,
+              created_at: nowLocal(),
+            },
+            select: { id: true },
+          });
+          if (dto.source_version_id) {
+            await this.cloneVersionSchema(
+              tx,
+              dto.source_version_id,
+              version.id,
+              actor.username,
+            );
+          }
+          return version.id;
+        },
+        { maxWait: 5_000, timeout: 12_000 },
+      ),
     );
     const response = await this.getVersion(id);
     return ServiceResponse.created(
@@ -511,8 +759,12 @@ export class FormBuilderService {
   }
 
   async updateVersion(id: string, dto: UpdateVersionDto, actor: AuthUser) {
-    await this.ensureVersionMutable(id);
-    if (dto.status_id) await this.requireStatus(dto.status_id);
+    await this.ensureVersionMutable(id, actor);
+    if (dto.status_id) {
+      throw new BadRequestException(
+        'Version status must be changed through lifecycle endpoints',
+      );
+    }
     const { source_version_id: _source, ...data } = dto;
     void _source;
     await this.write(() =>
@@ -529,7 +781,7 @@ export class FormBuilderService {
     dto: ReplaceVersionSchemaDto,
     actor: AuthUser,
   ) {
-    await this.ensureVersionMutable(id);
+    await this.ensureVersionMutable(id, actor);
     const fieldCodes = new Set<string>();
     const scoredFields = dto.sections.flatMap((section) =>
       section.fields.filter((field) => field.scoring),
@@ -702,8 +954,11 @@ export class FormBuilderService {
   }
 
   async publishVersion(id: string, dto: PublishVersionDto, actor: AuthUser) {
-    await this.ensureVersionMutable(id);
-    await this.requireStatus(dto.status_id);
+    const mutableVersion = await this.ensureVersionMutable(id, actor);
+    const publishStatus = await this.requireStatus(dto.status_id);
+    if (publishStatus.code !== 'ACTIVE') {
+      throw new BadRequestException('Published version status must be ACTIVE');
+    }
     const issues = this.collectReadinessIssues(await this.getVersionRow(id));
     if (issues.length) {
       throw new BadRequestException({
@@ -711,20 +966,143 @@ export class FormBuilderService {
         issues,
       });
     }
-    await this.prisma.form_versions.update({
-      where: { id },
-      data: {
-        status_id: dto.status_id,
-        published_at: nowLocal(),
-        updated_by: actor.username,
-        updated_at: nowLocal(),
-      },
+    const inactiveStatus = await this.requireStatusCode('INACTIVE');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.form_versions.updateMany({
+        where: {
+          form_id: mutableVersion.form_id,
+          id: { not: id },
+          is_active: true,
+          published_at: { not: null },
+          statuses: { code: 'ACTIVE', is_active: true },
+        },
+        data: {
+          status_id: inactiveStatus.id,
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
+      await tx.form_versions.update({
+        where: { id },
+        data: {
+          status_id: publishStatus.id,
+          published_at: nowLocal(),
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
+      await tx.forms.update({
+        where: { id: mutableVersion.form_id },
+        data: {
+          status_id: publishStatus.id,
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
+    });
+    return this.getVersion(id);
+  }
+
+  async deactivateVersion(id: string, actor: AuthUser) {
+    const version = await this.requireVersion(id);
+    await this.access.assertWritable(version.form_id, actor);
+    if (!version.published_at) {
+      throw new BadRequestException('Only published versions can be inactive');
+    }
+    const current = await this.prisma.form_versions.findFirst({
+      where: { id, is_active: true },
+      select: { statuses: { select: { code: true } } },
+    });
+    if (current?.statuses.code !== 'ACTIVE') {
+      throw new BadRequestException('Version is not active');
+    }
+    const inactiveStatus = await this.requireStatusCode('INACTIVE');
+    const draftStatus = await this.requireStatusCode('DRAFT');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.form_versions.update({
+        where: { id },
+        data: {
+          status_id: inactiveStatus.id,
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
+      await tx.forms.update({
+        where: { id: version.form_id },
+        data: {
+          status_id: draftStatus.id,
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
+    });
+    return this.getVersion(id);
+  }
+
+  async reactivateVersion(id: string, actor: AuthUser) {
+    const version = await this.requireVersion(id);
+    await this.access.assertWritable(version.form_id, actor);
+    if (!version.published_at) {
+      throw new BadRequestException(
+        'Only previously published versions can be reactivated',
+      );
+    }
+    const current = await this.prisma.form_versions.findFirst({
+      where: { id, is_active: true },
+      select: { statuses: { select: { code: true } } },
+    });
+    if (current?.statuses.code !== 'INACTIVE') {
+      throw new BadRequestException(
+        'Only inactive versions can be reactivated',
+      );
+    }
+    const issues = this.collectReadinessIssues(await this.getVersionRow(id));
+    if (issues.length) {
+      throw new BadRequestException({
+        message: 'Form version is not ready to reactivate',
+        issues,
+      });
+    }
+
+    const activeStatus = await this.requireStatusCode('ACTIVE');
+    const inactiveStatus = await this.requireStatusCode('INACTIVE');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.form_versions.updateMany({
+        where: {
+          form_id: version.form_id,
+          id: { not: id },
+          is_active: true,
+          published_at: { not: null },
+          statuses: { code: 'ACTIVE', is_active: true },
+        },
+        data: {
+          status_id: inactiveStatus.id,
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
+      await tx.form_versions.update({
+        where: { id },
+        data: {
+          status_id: activeStatus.id,
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
+      await tx.forms.update({
+        where: { id: version.form_id },
+        data: {
+          status_id: activeStatus.id,
+          updated_by: actor.username,
+          updated_at: nowLocal(),
+        },
+      });
     });
     return this.getVersion(id);
   }
 
   async removeVersion(id: string, actor: AuthUser) {
-    await this.ensureVersionMutable(id);
+    await this.ensureVersionMutable(id, actor);
     if (
       await this.prisma.evaluation_assignments.count({
         where: { form_version_id: id, is_active: true },
@@ -741,7 +1119,7 @@ export class FormBuilderService {
     dto: CreateSectionDto,
     actor: AuthUser,
   ) {
-    await this.ensureVersionMutable(versionId);
+    await this.ensureVersionMutable(versionId, actor);
     const row = await this.prisma.form_sections.create({
       data: {
         form_version_id: versionId,
@@ -757,7 +1135,7 @@ export class FormBuilderService {
 
   async updateSection(id: string, dto: UpdateSectionDto, actor: AuthUser) {
     const section = await this.requireSection(id);
-    await this.ensureVersionMutable(section.form_version_id);
+    await this.ensureVersionMutable(section.form_version_id, actor);
     const row = await this.prisma.form_sections.update({
       where: { id },
       data: { ...dto, updated_by: actor.username, updated_at: nowLocal() },
@@ -767,7 +1145,7 @@ export class FormBuilderService {
 
   async removeSection(id: string, actor: AuthUser) {
     const section = await this.requireSection(id);
-    await this.ensureVersionMutable(section.form_version_id);
+    await this.ensureVersionMutable(section.form_version_id, actor);
     const fields = await this.prisma.form_fields.findMany({
       where: { form_section_id: id, is_active: true },
       select: { id: true },
@@ -789,7 +1167,7 @@ export class FormBuilderService {
 
   async createField(sectionId: string, dto: CreateFieldDto, actor: AuthUser) {
     const section = await this.requireSection(sectionId);
-    await this.ensureVersionMutable(section.form_version_id);
+    await this.ensureVersionMutable(section.form_version_id, actor);
     const row = await this.write(() =>
       this.prisma.form_fields.create({
         data: {
@@ -811,7 +1189,7 @@ export class FormBuilderService {
 
   async updateField(id: string, dto: UpdateFieldDto, actor: AuthUser) {
     const field = await this.requireField(id);
-    await this.ensureVersionMutable(field.form_sections.form_version_id);
+    await this.ensureVersionMutable(field.form_sections.form_version_id, actor);
     const row = await this.write(() =>
       this.prisma.form_fields.update({
         where: { id },
@@ -823,7 +1201,7 @@ export class FormBuilderService {
 
   async removeField(id: string, actor: AuthUser) {
     const field = await this.requireField(id);
-    await this.ensureVersionMutable(field.form_sections.form_version_id);
+    await this.ensureVersionMutable(field.form_sections.form_version_id, actor);
     await this.prisma.$transaction((tx) =>
       this.softDeleteFieldTx(tx, id, actor.username),
     );
@@ -835,7 +1213,7 @@ export class FormBuilderService {
     dto: CreateValidationDto,
     actor: AuthUser,
   ) {
-    await this.ensureFieldMutable(fieldId);
+    await this.ensureFieldMutable(fieldId, actor);
     this.validateValidation(dto);
     const row = await this.prisma.form_field_validations.create({
       data: {
@@ -860,7 +1238,7 @@ export class FormBuilderService {
     actor: AuthUser,
   ) {
     const validation = await this.requireValidation(id);
-    await this.ensureFieldMutable(validation.field_id);
+    await this.ensureFieldMutable(validation.field_id, actor);
     this.validateValidation({ ...validation, ...dto });
     const row = await this.prisma.form_field_validations.update({
       where: { id },
@@ -871,13 +1249,13 @@ export class FormBuilderService {
 
   async removeValidation(id: string, actor: AuthUser) {
     const validation = await this.requireValidation(id);
-    await this.ensureFieldMutable(validation.field_id);
+    await this.ensureFieldMutable(validation.field_id, actor);
     await this.softDelete('form_field_validations', id, actor.username);
     return ServiceResponse.empty('Field validation deleted successfully');
   }
 
   async upsertScoring(fieldId: string, dto: UpsertScoringDto, actor: AuthUser) {
-    const field = await this.ensureFieldMutable(fieldId);
+    const field = await this.ensureFieldMutable(fieldId, actor);
     if (dto.scoring_type === 'numeric' && field.field_type !== 'number') {
       throw new BadRequestException(
         'Numeric scoring can only be used with number fields',
@@ -951,7 +1329,7 @@ export class FormBuilderService {
   }
 
   async removeScoring(fieldId: string, actor: AuthUser) {
-    await this.ensureFieldMutable(fieldId);
+    await this.ensureFieldMutable(fieldId, actor);
     const row = await this.prisma.form_field_scoring.findFirst({
       where: { field_id: fieldId, is_active: true },
       select: { id: true },
@@ -962,7 +1340,7 @@ export class FormBuilderService {
   }
 
   async createOption(fieldId: string, dto: CreateOptionDto, actor: AuthUser) {
-    const field = await this.ensureFieldMutable(fieldId);
+    const field = await this.ensureFieldMutable(fieldId, actor);
     if (
       !['radio', 'checkbox', 'dropdown', 'yes_no'].includes(field.field_type)
     ) {
@@ -988,7 +1366,7 @@ export class FormBuilderService {
 
   async updateOption(id: string, dto: UpdateOptionDto, actor: AuthUser) {
     const option = await this.requireOption(id);
-    await this.ensureFieldMutable(option.field_id);
+    await this.ensureFieldMutable(option.field_id, actor);
     const row = await this.write(() =>
       this.prisma.form_field_options.update({
         where: { id },
@@ -1000,7 +1378,7 @@ export class FormBuilderService {
 
   async removeOption(id: string, actor: AuthUser) {
     const option = await this.requireOption(id);
-    await this.ensureFieldMutable(option.field_id);
+    await this.ensureFieldMutable(option.field_id, actor);
     await this.softDelete('form_field_options', id, actor.username);
     return ServiceResponse.empty('Field option deleted successfully');
   }
@@ -1013,7 +1391,7 @@ export class FormBuilderService {
     const source = await this.requireField(sourceFieldId);
     const target = await this.requireField(dto.target_field_id);
     const versionId = source.form_sections.form_version_id;
-    await this.ensureVersionMutable(versionId);
+    await this.ensureVersionMutable(versionId, actor);
     if (sourceFieldId === dto.target_field_id) {
       throw new BadRequestException(
         'source_field_id and target_field_id must differ',
@@ -1041,7 +1419,10 @@ export class FormBuilderService {
   async updateCondition(id: string, dto: UpdateConditionDto, actor: AuthUser) {
     const condition = await this.requireCondition(id);
     const source = await this.requireField(condition.source_field_id);
-    await this.ensureVersionMutable(source.form_sections.form_version_id);
+    await this.ensureVersionMutable(
+      source.form_sections.form_version_id,
+      actor,
+    );
     if (dto.target_field_id) {
       const target = await this.requireField(dto.target_field_id);
       if (dto.target_field_id === condition.source_field_id) {
@@ -1073,7 +1454,7 @@ export class FormBuilderService {
 
   async removeCondition(id: string, actor: AuthUser) {
     const condition = await this.requireCondition(id);
-    await this.ensureFieldMutable(condition.source_field_id);
+    await this.ensureFieldMutable(condition.source_field_id, actor);
     await this.softDelete('form_field_conditions', id, actor.username);
     return ServiceResponse.empty('Field condition deleted successfully');
   }
@@ -1269,6 +1650,13 @@ export class FormBuilderService {
 
   private collectReadinessIssues(version: FullVersionRow) {
     const issues: Array<{ code: string; path: string; message: string }> = [];
+    const scoredFieldIds = new Set(
+      version.form_sections.flatMap((section) =>
+        section.form_fields
+          .filter((field) => Boolean(field.form_field_scoring?.is_active))
+          .map((field) => field.id),
+      ),
+    );
     if (!version.form_sections.length) {
       issues.push({
         code: 'NO_SECTIONS',
@@ -1329,6 +1717,19 @@ export class FormBuilderService {
     }
     for (const rubric of version.rubrics) {
       const path = `rubrics.${rubric.id}`;
+      const hasFieldScoreCriteria = rubric.rubric_criteria.some((criterion) =>
+        Boolean(criterion.field_id),
+      );
+      const hasRubricLevelCriteria = rubric.rubric_criteria.some(
+        (criterion) => !criterion.field_id,
+      );
+      if (hasFieldScoreCriteria && hasRubricLevelCriteria) {
+        issues.push({
+          code: 'RUBRIC_SCORING_MODE_CONFLICT',
+          path: `${path}.criteria`,
+          message: `Rubric ${rubric.name} must use one scoring mode for all criteria`,
+        });
+      }
       if (!rubric.rubric_criteria.length) {
         issues.push({
           code: 'RUBRIC_CRITERIA_REQUIRED',
@@ -1350,11 +1751,22 @@ export class FormBuilderService {
         }
       }
       for (const criterion of rubric.rubric_criteria) {
-        if (!criterion.rubric_levels.length) {
+        const usesFieldScore = Boolean(
+          criterion.field_id && scoredFieldIds.has(criterion.field_id),
+        );
+        const usesRubricLevels = criterion.rubric_levels.length > 0;
+        if (!usesFieldScore && !usesRubricLevels) {
           issues.push({
-            code: 'RUBRIC_LEVELS_REQUIRED',
-            path: `${path}.criteria.${criterion.id}.levels`,
-            message: `Criterion ${criterion.label} requires at least one level`,
+            code: 'RUBRIC_SCORE_SOURCE_REQUIRED',
+            path: `${path}.criteria.${criterion.id}`,
+            message: `Criterion ${criterion.label} requires a scored field or at least one rubric level`,
+          });
+        }
+        if (usesFieldScore && usesRubricLevels) {
+          issues.push({
+            code: 'RUBRIC_SCORE_SOURCE_CONFLICT',
+            path: `${path}.criteria.${criterion.id}`,
+            message: `Criterion ${criterion.label} cannot use both a field score and rubric levels`,
           });
         }
       }
@@ -1385,9 +1797,19 @@ export class FormBuilderService {
   private async requireStatus(id: string) {
     const row = await this.prisma.statuses.findFirst({
       where: { id, is_active: true },
-      select: { id: true },
+      select: { id: true, code: true },
     });
     if (!row) throw new NotFoundException('Status not found');
+    return row;
+  }
+
+  private async requireStatusCode(code: string) {
+    const row = await this.prisma.statuses.findFirst({
+      where: { code, is_active: true },
+      select: { id: true, code: true },
+    });
+    if (!row) throw new NotFoundException(`Status ${code} not found`);
+    return row;
   }
 
   private async requireTags(ids: string[]) {
@@ -1439,14 +1861,15 @@ export class FormBuilderService {
   private async requireVersion(id: string) {
     const row = await this.prisma.form_versions.findFirst({
       where: { id, is_active: true, forms: { is_active: true } },
-      select: { id: true, form_id: true, published_at: true },
+      select: { id: true, form_id: true, version_no: true, published_at: true },
     });
     if (!row) throw new NotFoundException('Form version not found');
     return row;
   }
 
-  private async ensureVersionMutable(id: string) {
+  private async ensureVersionMutable(id: string, actor: AuthUser) {
     const row = await this.requireVersion(id);
+    await this.access.assertWritable(row.form_id, actor);
     if (row.published_at) {
       throw new BadRequestException(
         'Published form versions are immutable; clone a new version',
@@ -1486,9 +1909,9 @@ export class FormBuilderService {
     return row;
   }
 
-  private async ensureFieldMutable(id: string) {
+  private async ensureFieldMutable(id: string, actor: AuthUser) {
     const field = await this.requireField(id);
-    await this.ensureVersionMutable(field.form_sections.form_version_id);
+    await this.ensureVersionMutable(field.form_sections.form_version_id, actor);
     return field;
   }
 

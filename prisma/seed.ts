@@ -29,6 +29,7 @@ async function findOrCreateStatus(code: string, name: string) {
 async function main() {
   const active = await findOrCreateStatus('ACTIVE', 'Active');
   await findOrCreateStatus('INACTIVE', 'Inactive');
+  await findOrCreateStatus('ARCHIVED', 'Archived');
   // หน้าบ้านใช้ DRAFT ตอน "บันทึกฉบับร่าง" (เช่นกลุ่มสิทธิ์) — ต้องมีตั้งแต่ DB เปล่า
   await findOrCreateStatus('DRAFT', 'Draft');
 
