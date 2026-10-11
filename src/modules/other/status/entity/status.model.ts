@@ -28,3 +28,12 @@ export class StatusModel {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   updated_at!: Date | null;
 }
+
+/** Minimal option for status dropdowns. */
+export class StatusOptionModel {
+  @ApiProperty({ example: 'ACTIVE' })
+  code!: string;
+
+  @ApiProperty({ example: 'Active' })
+  name!: string;
+}

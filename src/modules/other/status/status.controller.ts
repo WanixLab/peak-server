@@ -1,14 +1,7 @@
-import {
-  Controller,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { ApiServiceResponse } from '../../../response';
-import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
-import { StatusModel } from './entity/status.model';
+import { StatusModel, StatusOptionModel } from './entity/status.model';
 import { StatusService } from './status.service';
 
 @ApiTags('statuses')
@@ -18,11 +11,17 @@ import { StatusService } from './status.service';
 export class StatusController {
   constructor(private readonly statusService: StatusService) {}
 
-  /** รายการสถานะทั้งหมดของระบบ (ไว้เลือกตอนสร้าง/แก้ไขข้อมูลที่ต้องอ้าง status_id) */
+  /** Full status catalog; dropdowns use the minimal options endpoint. */
   @Get()
   @ApiServiceResponse(StatusModel, { isArray: true })
   findAll() {
     return this.statusService.findAll();
+  }
+
+  @Get('options')
+  @ApiServiceResponse(StatusOptionModel, { isArray: true })
+  findOptions() {
+    return this.statusService.findOptions();
   }
 
   @Get(':id')

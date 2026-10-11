@@ -1,3 +1,4 @@
+import { resolveStatusCodes } from '../../../common/resolve-status-codes';
 import {
   BadRequestException,
   ForbiddenException,
@@ -177,9 +178,10 @@ export class GroupPermissionService {
    * ไม่เหลือกลุ่มค้างแบบข้อมูลไม่ครบ
    */
   async create(
-    dto: CreateGroupPermissionDto,
+    input: CreateGroupPermissionDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    const dto = await resolveStatusCodes(this.prisma, input);
     await this.ensureStatusExists(dto.status_id);
 
     const userIds = dto.user_ids ?? [];
@@ -269,9 +271,10 @@ export class GroupPermissionService {
    */
   async update(
     id: string,
-    dto: UpdateGroupPermissionDto,
+    input: UpdateGroupPermissionDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    const dto = await resolveStatusCodes(this.prisma, input);
     if (dto.status_id) {
       await this.ensureStatusExists(dto.status_id);
     }

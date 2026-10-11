@@ -29,9 +29,10 @@ export class CreateUserDto {
   @MinLength(8)
   password!: string;
 
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  status_id!: string;
+  @ApiProperty({ example: 'ACTIVE' })
+  @IsString()
+  @IsNotEmpty()
+  status_code!: string;
 
   @ApiProperty({ format: 'uuid' })
   @IsUUID()

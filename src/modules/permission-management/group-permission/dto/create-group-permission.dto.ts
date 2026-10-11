@@ -24,9 +24,13 @@ export class CreateGroupPermissionDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ format: 'uuid', description: 'สถานะของกลุ่ม (statuses.id)' })
-  @IsUUID()
-  status_id!: string;
+  @ApiProperty({
+    example: 'DRAFT',
+    description: 'สถานะของกลุ่ม (statuses.code)',
+  })
+  @IsString()
+  @IsNotEmpty()
+  status_code!: string;
 
   @ApiPropertyOptional({
     default: false,

@@ -4,6 +4,7 @@ import {
   IsEmail,
   IsOptional,
   IsString,
+  IsNotEmpty,
   IsUUID,
 } from 'class-validator';
 
@@ -29,10 +30,11 @@ export class UpdateUserDto {
   @IsString()
   profile_url?: string;
 
-  @ApiPropertyOptional({ format: 'uuid' })
+  @ApiPropertyOptional({ example: 'ACTIVE' })
   @IsOptional()
-  @IsUUID()
-  status_id?: string;
+  @IsString()
+  @IsNotEmpty()
+  status_code?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

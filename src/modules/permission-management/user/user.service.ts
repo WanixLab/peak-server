@@ -1,3 +1,4 @@
+import { resolveStatusCodes } from '../../../common/resolve-status-codes';
 import {
   BadRequestException,
   ConflictException,
@@ -118,9 +119,10 @@ export class UserService {
   }
 
   async create(
-    dto: CreateUserDto,
+    input: CreateUserDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
+    const dto = await resolveStatusCodes(this.prisma, input);
     const { password, ...safeChanges } = dto;
     const user = await this.auditLog.track(
       {
@@ -166,9 +168,10 @@ export class UserService {
 
   async update(
     id: string,
-    dto: UpdateUserDto,
+    input: UpdateUserDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
+    const dto = await resolveStatusCodes(this.prisma, input);
     const user = await this.auditLog.track(
       {
         ...AUDIT_EVENT.USER_UPDATED,
