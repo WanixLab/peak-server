@@ -1,4 +1,8 @@
 import {
+  resolveStatusCodes,
+  type ResolvedStatusCodes,
+} from '../../../common/resolve-status-codes';
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -37,7 +41,11 @@ export class TemplateLibraryService {
     const readyWhere: Prisma.formsWhereInput = {
       ...templateWhere,
       form_versions: {
-        some: { is_active: true, published_at: { not: null } },
+        some: {
+          is_active: true,
+          published_at: { not: null },
+          statuses: { code: { in: ['PUBLISHED', 'ACTIVE'] }, is_active: true },
+        },
       },
     };
     const [total, ready, shared, archived] = await Promise.all([
@@ -67,7 +75,12 @@ export class TemplateLibraryService {
     return this.formBuilder.findOne(id, actor);
   }
 
-  async instantiate(id: string, dto: InstantiateTemplateDto, actor: AuthUser) {
+  async instantiate(
+    id: string,
+    input: InstantiateTemplateDto,
+    actor: AuthUser,
+  ) {
+    const dto = await resolveStatusCodes(this.prisma, input);
     await this.access.assertReadable(id, actor);
     const template = await this.requireTemplate(id);
     await this.validateReferences(dto);
@@ -79,7 +92,10 @@ export class TemplateLibraryService {
             form_id: id,
             is_active: true,
             published_at: { not: null },
-            statuses: { code: 'ACTIVE', is_active: true },
+            statuses: {
+              code: { in: ['PUBLISHED', 'ACTIVE'] },
+              is_active: true,
+            },
           },
           select: { id: true, name: true },
         })
@@ -88,7 +104,10 @@ export class TemplateLibraryService {
             form_id: id,
             is_active: true,
             published_at: { not: null },
-            statuses: { code: 'ACTIVE', is_active: true },
+            statuses: {
+              code: { in: ['PUBLISHED', 'ACTIVE'] },
+              is_active: true,
+            },
           },
           orderBy: { version_no: 'desc' },
           select: { id: true, name: true },
@@ -202,7 +221,9 @@ export class TemplateLibraryService {
     return row;
   }
 
-  private async validateReferences(dto: InstantiateTemplateDto) {
+  private async validateReferences(
+    dto: ResolvedStatusCodes<InstantiateTemplateDto>,
+  ) {
     const statuses = await this.prisma.statuses.findMany({
       where: {
         id: { in: [dto.status_id, dto.version_status_id] },

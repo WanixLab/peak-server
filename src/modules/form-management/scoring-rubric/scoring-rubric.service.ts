@@ -1,3 +1,4 @@
+import { resolveStatusCodes } from '../../../common/resolve-status-codes';
 import {
   BadRequestException,
   ConflictException,
@@ -149,7 +150,8 @@ export class ScoringRubricService {
     );
   }
 
-  async create(versionId: string, dto: CreateRubricDto, actor: AuthUser) {
+  async create(versionId: string, input: CreateRubricDto, actor: AuthUser) {
+    const dto = await resolveStatusCodes(this.prisma, input);
     await this.ensureVersionMutable(versionId, actor);
     await this.requireStatus(dto.status_id);
     const row = await this.prisma.rubrics.create({
@@ -169,7 +171,8 @@ export class ScoringRubricService {
     );
   }
 
-  async update(id: string, dto: UpdateRubricDto, actor: AuthUser) {
+  async update(id: string, input: UpdateRubricDto, actor: AuthUser) {
+    const dto = await resolveStatusCodes(this.prisma, input);
     const rubric = await this.requireRubric(id);
     await this.ensureVersionMutable(rubric.form_version_id, actor);
     if (dto.status_id) await this.requireStatus(dto.status_id);

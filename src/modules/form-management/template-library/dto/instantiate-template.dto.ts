@@ -11,13 +11,18 @@ import {
 } from 'class-validator';
 
 export class InstantiateTemplateDto {
-  @ApiProperty({ format: 'uuid', description: 'status ของ form ใหม่' })
-  @IsUUID()
-  status_id!: string;
+  @ApiProperty({ example: 'DRAFT', description: 'status ของ form ใหม่' })
+  @IsString()
+  @IsNotEmpty()
+  status_code!: string;
 
-  @ApiProperty({ format: 'uuid', description: 'status ของ draft version ใหม่' })
-  @IsUUID()
-  version_status_id!: string;
+  @ApiProperty({
+    example: 'DRAFT',
+    description: 'status ของ draft version ใหม่',
+  })
+  @IsString()
+  @IsNotEmpty()
+  version_status_code!: string;
 
   @ApiPropertyOptional({
     format: 'uuid',

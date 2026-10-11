@@ -64,10 +64,11 @@ function parseBooleanQuery({ value }: TransformFnParams): unknown {
 }
 
 export class ListFormsDto extends PaginationQueryDto {
-  @ApiPropertyOptional({ format: 'uuid' })
+  @ApiPropertyOptional({ example: 'DRAFT' })
   @IsOptional()
-  @IsUUID()
-  status_id?: string;
+  @IsString()
+  @IsNotEmpty()
+  status_code?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -125,9 +126,10 @@ export class CreateTagDto extends CreateCategoryDto {}
 export class UpdateTagDto extends PartialType(CreateTagDto) {}
 
 export class CreateFormDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  status_id!: string;
+  @ApiProperty({ example: 'DRAFT' })
+  @IsString()
+  @IsNotEmpty()
+  status_code!: string;
 
   @ApiPropertyOptional({ format: 'uuid', nullable: true })
   @IsOptional()
@@ -189,10 +191,11 @@ export class CreateFormDto {
   @IsString()
   initial_version_description?: string;
 
-  @ApiPropertyOptional({ format: 'uuid' })
+  @ApiPropertyOptional({ example: 'DRAFT' })
   @IsOptional()
-  @IsUUID()
-  initial_version_status_id?: string;
+  @IsString()
+  @IsNotEmpty()
+  initial_version_status_code?: string;
 }
 
 export class UpdateFormDto extends PartialType(CreateFormDto) {}
@@ -228,9 +231,10 @@ export class ReplaceFormTagsDto {
 }
 
 export class CreateVersionDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  status_id!: string;
+  @ApiProperty({ example: 'DRAFT' })
+  @IsString()
+  @IsNotEmpty()
+  status_code!: string;
 
   @ApiPropertyOptional({
     minimum: 1,
@@ -266,11 +270,12 @@ export class UpdateVersionDto extends PartialType(CreateVersionDto) {}
 
 export class PublishVersionDto {
   @ApiProperty({
-    format: 'uuid',
-    description: 'status ของ version หลัง publish',
+    example: 'DRAFT',
+    description: 'status ของ version หลัง publish ต้องเป็น PUBLISHED',
   })
-  @IsUUID()
-  status_id!: string;
+  @IsString()
+  @IsNotEmpty()
+  status_code!: string;
 }
 
 export class CreateSectionDto {

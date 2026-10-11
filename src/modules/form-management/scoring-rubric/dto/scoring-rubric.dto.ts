@@ -27,9 +27,10 @@ export const RUBRIC_LEVEL_TEMPLATE_CODES = [
 ] as const;
 
 export class CreateRubricDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  status_id!: string;
+  @ApiProperty({ example: 'DRAFT' })
+  @IsString()
+  @IsNotEmpty()
+  status_code!: string;
 
   @ApiProperty({ maxLength: 500 })
   @IsString()
