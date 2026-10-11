@@ -6,6 +6,8 @@
 export const AUDIT_ACTION_TYPE = {
   /** สร้างข้อมูลใหม่ */
   CREATE: 'CREATE',
+  LOGIN: 'LOGIN',
+  LOGOUT: 'LOGOUT',
   /** แก้ไขข้อมูล */
   UPDATE: 'UPDATE',
   /** ลบข้อมูล (รวม soft delete) */

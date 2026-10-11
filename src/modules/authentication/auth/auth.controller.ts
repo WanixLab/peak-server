@@ -9,7 +9,6 @@ import {
   Param,
   Patch,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -72,8 +71,8 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  logout(@Req() req: { user: { userId: string } }) {
-    return this.authService.logout(req.user.userId);
+  logout(@CurrentUser() user: AuthUser) {
+    return this.authService.logout(user.userId, user.username);
   }
 
   // สร้าง user — เช็ค username/email ซ้ำ (เฉพาะ user ที่ is_active = true)

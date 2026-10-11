@@ -7,8 +7,9 @@ import { AUDIT_ACTION_TYPE, AuditActionType } from './audit.constant';
  * เพิ่ม event ใหม่ = เพิ่ม key ใน AUDIT_EVENT (และ module ใน AUDIT_MODULE ถ้ายังไม่มี)
  */
 
-/** รหัส module → ชื่อที่อ่านเข้าใจง่าย (auth events อยู่ที่ user_auth_logs แยกต่างหาก) */
+/** รหัส module → ชื่อที่อ่านเข้าใจง่าย */
 export const AUDIT_MODULE = {
+  AUTH: 'Authentication',
   USER: 'User Management',
   GROUP_PERMISSION: 'Group Permission',
   ACADEMIC_DATA: 'Academic Data',
@@ -26,6 +27,22 @@ export interface AuditEventDef {
 }
 
 export const AUDIT_EVENT = {
+  LOGIN_SUCCESS: {
+    eventCode: 'LOGIN_SUCCESS',
+    eventName: 'Login',
+    moduleCode: 'AUTH',
+    moduleName: AUDIT_MODULE.AUTH,
+    actionType: AUDIT_ACTION_TYPE.LOGIN,
+    entityType: 'user',
+  },
+  LOGOUT: {
+    eventCode: 'LOGOUT',
+    eventName: 'Logout',
+    moduleCode: 'AUTH',
+    moduleName: AUDIT_MODULE.AUTH,
+    actionType: AUDIT_ACTION_TYPE.LOGOUT,
+    entityType: 'user',
+  },
   USER_CREATED: {
     eventCode: 'USER_CREATED',
     eventName: 'Create user',

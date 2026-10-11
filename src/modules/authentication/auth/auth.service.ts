@@ -194,6 +194,12 @@ export class AuthService {
       sessionSec,
     );
     await this.logAuth(AUTH_ACTION.LOGIN_SUCCESS, { userId: user.id, meta });
+    await this.auditLog.record({
+      ...AUDIT_EVENT.LOGIN_SUCCESS,
+      entityId: user.id,
+      actor: { id: user.id, name: user.username, type: AUDIT_ACTOR_TYPE.USER },
+      description: 'เข้าสู่ระบบสำเร็จ',
+    });
 
     // ส่งข้อมูล user กลับไปด้วย เพื่อให้ NextAuth ใช้สร้าง session ได้เลย
     return ServiceResponse.ok(
@@ -257,8 +263,14 @@ export class AuthService {
     return ServiceResponse.ok(tokens, 'Token refreshed successfully');
   }
 
-  async logout(userId: string): Promise<void> {
+  async logout(userId: string, username?: string): Promise<void> {
     await this.revokeUserSessions(userId, SESSION_REVOKE_REASON.LOGOUT);
+    await this.auditLog.record({
+      ...AUDIT_EVENT.LOGOUT,
+      entityId: userId,
+      actor: { id: userId, name: username, type: AUDIT_ACTOR_TYPE.USER },
+      description: 'ออกจากระบบสำเร็จ',
+    });
   }
 
   // --- Current session ------------------------------------------------------
