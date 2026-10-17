@@ -347,14 +347,14 @@ export class FormBuilderService {
 
   async getFormsSummary(actor: AuthUser) {
     const accessWhere = await this.access.readableWhere(actor);
-    const activeWhere: Prisma.formsWhereInput = {
+    const currentWhere: Prisma.formsWhereInput = {
       is_active: true,
       is_template: false,
       ...accessWhere,
       statuses: { code: { not: 'ARCHIVED' }, is_active: true },
     };
-    const publishedWhere: Prisma.formsWhereInput = {
-      ...activeWhere,
+    const activeWhere: Prisma.formsWhereInput = {
+      ...currentWhere,
       form_versions: {
         some: {
           is_active: true,
@@ -363,9 +363,9 @@ export class FormBuilderService {
         },
       },
     };
-    // A form can have a published version and a new draft at the same time.
+    // A form can have an active version and a new draft at the same time.
     const draftWhere: Prisma.formsWhereInput = {
-      ...activeWhere,
+      ...currentWhere,
       form_versions: {
         some: {
           is_active: true,
@@ -374,9 +374,9 @@ export class FormBuilderService {
         },
       },
     };
-    const [total, published, draft, templates, archived] = await Promise.all([
+    const [total, active, draft, templates, archived] = await Promise.all([
+      this.prisma.forms.count({ where: currentWhere }),
       this.prisma.forms.count({ where: activeWhere }),
-      this.prisma.forms.count({ where: publishedWhere }),
       this.prisma.forms.count({ where: draftWhere }),
       this.prisma.forms.count({
         where: {
@@ -396,7 +396,7 @@ export class FormBuilderService {
       }),
     ]);
     return ServiceResponse.ok(
-      { total, published, draft, templates, archived },
+      { total, active, draft, templates, archived },
       'Form summary retrieved successfully',
     );
   }
@@ -655,7 +655,7 @@ export class FormBuilderService {
       }),
     );
     const restoredStatus = await this.requireStatusCode(
-      hasActiveVersion ? 'PUBLISHED' : 'DRAFT',
+      hasActiveVersion ? 'ACTIVE' : 'DRAFT',
     );
     await this.prisma.forms.update({
       where: { id },
@@ -983,9 +983,9 @@ export class FormBuilderService {
     const dto = await resolveStatusCodes(this.prisma, input);
     const mutableVersion = await this.ensureVersionMutable(id, actor);
     const publishStatus = await this.requireStatus(dto.status_id);
-    if (publishStatus.code !== 'PUBLISHED') {
+    if (publishStatus.code !== 'ACTIVE') {
       throw new BadRequestException(
-        'Published version status must be PUBLISHED',
+        'Published version status must be ACTIVE',
       );
     }
     const issues = this.collectReadinessIssues(await this.getVersionRow(id));
@@ -1093,7 +1093,7 @@ export class FormBuilderService {
       });
     }
 
-    const activeStatus = await this.requireStatusCode('PUBLISHED');
+    const activeStatus = await this.requireStatusCode('ACTIVE');
     const inactiveStatus = await this.requireStatusCode('INACTIVE');
     await this.prisma.$transaction(async (tx) => {
       await tx.form_versions.updateMany({

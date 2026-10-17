@@ -270,8 +270,8 @@ export class UpdateVersionDto extends PartialType(CreateVersionDto) {}
 
 export class PublishVersionDto {
   @ApiProperty({
-    example: 'DRAFT',
-    description: 'status ของ version หลัง publish ต้องเป็น PUBLISHED',
+    example: 'ACTIVE',
+    description: 'status ของ version หลัง publish ต้องเป็น ACTIVE',
   })
   @IsString()
   @IsNotEmpty()
