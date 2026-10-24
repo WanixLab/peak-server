@@ -21,6 +21,7 @@ import type { AuthUser } from '../../authentication/auth/decorators/current-user
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { CreateFacultyDto } from './dto/create-faculty.dto';
 import { UpdateFacultyDto } from './dto/update-faculty.dto';
+import { FacultyWithDepartmentsModel } from './entity/faculty-with-departments.model';
 import { FacultyModel } from './entity/faculty.model';
 import { FacultyService } from './faculty.service';
 
@@ -35,6 +36,13 @@ export class FacultyController {
   @ApiPaginatedResponse(FacultyModel)
   findAll(@Query() query: PaginationQueryDto) {
     return this.facultyService.findAll(query);
+  }
+
+  // ต้องประกาศก่อน ':id' ไม่งั้น 'with-departments' จะถูกจับเป็น id
+  @Get('with-departments')
+  @ApiServiceResponse(FacultyWithDepartmentsModel, { isArray: true })
+  findAllWithDepartments() {
+    return this.facultyService.findAllWithDepartments();
   }
 
   @Get(':id')

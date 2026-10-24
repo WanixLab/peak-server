@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,9 +14,16 @@ import { AuthUser } from '../../authentication/auth/decorators/current-user.deco
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateFacultyDto } from './dto/create-faculty.dto';
 import { UpdateFacultyDto } from './dto/update-faculty.dto';
+import { FacultyWithDepartmentsModel } from './entity/faculty-with-departments.model';
 import { FacultyModel, PagedFacultyModel } from './entity/faculty.model';
-import { toFacultyModel } from './mapper/faculty.mapper';
-import { facultySelect } from './select/faculty.select';
+import {
+  toFacultyModel,
+  toFacultyWithDepartmentsModel,
+} from './mapper/faculty.mapper';
+import {
+  facultySelect,
+  facultyWithDepartmentsSelect,
+} from './select/faculty.select';
 
 @Injectable()
 export class FacultyService {
@@ -53,6 +61,21 @@ export class FacultyService {
     );
   }
 
+  /** คณะที่ active ทั้งหมดพร้อมภาควิชา/สาขา ในเส้นเดียว (ไม่แบ่งหน้า) — รวมคณะที่ยังไม่มีภาควิชา */
+  async findAllWithDepartments(): Promise<
+    ServiceResponse<FacultyWithDepartmentsModel[]>
+  > {
+    const rows = await this.prisma.faculties.findMany({
+      where: { is_active: true },
+      select: facultyWithDepartmentsSelect,
+      orderBy: { created_at: 'desc' },
+    });
+    return ServiceResponse.ok(
+      rows.map(toFacultyWithDepartmentsModel),
+      'Faculties with departments retrieved successfully',
+    );
+  }
+
   async findOne(id: string): Promise<ServiceResponse<FacultyModel>> {
     return ServiceResponse.ok(
       await this.getModel(id),
@@ -64,6 +87,8 @@ export class FacultyService {
     dto: CreateFacultyDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<FacultyModel>> {
+    await this.ensureUnique(dto.code, dto.name);
+
     const created = await this.auditLog.track(
       {
         ...AUDIT_EVENT.FACULTY_CREATED,
@@ -108,6 +133,7 @@ export class FacultyService {
       },
       async () => {
         await this.ensureExists(id);
+        await this.ensureUnique(dto.code, dto.name, id);
         return this.prisma.faculties.update({
           where: { id },
           data: {
@@ -189,6 +215,39 @@ export class FacultyService {
     });
     if (!row) {
       throw new NotFoundException('Faculty not found');
+    }
+  }
+
+  /** รหัสคณะและชื่อคณะต้องไม่ซ้ำกับคณะที่ active อยู่ (ยกเว้นตัวเอง ตอนแก้ไข) */
+  private async ensureUnique(
+    code?: string,
+    name?: string,
+    excludeId?: string,
+  ): Promise<void> {
+    const exclude = excludeId ? { id: { not: excludeId } } : {};
+
+    if (code) {
+      const existing = await this.prisma.faculties.findFirst({
+        where: {
+          code: { equals: code.trim(), mode: 'insensitive' },
+          is_active: true,
+          ...exclude,
+        },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Faculty code already exists');
+    }
+
+    if (name) {
+      const existing = await this.prisma.faculties.findFirst({
+        where: {
+          name: { equals: name.trim(), mode: 'insensitive' },
+          is_active: true,
+          ...exclude,
+        },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Faculty name already exists');
     }
   }
 }
