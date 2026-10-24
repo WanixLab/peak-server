@@ -120,6 +120,19 @@ export class AcademicTermService {
     if (semesters) {
       this.validateSemesters(semesters);
     }
+    const current = await this.prisma.academic_years.findUnique({
+      where: { id },
+      select: { year: true, is_active: true },
+    });
+    if (!current) {
+      throw new NotFoundException('Academic term not found');
+    }
+    // เปิดใช้งานคืน → ต้องเช็กปีเดิมกับปีที่ active อยู่ด้วย (กันชน unique index แล้วกลายเป็น 500)
+    const reactivating = yearData.is_active === true && !current.is_active;
+    const year = yearData.year ?? (reactivating ? current.year : undefined);
+    if (year !== undefined) {
+      await this.ensureYearAvailable(year, id);
+    }
 
     await this.auditLog.track(
       {
@@ -143,12 +156,7 @@ export class AcademicTermService {
             : []),
         ],
       },
-      async () => {
-        await this.ensureExists(id);
-        if (yearData.year !== undefined) {
-          await this.ensureYearAvailable(yearData.year, id);
-        }
-
+      () => {
         const now = nowLocal();
         const audit = { updated_at: now, updated_by: actor.username };
 
@@ -274,10 +282,23 @@ export class AcademicTermService {
     }
   }
 
-  /** วันสิ้นสุดต้องไม่ก่อนวันเริ่ม และชื่อภาคเรียนต้องไม่ซ้ำกันในปีเดียวกัน */
+  /**
+   * วันสิ้นสุดต้องไม่ก่อนวันเริ่ม, ชื่อภาคเรียนต้องไม่ซ้ำกันในปีเดียวกัน
+   * และ id ที่ส่งมาต้องไม่ซ้ำ (กัน update แถวเดิมสองครั้งจนค่าหลังทับค่าแรก)
+   *
+   * start_date / end_date ผ่าน DTO มาเป็น YYYY-MM-DD แล้ว จึงเทียบแบบ string ได้
+   */
   private validateSemesters(semesters: SemesterInputDto[]): void {
     const names = new Set<string>();
+    // นับเฉพาะรายการที่มี id — ภาคเรียนใหม่หลายรายการที่ไม่มี id ต้องเพิ่มได้ตามปกติ
+    const ids = new Set<string>();
     for (const semester of semesters) {
+      if (semester.id) {
+        if (ids.has(semester.id)) {
+          throw new BadRequestException(`Duplicate semester id ${semester.id}`);
+        }
+        ids.add(semester.id);
+      }
       if (semester.end_date < semester.start_date) {
         throw new BadRequestException(
           `end_date of "${semester.name}" must not be before start_date`,

@@ -106,6 +106,24 @@ export class DepartmentService {
     if (dto.faculty_id) {
       await this.ensureFacultyExists(dto.faculty_id);
     }
+    const current = await this.prisma.departments.findUnique({
+      where: { id },
+      select: { faculty_id: true, code: true, name: true, is_active: true },
+    });
+    if (!current) {
+      throw new NotFoundException('Department not found');
+    }
+    // ย้ายคณะ หรือเปิดใช้งานคืน → ต้องเช็กรหัส/ชื่อเดิมกับภาควิชาที่ active ในคณะปลายทางด้วย
+    const facultyChanged =
+      dto.faculty_id !== undefined && dto.faculty_id !== current.faculty_id;
+    const reactivating = dto.is_active === true && !current.is_active;
+    const recheck = facultyChanged || reactivating;
+    await this.ensureUnique(
+      dto.faculty_id ?? current.faculty_id,
+      dto.code ?? (recheck ? current.code : undefined),
+      dto.name ?? (recheck ? current.name : undefined),
+      id,
+    );
 
     await this.auditLog.track(
       {
@@ -117,24 +135,8 @@ export class DepartmentService {
           newValue: value == null ? null : String(value),
         })),
       },
-      async () => {
-        const current = await this.prisma.departments.findUnique({
-          where: { id },
-          select: { faculty_id: true, code: true, name: true },
-        });
-        if (!current) {
-          throw new NotFoundException('Department not found');
-        }
-        // ย้ายคณะ → ต้องเช็กรหัส/ชื่อเดิมกับคณะใหม่ด้วย
-        const facultyChanged =
-          dto.faculty_id !== undefined && dto.faculty_id !== current.faculty_id;
-        await this.ensureUnique(
-          dto.faculty_id ?? current.faculty_id,
-          dto.code ?? (facultyChanged ? current.code : undefined),
-          dto.name ?? (facultyChanged ? current.name : undefined),
-          id,
-        );
-        return this.prisma.departments.update({
+      () =>
+        this.prisma.departments.update({
           where: { id },
           data: {
             ...dto,
@@ -142,8 +144,7 @@ export class DepartmentService {
             updated_by: actor.username,
           },
           select: { id: true },
-        });
-      },
+        }),
     );
 
     return ServiceResponse.ok(
@@ -235,7 +236,7 @@ export class DepartmentService {
 
     if (code) {
       const existing = await this.prisma.departments.findFirst({
-        where: { ...scope, code: { equals: code.trim(), mode: 'insensitive' } },
+        where: { ...scope, code },
         select: { id: true },
       });
       if (existing) {
@@ -245,7 +246,7 @@ export class DepartmentService {
 
     if (name) {
       const existing = await this.prisma.departments.findFirst({
-        where: { ...scope, name: { equals: name.trim(), mode: 'insensitive' } },
+        where: { ...scope, name },
         select: { id: true },
       });
       if (existing) {

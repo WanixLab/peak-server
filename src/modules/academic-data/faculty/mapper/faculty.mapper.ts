@@ -19,13 +19,12 @@ export function toFacultyModel(row: FacultyRow): FacultyModel {
   };
 }
 
-// คณะที่ยังไม่มีภาควิชาส่ง departments เป็น null (ไม่ใช่ array ว่าง)
+// คณะที่ยังไม่มีภาควิชาส่ง departments เป็น array ว่าง
 export function toFacultyWithDepartmentsModel(
   row: FacultyWithDepartmentsRow,
 ): FacultyWithDepartmentsModel {
-  const { departments, ...faculty } = row;
   return {
-    ...toFacultyModel(faculty),
-    departments: departments.length ? departments.map(toFacultyModel) : null,
+    ...toFacultyModel(row),
+    departments: row.departments.map(toFacultyModel),
   };
 }

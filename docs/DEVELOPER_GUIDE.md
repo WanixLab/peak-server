@@ -196,6 +196,12 @@ async findAll(query: PaginationQueryDto): Promise<ServiceResponse<PagedFacultyMo
 
 `PagedFacultyModel` คือ `class PagedFacultyModel extends PagedResult(FacultyModel) {}` ประกาศไว้ท้ายไฟล์ `entity/*.model.ts` ของทุกโมดูลที่มี list endpoint
 
+**ข้อยกเว้น — endpoint แบบ lookup:** endpoint ที่หน้าบ้านต้องใช้ข้อมูล "ทั้งชุด" เพื่อสร้าง dropdown หรือต้นไม้โครงสร้าง ไม่ต้องแบ่งหน้า และคืนเป็น array ตรง ๆ ได้ (เช่น `GET /faculties/with-departments` และ `GET /faculties/with-departments/summary`) เงื่อนไขคือ:
+
+- ข้อมูลเป็น master data ที่มีจำนวนจำกัดโดยธรรมชาติ (คณะ/ภาควิชา) ไม่ใช่ข้อมูลที่โตตามการใช้งาน (นิสิต, คำตอบแบบฟอร์ม)
+- คืนเฉพาะแถวที่ `is_active = true`
+- เขียนคอมเมนต์ที่ service ว่า "ไม่แบ่งหน้า" พร้อมเหตุผล
+
 ### 4.5 การยืนยันตัวตน
 
 ```ts
@@ -210,6 +216,23 @@ export class FacultyController {
 ```
 
 `AuthUser` (`{ userId, email, username }`) มาจาก [`JwtStrategy.validate()`](../src/modules/authentication/auth/strategies/jwt.strategy.ts) ใช้ `actor.username` เป็นค่า `created_by`/`updated_by` เสมอ
+
+**สิทธิ์ของเมนู (VIEW / MANAGE):** `JwtAuthGuard` ยืนยันแค่ว่า "เป็นใคร" ไม่ได้ยืนยันว่า "ทำอะไรได้" endpoint ที่เขียนข้อมูลต้องตรวจสิทธิ์ของเมนูด้วย `MenuPermissionGuard` + `@RequireMenuPermission()`:
+
+```ts
+@UseGuards(JwtAuthGuard, MenuPermissionGuard)
+@Controller('faculties')
+export class FacultyController {
+  @Post()
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
+  create(/* ... */) {}
+}
+```
+
+- guard อ่านสิทธิ์จากฐานข้อมูลตาม user ใน session ไม่เชื่อสิทธิ์ที่ client ส่งมา
+- นับเฉพาะกลุ่มสิทธิ์สถานะ `ACTIVE` (กลุ่ม `DRAFT` ไม่ให้สิทธิ์) และ `MANAGE` ครอบคลุม `VIEW`
+- ไม่มีสิทธิ์ → 403 ก่อนถึง service จึงไม่มีการเขียนข้อมูล
+- path ของเมนูเก็บไว้ที่ `MENU_PATH` ใน [`constants/permission.constant.ts`](../src/constants/permission.constant.ts) ต้องตรงกับ `menus.path` และ route ของหน้าบ้าน
 
 ### 4.6 Audit log
 

@@ -12,7 +12,8 @@ export class DepartmentCountModel {
   course_count!: number;
 }
 
-export class CourseSummaryModel {
+/** GET /faculties/with-departments/summary — ยอดนับของต้นไม้โครงสร้างองค์กร */
+export class OrganizationSummaryModel {
   @ApiProperty({
     description: 'นักศึกษาที่ active และสังกัดภาควิชาที่ active ทั้งหมด',
   })

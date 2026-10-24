@@ -16,6 +16,7 @@ import { CreateFacultyDto } from './dto/create-faculty.dto';
 import { UpdateFacultyDto } from './dto/update-faculty.dto';
 import { FacultyWithDepartmentsModel } from './entity/faculty-with-departments.model';
 import { FacultyModel, PagedFacultyModel } from './entity/faculty.model';
+import { OrganizationSummaryModel } from './entity/organization-summary.model';
 import {
   toFacultyModel,
   toFacultyWithDepartmentsModel,
@@ -76,6 +77,56 @@ export class FacultyService {
     );
   }
 
+  /**
+   * ยอดรวมนักศึกษา/รายวิชา — นับเฉพาะที่เชื่อมกับภาควิชาที่ active
+   * (นักศึกษาและรายวิชาผูกกับสาขาผ่าน department_id) พร้อมยอดแยกรายภาควิชา
+   */
+  async summary(): Promise<ServiceResponse<OrganizationSummaryModel>> {
+    const inActiveDepartment = {
+      is_active: true,
+      departments: { is_active: true },
+    };
+
+    const [departments, studentGroups, courseGroups] = await Promise.all([
+      this.prisma.departments.findMany({
+        where: { is_active: true },
+        select: { id: true },
+      }),
+      this.prisma.students.groupBy({
+        by: ['department_id'],
+        where: inActiveDepartment,
+        _count: { _all: true },
+      }),
+      this.prisma.courses.groupBy({
+        by: ['department_id'],
+        where: inActiveDepartment,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const students = new Map(
+      studentGroups.map((row) => [row.department_id, row._count._all]),
+    );
+    const courses = new Map(
+      courseGroups.map((row) => [row.department_id, row._count._all]),
+    );
+    const sum = (counts: Map<string, number>) =>
+      [...counts.values()].reduce((total, count) => total + count, 0);
+
+    return ServiceResponse.ok(
+      {
+        total_students: sum(students),
+        total_courses: sum(courses),
+        departments: departments.map(({ id }) => ({
+          department_id: id,
+          student_count: students.get(id) ?? 0,
+          course_count: courses.get(id) ?? 0,
+        })),
+      },
+      'Organization summary retrieved successfully',
+    );
+  }
+
   async findOne(id: string): Promise<ServiceResponse<FacultyModel>> {
     return ServiceResponse.ok(
       await this.getModel(id),
@@ -121,6 +172,21 @@ export class FacultyService {
     dto: UpdateFacultyDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<FacultyModel>> {
+    const current = await this.prisma.faculties.findUnique({
+      where: { id },
+      select: { code: true, name: true, is_active: true },
+    });
+    if (!current) {
+      throw new NotFoundException('Faculty not found');
+    }
+    // เปิดใช้งานคืน → ต้องเช็กรหัส/ชื่อเดิมกับคณะที่ active อยู่ด้วย (กันชน unique index แล้วกลายเป็น 500)
+    const reactivating = dto.is_active === true && !current.is_active;
+    await this.ensureUnique(
+      dto.code ?? (reactivating ? current.code : undefined),
+      dto.name ?? (reactivating ? current.name : undefined),
+      id,
+    );
+
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.FACULTY_UPDATED,
@@ -131,10 +197,8 @@ export class FacultyService {
           newValue: value == null ? null : String(value),
         })),
       },
-      async () => {
-        await this.ensureExists(id);
-        await this.ensureUnique(dto.code, dto.name, id);
-        return this.prisma.faculties.update({
+      () =>
+        this.prisma.faculties.update({
           where: { id },
           data: {
             ...dto,
@@ -142,8 +206,7 @@ export class FacultyService {
             updated_by: actor.username,
           },
           select: { id: true },
-        });
-      },
+        }),
     );
 
     return ServiceResponse.ok(
@@ -229,7 +292,7 @@ export class FacultyService {
     if (code) {
       const existing = await this.prisma.faculties.findFirst({
         where: {
-          code: { equals: code.trim(), mode: 'insensitive' },
+          code,
           is_active: true,
           ...exclude,
         },
@@ -241,7 +304,7 @@ export class FacultyService {
     if (name) {
       const existing = await this.prisma.faculties.findFirst({
         where: {
-          name: { equals: name.trim(), mode: 'insensitive' },
+          name,
           is_active: true,
           ...exclude,
         },

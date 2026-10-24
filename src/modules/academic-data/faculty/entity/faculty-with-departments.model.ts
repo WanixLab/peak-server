@@ -36,9 +36,8 @@ export class FacultyWithDepartmentsModel extends FacultyModel {
   @ApiProperty({
     type: FacultyDepartmentModel,
     isArray: true,
-    nullable: true,
     description:
-      'ภาควิชา/สาขาที่ active ของคณะนี้ — null เมื่อคณะยังไม่มีภาควิชา',
+      'ภาควิชา/สาขาที่ active ของคณะนี้ — array ว่างเมื่อคณะยังไม่มีภาควิชา',
   })
-  departments!: FacultyDepartmentModel[] | null;
+  departments!: FacultyDepartmentModel[];
 }
