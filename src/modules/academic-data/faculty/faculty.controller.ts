@@ -10,7 +10,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import {
   ApiPaginatedResponse,
   PaginationQueryDto,
@@ -44,12 +49,23 @@ export class FacultyController {
 
   // ต้องประกาศก่อน ':id' ไม่งั้น 'with-departments' จะถูกจับเป็น id
   @Get('with-departments')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.VIEW)
+  @ApiOperation({
+    summary: '/faculties/with-departments',
+    description:
+      'คณะทั้งหมดพร้อมภาควิชา (departments เป็น [] เมื่อคณะยังไม่มีภาควิชา)',
+  })
   @ApiServiceResponse(FacultyWithDepartmentsModel, { isArray: true })
   findAllWithDepartments() {
     return this.facultyService.findAllWithDepartments();
   }
 
   @Get('with-departments/summary')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.VIEW)
+  @ApiOperation({
+    summary: '/faculties/with-departments/summary',
+    description: 'ยอดนักศึกษาและรายวิชารวม พร้อมยอดแยกรายภาควิชา',
+  })
   @ApiServiceResponse(OrganizationSummaryModel)
   summary() {
     return this.facultyService.summary();

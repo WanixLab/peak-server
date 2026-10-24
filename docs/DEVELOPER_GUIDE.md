@@ -232,6 +232,7 @@ export class FacultyController {
 - guard อ่านสิทธิ์จากฐานข้อมูลตาม user ใน session ไม่เชื่อสิทธิ์ที่ client ส่งมา
 - นับเฉพาะกลุ่มสิทธิ์สถานะ `ACTIVE` (กลุ่ม `DRAFT` ไม่ให้สิทธิ์) และ `MANAGE` ครอบคลุม `VIEW`
 - ไม่มีสิทธิ์ → 403 ก่อนถึง service จึงไม่มีการเขียนข้อมูล
+- endpoint อ่านที่ผูกกับหน้าเมนูเดียว (เช่น `GET /faculties/with-departments` และ `/summary` ของหน้าโครงสร้างองค์กร) ใช้ `MENU_ACTION.VIEW`; GET lookup เดิมที่หลายหน้าใช้ร่วมกันยังตรวจแค่ JWT
 - path ของเมนูเก็บไว้ที่ `MENU_PATH` ใน [`constants/permission.constant.ts`](../src/constants/permission.constant.ts) ต้องตรงกับ `menus.path` และ route ของหน้าบ้าน
 
 ### 4.6 Audit log
