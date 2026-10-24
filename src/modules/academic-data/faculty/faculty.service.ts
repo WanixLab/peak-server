@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,9 +14,17 @@ import { AuthUser } from '../../authentication/auth/decorators/current-user.deco
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateFacultyDto } from './dto/create-faculty.dto';
 import { UpdateFacultyDto } from './dto/update-faculty.dto';
+import { FacultyWithDepartmentsModel } from './entity/faculty-with-departments.model';
 import { FacultyModel, PagedFacultyModel } from './entity/faculty.model';
-import { toFacultyModel } from './mapper/faculty.mapper';
-import { facultySelect } from './select/faculty.select';
+import { OrganizationSummaryModel } from './entity/organization-summary.model';
+import {
+  toFacultyModel,
+  toFacultyWithDepartmentsModel,
+} from './mapper/faculty.mapper';
+import {
+  facultySelect,
+  facultyWithDepartmentsSelect,
+} from './select/faculty.select';
 
 @Injectable()
 export class FacultyService {
@@ -53,6 +62,71 @@ export class FacultyService {
     );
   }
 
+  /** คณะที่ active ทั้งหมดพร้อมภาควิชา/สาขา ในเส้นเดียว (ไม่แบ่งหน้า) — รวมคณะที่ยังไม่มีภาควิชา */
+  async findAllWithDepartments(): Promise<
+    ServiceResponse<FacultyWithDepartmentsModel[]>
+  > {
+    const rows = await this.prisma.faculties.findMany({
+      where: { is_active: true },
+      select: facultyWithDepartmentsSelect,
+      orderBy: { created_at: 'desc' },
+    });
+    return ServiceResponse.ok(
+      rows.map(toFacultyWithDepartmentsModel),
+      'Faculties with departments retrieved successfully',
+    );
+  }
+
+  /**
+   * ยอดรวมนักศึกษา/รายวิชา — นับเฉพาะที่เชื่อมกับภาควิชาที่ active
+   * (นักศึกษาและรายวิชาผูกกับสาขาผ่าน department_id) พร้อมยอดแยกรายภาควิชา
+   */
+  async summary(): Promise<ServiceResponse<OrganizationSummaryModel>> {
+    const inActiveDepartment = {
+      is_active: true,
+      departments: { is_active: true },
+    };
+
+    const [departments, studentGroups, courseGroups] = await Promise.all([
+      this.prisma.departments.findMany({
+        where: { is_active: true },
+        select: { id: true },
+      }),
+      this.prisma.students.groupBy({
+        by: ['department_id'],
+        where: inActiveDepartment,
+        _count: { _all: true },
+      }),
+      this.prisma.courses.groupBy({
+        by: ['department_id'],
+        where: inActiveDepartment,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const students = new Map(
+      studentGroups.map((row) => [row.department_id, row._count._all]),
+    );
+    const courses = new Map(
+      courseGroups.map((row) => [row.department_id, row._count._all]),
+    );
+    const sum = (counts: Map<string, number>) =>
+      [...counts.values()].reduce((total, count) => total + count, 0);
+
+    return ServiceResponse.ok(
+      {
+        total_students: sum(students),
+        total_courses: sum(courses),
+        departments: departments.map(({ id }) => ({
+          department_id: id,
+          student_count: students.get(id) ?? 0,
+          course_count: courses.get(id) ?? 0,
+        })),
+      },
+      'Organization summary retrieved successfully',
+    );
+  }
+
   async findOne(id: string): Promise<ServiceResponse<FacultyModel>> {
     return ServiceResponse.ok(
       await this.getModel(id),
@@ -64,6 +138,8 @@ export class FacultyService {
     dto: CreateFacultyDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<FacultyModel>> {
+    await this.ensureUnique(dto.code, dto.name);
+
     const created = await this.auditLog.track(
       {
         ...AUDIT_EVENT.FACULTY_CREATED,
@@ -96,6 +172,21 @@ export class FacultyService {
     dto: UpdateFacultyDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<FacultyModel>> {
+    const current = await this.prisma.faculties.findUnique({
+      where: { id },
+      select: { code: true, name: true, is_active: true },
+    });
+    if (!current) {
+      throw new NotFoundException('Faculty not found');
+    }
+    // เปิดใช้งานคืน → ต้องเช็กรหัส/ชื่อเดิมกับคณะที่ active อยู่ด้วย (กันชน unique index แล้วกลายเป็น 500)
+    const reactivating = dto.is_active === true && !current.is_active;
+    await this.ensureUnique(
+      dto.code ?? (reactivating ? current.code : undefined),
+      dto.name ?? (reactivating ? current.name : undefined),
+      id,
+    );
+
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.FACULTY_UPDATED,
@@ -106,9 +197,8 @@ export class FacultyService {
           newValue: value == null ? null : String(value),
         })),
       },
-      async () => {
-        await this.ensureExists(id);
-        return this.prisma.faculties.update({
+      () =>
+        this.prisma.faculties.update({
           where: { id },
           data: {
             ...dto,
@@ -116,8 +206,7 @@ export class FacultyService {
             updated_by: actor.username,
           },
           select: { id: true },
-        });
-      },
+        }),
     );
 
     return ServiceResponse.ok(
@@ -189,6 +278,39 @@ export class FacultyService {
     });
     if (!row) {
       throw new NotFoundException('Faculty not found');
+    }
+  }
+
+  /** รหัสคณะและชื่อคณะต้องไม่ซ้ำกับคณะที่ active อยู่ (ยกเว้นตัวเอง ตอนแก้ไข) */
+  private async ensureUnique(
+    code?: string,
+    name?: string,
+    excludeId?: string,
+  ): Promise<void> {
+    const exclude = excludeId ? { id: { not: excludeId } } : {};
+
+    if (code) {
+      const existing = await this.prisma.faculties.findFirst({
+        where: {
+          code,
+          is_active: true,
+          ...exclude,
+        },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Faculty code already exists');
+    }
+
+    if (name) {
+      const existing = await this.prisma.faculties.findFirst({
+        where: {
+          name,
+          is_active: true,
+          ...exclude,
+        },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Faculty name already exists');
     }
   }
 }

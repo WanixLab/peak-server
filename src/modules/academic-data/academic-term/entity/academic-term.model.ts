@@ -8,11 +8,11 @@ export class SemesterModel {
   @ApiProperty()
   name!: string;
 
-  @ApiProperty({ type: String, format: 'date' })
-  start_date!: Date;
+  @ApiProperty({ type: String, format: 'date', example: '2026-06-01' })
+  start_date!: string;
 
-  @ApiProperty({ type: String, format: 'date' })
-  end_date!: Date;
+  @ApiProperty({ type: String, format: 'date', example: '2026-10-31' })
+  end_date!: string;
 
   @ApiProperty()
   is_active!: boolean;

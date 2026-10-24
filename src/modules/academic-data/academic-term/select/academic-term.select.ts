@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 
 // ปีการศึกษา 1 ปี = หลายภาคเรียน — คืนมาพร้อมกันเสมอเพราะหน้าบ้านใช้คู่กัน
 // (ภาคเรียนไม่มีความหมายเดี่ยว ๆ จึงไม่แยกเป็น endpoint ของตัวเอง)
-const semesterSelect = {
+export const semesterSelect = {
   id: true,
   name: true,
   start_date: true,
@@ -27,4 +27,8 @@ export const academicTermSelect = {
 
 export type AcademicTermRow = Prisma.academic_yearsGetPayload<{
   select: typeof academicTermSelect;
+}>;
+
+export type SemesterRow = Prisma.semestersGetPayload<{
+  select: typeof semesterSelect;
 }>;

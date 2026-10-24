@@ -1,5 +1,9 @@
+import { FacultyWithDepartmentsModel } from '../entity/faculty-with-departments.model';
 import { FacultyModel } from '../entity/faculty.model';
-import { FacultyRow } from '../select/faculty.select';
+import {
+  FacultyRow,
+  FacultyWithDepartmentsRow,
+} from '../select/faculty.select';
 
 export function toFacultyModel(row: FacultyRow): FacultyModel {
   return {
@@ -12,5 +16,15 @@ export function toFacultyModel(row: FacultyRow): FacultyModel {
     created_at: row.created_at,
     updated_by: row.updated_by,
     updated_at: row.updated_at,
+  };
+}
+
+// คณะที่ยังไม่มีภาควิชาส่ง departments เป็น array ว่าง
+export function toFacultyWithDepartmentsModel(
+  row: FacultyWithDepartmentsRow,
+): FacultyWithDepartmentsModel {
+  return {
+    ...toFacultyModel(row),
+    departments: row.departments.map(toFacultyModel),
   };
 }

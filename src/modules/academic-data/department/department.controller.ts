@@ -15,10 +15,13 @@ import {
   ApiPaginatedResponse,
   PaginationQueryDto,
 } from '../../../common/dto/pagination.dto';
+import { MENU_ACTION, MENU_PATH } from '../../../constants';
 import { ApiServiceResponse } from '../../../response';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
+import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { DepartmentService } from './department.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
@@ -26,7 +29,7 @@ import { DepartmentModel } from './entity/department.model';
 
 @ApiTags('departments')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('departments')
 export class DepartmentController {
   constructor(private readonly departmentService: DepartmentService) {}
@@ -44,12 +47,14 @@ export class DepartmentController {
   }
 
   @Post()
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(DepartmentModel)
   create(@Body() dto: CreateDepartmentDto, @CurrentUser() actor: AuthUser) {
     return this.departmentService.create(dto, actor);
   }
 
   @Put(':id')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(DepartmentModel)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -60,6 +65,7 @@ export class DepartmentController {
   }
 
   @Delete(':id')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Department deleted successfully' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,
