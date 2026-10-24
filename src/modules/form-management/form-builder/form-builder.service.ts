@@ -30,6 +30,8 @@ import {
   CreateValidationDto,
   CreateVersionDto,
   FORM_FIELD_TYPES,
+  NUMERIC_FIELD_TYPES,
+  OPTION_FIELD_TYPES,
   ListFormsDto,
   PublishVersionDto,
   ReplaceVersionSchemaDto,
@@ -818,9 +820,7 @@ export class FormBuilderService {
         }
         fieldCodes.add(field.field_code);
         if (
-          ['radio', 'checkbox', 'dropdown', 'yes_no'].includes(
-            field.field_type,
-          ) &&
+          OPTION_FIELD_TYPES.includes(field.field_type) &&
           !field.options?.length
         ) {
           throw new BadRequestException(
@@ -829,10 +829,10 @@ export class FormBuilderService {
         }
         if (
           field.scoring?.scoring_type === 'numeric' &&
-          field.field_type !== 'number'
+          !NUMERIC_FIELD_TYPES.includes(field.field_type)
         ) {
           throw new BadRequestException(
-            `Numeric scoring can only be used with number field ${field.field_code}`,
+            `Numeric scoring can only be used with numeric field ${field.field_code}`,
           );
         }
         if (
@@ -1305,14 +1305,17 @@ export class FormBuilderService {
 
   async upsertScoring(fieldId: string, dto: UpsertScoringDto, actor: AuthUser) {
     const field = await this.ensureFieldMutable(fieldId, actor);
-    if (dto.scoring_type === 'numeric' && field.field_type !== 'number') {
+    if (
+      dto.scoring_type === 'numeric' &&
+      !NUMERIC_FIELD_TYPES.includes(field.field_type)
+    ) {
       throw new BadRequestException(
-        'Numeric scoring can only be used with number fields',
+        'Numeric scoring can only be used with numeric fields',
       );
     }
     if (
       dto.scoring_type === 'option' &&
-      !['radio', 'checkbox', 'dropdown', 'yes_no'].includes(field.field_type)
+      !OPTION_FIELD_TYPES.includes(field.field_type)
     ) {
       throw new BadRequestException(
         'Option scoring requires an option-based field',
@@ -1390,9 +1393,7 @@ export class FormBuilderService {
 
   async createOption(fieldId: string, dto: CreateOptionDto, actor: AuthUser) {
     const field = await this.ensureFieldMutable(fieldId, actor);
-    if (
-      !['radio', 'checkbox', 'dropdown', 'yes_no'].includes(field.field_type)
-    ) {
+    if (!OPTION_FIELD_TYPES.includes(field.field_type)) {
       throw new BadRequestException(
         'Options can only be added to option-based fields',
       );
@@ -1723,7 +1724,7 @@ export class FormBuilderService {
         message: 'Version must contain at least one field',
       });
     }
-    const optionTypes = new Set(['radio', 'checkbox', 'dropdown', 'yes_no']);
+    const optionTypes = new Set(OPTION_FIELD_TYPES);
     for (const field of fields) {
       const path = `fields.${field.id}`;
       if (
@@ -1978,7 +1979,7 @@ export class FormBuilderService {
     value_number?: unknown;
     value_text?: string | null;
   }) {
-    const numeric = ['min_length', 'max_length', 'min', 'max'].includes(
+    const numeric = ['min_length', 'max_length', 'min', 'max', 'step'].includes(
       dto.validation_type ?? '',
     );
     if (numeric && dto.value_number == null) {
