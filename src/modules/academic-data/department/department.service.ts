@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { nowLocal } from '../../../common/time.util';
@@ -64,6 +68,7 @@ export class DepartmentService {
     actor: AuthUser,
   ): Promise<ServiceResponse<DepartmentModel>> {
     await this.ensureFacultyExists(dto.faculty_id);
+    await this.ensureUnique(dto.faculty_id, dto.code, dto.name);
 
     const created = await this.auditLog.track(
       {
@@ -113,7 +118,22 @@ export class DepartmentService {
         })),
       },
       async () => {
-        await this.ensureExists(id);
+        const current = await this.prisma.departments.findUnique({
+          where: { id },
+          select: { faculty_id: true, code: true, name: true },
+        });
+        if (!current) {
+          throw new NotFoundException('Department not found');
+        }
+        // ย้ายคณะ → ต้องเช็กรหัส/ชื่อเดิมกับคณะใหม่ด้วย
+        const facultyChanged =
+          dto.faculty_id !== undefined && dto.faculty_id !== current.faculty_id;
+        await this.ensureUnique(
+          dto.faculty_id ?? current.faculty_id,
+          dto.code ?? (facultyChanged ? current.code : undefined),
+          dto.name ?? (facultyChanged ? current.name : undefined),
+          id,
+        );
         return this.prisma.departments.update({
           where: { id },
           data: {
@@ -197,6 +217,40 @@ export class DepartmentService {
     });
     if (!row) {
       throw new NotFoundException('Faculty not found');
+    }
+  }
+
+  /** รหัสและชื่อภาควิชาต้องไม่ซ้ำกับภาควิชาที่ active ในคณะเดียวกัน (ยกเว้นตัวเอง ตอนแก้ไข) */
+  private async ensureUnique(
+    facultyId: string,
+    code?: string,
+    name?: string,
+    excludeId?: string,
+  ): Promise<void> {
+    const scope = {
+      faculty_id: facultyId,
+      is_active: true,
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    };
+
+    if (code) {
+      const existing = await this.prisma.departments.findFirst({
+        where: { ...scope, code: { equals: code.trim(), mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException('Department code already exists');
+      }
+    }
+
+    if (name) {
+      const existing = await this.prisma.departments.findFirst({
+        where: { ...scope, name: { equals: name.trim(), mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException('Department name already exists');
+      }
     }
   }
 }

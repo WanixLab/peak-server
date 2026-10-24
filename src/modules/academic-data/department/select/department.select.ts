@@ -9,7 +9,6 @@ const facultyRefSelect = {
 
 export const departmentSelect = {
   id: true,
-  faculty_id: true,
   code: true,
   name: true,
   description: true,
