@@ -1,8 +1,20 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { nowLocal } from '../../../common/time.util';
+import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
+import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
+import { CreateAcademicTermDto } from './dto/create-academic-term.dto';
 import { ListAcademicTermsDto } from './dto/list-academic-terms.dto';
+import { SemesterInputDto } from './dto/semester-input.dto';
+import { UpdateAcademicTermDto } from './dto/update-academic-term.dto';
 import {
   AcademicTermModel,
   PagedAcademicTermModel,
@@ -10,11 +22,14 @@ import {
 import { toAcademicTermModel } from './mapper/academic-term.mapper';
 import { academicTermSelect } from './select/academic-term.select';
 
-// master data อ่านอย่างเดียว — ปีการศึกษา/ภาคเรียนตั้งค่าผ่านฐานข้อมูลโดยตรง
-// จึงไม่มี mutation และไม่ต้องบันทึก audit log ในโมดูลนี้
+// ปีการศึกษา + ภาคเรียนจัดการเป็นชุดเดียว (หน้าบ้านบันทึกพร้อมกันในฟอร์มเดียว)
+// ทุก mutation จึงเขียนทั้ง academic_years และ semesters ในทรานแซกชันเดียว
 @Injectable()
 export class AcademicTermService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLog: AuditLogService,
+  ) {}
 
   /** ปีการศึกษาที่ active พร้อมภาคเรียนของแต่ละปี เรียงปีล่าสุดขึ้นก่อน */
   async findAll(
@@ -43,6 +58,258 @@ export class AcademicTermService {
   }
 
   async findOne(id: string): Promise<ServiceResponse<AcademicTermModel>> {
+    return ServiceResponse.ok(
+      await this.getModel(id),
+      'Academic term retrieved successfully',
+    );
+  }
+
+  /** สร้างปีการศึกษาพร้อมภาคเรียน (ถ้ามี) */
+  async create(
+    dto: CreateAcademicTermDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<AcademicTermModel>> {
+    const semesters = dto.semesters ?? [];
+    this.validateSemesters(semesters);
+    await this.ensureYearAvailable(dto.year);
+
+    const created = await this.auditLog.track(
+      {
+        ...AUDIT_EVENT.ACADEMIC_TERM_CREATED,
+        description: `year=${dto.year} semesters=${semesters.length}`,
+        actor: this.actorOf(actor),
+      },
+      () => {
+        const now = nowLocal();
+        return this.prisma.academic_years.create({
+          data: {
+            year: dto.year,
+            is_active: dto.is_active ?? true,
+            created_by: actor.username,
+            created_at: now,
+            semesters: {
+              create: semesters.map((semester) => ({
+                ...this.semesterData(semester),
+                created_by: actor.username,
+                created_at: now,
+              })),
+            },
+          },
+          select: { id: true },
+        });
+      },
+      (result) => result.id,
+    );
+
+    return ServiceResponse.created(
+      await this.getModel(created.id),
+      'Academic term created successfully',
+    );
+  }
+
+  /**
+   * แก้ไขปีการศึกษา — ถ้าส่ง semesters มาจะ sync ทั้งชุด:
+   * มี id = แก้ไข, ไม่มี id = เพิ่มใหม่, ภาคเรียนเดิมที่ไม่ถูกส่งมา = soft delete
+   */
+  async update(
+    id: string,
+    dto: UpdateAcademicTermDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<AcademicTermModel>> {
+    const { semesters, ...yearData } = dto;
+    if (semesters) {
+      this.validateSemesters(semesters);
+    }
+
+    await this.auditLog.track(
+      {
+        ...AUDIT_EVENT.ACADEMIC_TERM_UPDATED,
+        entityId: id,
+        actor: this.actorOf(actor),
+        changes: [
+          ...Object.entries(yearData).map(([field, value]) => ({
+            field,
+            newValue: value == null ? null : String(value),
+          })),
+          ...(semesters
+            ? [
+                {
+                  field: 'semesters',
+                  newValue: semesters
+                    .map((s) => `${s.name}:${s.start_date}~${s.end_date}`)
+                    .join(', '),
+                },
+              ]
+            : []),
+        ],
+      },
+      async () => {
+        await this.ensureExists(id);
+        if (yearData.year !== undefined) {
+          await this.ensureYearAvailable(yearData.year, id);
+        }
+
+        const now = nowLocal();
+        const audit = { updated_at: now, updated_by: actor.username };
+
+        return this.prisma.$transaction(async (tx) => {
+          if (semesters) {
+            await this.syncSemesters(tx, id, semesters, actor, now);
+          }
+          return tx.academic_years.update({
+            where: { id },
+            data: { ...yearData, ...audit },
+            select: { id: true },
+          });
+        });
+      },
+    );
+
+    return ServiceResponse.ok(
+      await this.getModel(id),
+      'Academic term updated successfully',
+    );
+  }
+
+  /** ลบ (soft delete) ปีการศึกษา พร้อมภาคเรียนทั้งหมดของปีนั้น */
+  async remove(id: string, actor: AuthUser): Promise<ServiceResponse<null>> {
+    await this.auditLog.track(
+      {
+        ...AUDIT_EVENT.ACADEMIC_TERM_DELETED,
+        entityId: id,
+        actor: this.actorOf(actor),
+      },
+      async () => {
+        await this.ensureExists(id);
+        const data = {
+          is_active: false,
+          updated_at: nowLocal(),
+          updated_by: actor.username,
+        };
+        const [, year] = await this.prisma.$transaction([
+          this.prisma.semesters.updateMany({
+            where: { academic_year_id: id, is_active: true },
+            data,
+          }),
+          this.prisma.academic_years.update({
+            where: { id },
+            data,
+            select: { id: true },
+          }),
+        ]);
+        return year;
+      },
+    );
+
+    return ServiceResponse.empty('Academic term deleted successfully');
+  }
+
+  // ==========================================================================
+  // helpers
+  // ==========================================================================
+
+  private actorOf(actor: AuthUser) {
+    return {
+      id: actor.userId,
+      name: actor.username,
+      type: AUDIT_ACTOR_TYPE.USER,
+    };
+  }
+
+  private semesterData(semester: SemesterInputDto) {
+    return {
+      name: semester.name,
+      start_date: new Date(semester.start_date),
+      end_date: new Date(semester.end_date),
+    };
+  }
+
+  private async syncSemesters(
+    tx: Prisma.TransactionClient,
+    academicYearId: string,
+    semesters: SemesterInputDto[],
+    actor: AuthUser,
+    now: Date,
+  ): Promise<void> {
+    const existing = await tx.semesters.findMany({
+      where: { academic_year_id: academicYearId, is_active: true },
+      select: { id: true },
+    });
+    const existingIds = new Set(existing.map((row) => row.id));
+
+    const unknown = semesters.find((s) => s.id && !existingIds.has(s.id));
+    if (unknown) {
+      throw new BadRequestException(
+        `Semester ${unknown.id} does not belong to this academic term`,
+      );
+    }
+
+    const keptIds = new Set(semesters.flatMap((s) => (s.id ? [s.id] : [])));
+    const removedIds = [...existingIds].filter((sid) => !keptIds.has(sid));
+    const audit = { updated_at: now, updated_by: actor.username };
+
+    if (removedIds.length) {
+      await tx.semesters.updateMany({
+        where: { id: { in: removedIds } },
+        data: { is_active: false, ...audit },
+      });
+    }
+
+    for (const semester of semesters) {
+      if (semester.id) {
+        await tx.semesters.update({
+          where: { id: semester.id },
+          data: { ...this.semesterData(semester), ...audit },
+        });
+      } else {
+        await tx.semesters.create({
+          data: {
+            ...this.semesterData(semester),
+            academic_year_id: academicYearId,
+            created_by: actor.username,
+            created_at: now,
+          },
+        });
+      }
+    }
+  }
+
+  /** วันสิ้นสุดต้องไม่ก่อนวันเริ่ม และชื่อภาคเรียนต้องไม่ซ้ำกันในปีเดียวกัน */
+  private validateSemesters(semesters: SemesterInputDto[]): void {
+    const names = new Set<string>();
+    for (const semester of semesters) {
+      if (semester.end_date < semester.start_date) {
+        throw new BadRequestException(
+          `end_date of "${semester.name}" must not be before start_date`,
+        );
+      }
+      const name = semester.name.trim();
+      if (names.has(name)) {
+        throw new BadRequestException(`Duplicate semester "${name}"`);
+      }
+      names.add(name);
+    }
+  }
+
+  /** ปีการศึกษาต้องไม่ซ้ำกับปีที่ active อยู่ (ยกเว้นตัวเอง ตอนแก้ไข) */
+  private async ensureYearAvailable(
+    year: number,
+    excludeId?: string,
+  ): Promise<void> {
+    const row = await this.prisma.academic_years.findFirst({
+      where: {
+        year,
+        is_active: true,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (row) {
+      throw new ConflictException('Academic year already exists');
+    }
+  }
+
+  private async getModel(id: string): Promise<AcademicTermModel> {
     const row = await this.prisma.academic_years.findUnique({
       where: { id },
       select: academicTermSelect,
@@ -50,10 +317,16 @@ export class AcademicTermService {
     if (!row) {
       throw new NotFoundException('Academic term not found');
     }
+    return toAcademicTermModel(row);
+  }
 
-    return ServiceResponse.ok(
-      toAcademicTermModel(row),
-      'Academic term retrieved successfully',
-    );
+  private async ensureExists(id: string): Promise<void> {
+    const row = await this.prisma.academic_years.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!row) {
+      throw new NotFoundException('Academic term not found');
+    }
   }
 }
