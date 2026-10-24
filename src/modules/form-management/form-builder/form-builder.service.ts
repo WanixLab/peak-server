@@ -809,18 +809,6 @@ export class FormBuilderService {
   ) {
     await this.ensureVersionMutable(id, actor);
     const fieldCodes = new Set<string>();
-    const scoredFields = dto.sections.flatMap((section) =>
-      section.fields.filter((field) => field.scoring),
-    );
-    const totalWeight = scoredFields.reduce(
-      (sum, field) => sum + Number(field.scoring?.weight ?? 0),
-      0,
-    );
-    if (scoredFields.length && Math.abs(totalWeight - 100) > 0.001) {
-      throw new BadRequestException(
-        `Total active field scoring weight must equal 100 (current total: ${Number(totalWeight.toFixed(2))})`,
-      );
-    }
     for (const section of dto.sections) {
       for (const field of section.fields) {
         if (fieldCodes.has(field.field_code)) {
@@ -869,10 +857,30 @@ export class FormBuilderService {
             include: {
               form_fields: {
                 where: { is_active: true },
-                select: { id: true },
+                select: {
+                  id: true,
+                  field_code: true,
+                  rubric_criteria: {
+                    where: { is_active: true },
+                    select: { id: true },
+                  },
+                },
               },
             },
           });
+          // Every save recreates the fields, so carry rubric criteria over to
+          // the new field with the same field_code — weights live only there.
+          const criteriaByFieldCode = new Map(
+            existingSections.flatMap((section) =>
+              section.form_fields.map(
+                (field) =>
+                  [
+                    field.field_code,
+                    field.rubric_criteria.map((item) => item.id),
+                  ] as const,
+              ),
+            ),
+          );
           await this.softDeleteFieldsTx(
             tx,
             existingSections.flatMap((section) =>
@@ -966,6 +974,18 @@ export class FormBuilderService {
                     created_at: nowLocal(),
                   },
                 });
+                const criterionIds = criteriaByFieldCode.get(field.field_code);
+                if (criterionIds?.length) {
+                  await tx.rubric_criteria.updateMany({
+                    where: { id: { in: criterionIds } },
+                    data: {
+                      field_id: createdField.id,
+                      is_active: true,
+                      updated_by: actor.username,
+                      updated_at: nowLocal(),
+                    },
+                  });
+                }
               }
             }
           }
@@ -1726,23 +1746,6 @@ export class FormBuilderService {
           message: `Every option of scored field ${field.field_code} must have a score`,
         });
       }
-    }
-    const scoredFields = fields.filter(
-      (field) => field.form_field_scoring?.is_active,
-    );
-    const totalFieldScoringWeight = scoredFields.reduce(
-      (sum, field) => sum + Number(field.form_field_scoring?.weight ?? 0),
-      0,
-    );
-    if (
-      scoredFields.length > 0 &&
-      Math.abs(totalFieldScoringWeight - 100) > 0.001
-    ) {
-      issues.push({
-        code: 'FIELD_SCORING_WEIGHT_NOT_100',
-        path: 'fields.scoring.weight',
-        message: `Total active field scoring weight must equal 100 (current total: ${Number(totalFieldScoringWeight.toFixed(2))})`,
-      });
     }
     for (const rubric of version.rubrics) {
       const path = `rubrics.${rubric.id}`;
