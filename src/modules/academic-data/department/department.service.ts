@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { nowLocal } from '../../../common/time.util';
@@ -64,6 +68,7 @@ export class DepartmentService {
     actor: AuthUser,
   ): Promise<ServiceResponse<DepartmentModel>> {
     await this.ensureFacultyExists(dto.faculty_id);
+    await this.ensureUnique(dto.faculty_id, dto.code, dto.name);
 
     const created = await this.auditLog.track(
       {
@@ -101,6 +106,24 @@ export class DepartmentService {
     if (dto.faculty_id) {
       await this.ensureFacultyExists(dto.faculty_id);
     }
+    const current = await this.prisma.departments.findUnique({
+      where: { id },
+      select: { faculty_id: true, code: true, name: true, is_active: true },
+    });
+    if (!current) {
+      throw new NotFoundException('Department not found');
+    }
+    // ย้ายคณะ หรือเปิดใช้งานคืน → ต้องเช็กรหัส/ชื่อเดิมกับภาควิชาที่ active ในคณะปลายทางด้วย
+    const facultyChanged =
+      dto.faculty_id !== undefined && dto.faculty_id !== current.faculty_id;
+    const reactivating = dto.is_active === true && !current.is_active;
+    const recheck = facultyChanged || reactivating;
+    await this.ensureUnique(
+      dto.faculty_id ?? current.faculty_id,
+      dto.code ?? (recheck ? current.code : undefined),
+      dto.name ?? (recheck ? current.name : undefined),
+      id,
+    );
 
     await this.auditLog.track(
       {
@@ -112,9 +135,8 @@ export class DepartmentService {
           newValue: value == null ? null : String(value),
         })),
       },
-      async () => {
-        await this.ensureExists(id);
-        return this.prisma.departments.update({
+      () =>
+        this.prisma.departments.update({
           where: { id },
           data: {
             ...dto,
@@ -122,8 +144,7 @@ export class DepartmentService {
             updated_by: actor.username,
           },
           select: { id: true },
-        });
-      },
+        }),
     );
 
     return ServiceResponse.ok(
@@ -197,6 +218,40 @@ export class DepartmentService {
     });
     if (!row) {
       throw new NotFoundException('Faculty not found');
+    }
+  }
+
+  /** รหัสและชื่อภาควิชาต้องไม่ซ้ำกับภาควิชาที่ active ในคณะเดียวกัน (ยกเว้นตัวเอง ตอนแก้ไข) */
+  private async ensureUnique(
+    facultyId: string,
+    code?: string,
+    name?: string,
+    excludeId?: string,
+  ): Promise<void> {
+    const scope = {
+      faculty_id: facultyId,
+      is_active: true,
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    };
+
+    if (code) {
+      const existing = await this.prisma.departments.findFirst({
+        where: { ...scope, code },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException('Department code already exists');
+      }
+    }
+
+    if (name) {
+      const existing = await this.prisma.departments.findFirst({
+        where: { ...scope, name },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException('Department name already exists');
+      }
     }
   }
 }

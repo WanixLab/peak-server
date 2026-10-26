@@ -3,3 +3,4 @@
 export * from './auth.constant';
 export * from './audit.constant';
 export * from './audit-event.constant';
+export * from './permission.constant';

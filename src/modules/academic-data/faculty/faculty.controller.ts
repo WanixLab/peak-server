@@ -10,23 +10,33 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import {
   ApiPaginatedResponse,
   PaginationQueryDto,
 } from '../../../common/dto/pagination.dto';
+import { MENU_ACTION, MENU_PATH } from '../../../constants';
 import { ApiServiceResponse } from '../../../response';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
+import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { CreateFacultyDto } from './dto/create-faculty.dto';
 import { UpdateFacultyDto } from './dto/update-faculty.dto';
+import { FacultyWithDepartmentsModel } from './entity/faculty-with-departments.model';
 import { FacultyModel } from './entity/faculty.model';
+import { OrganizationSummaryModel } from './entity/organization-summary.model';
 import { FacultyService } from './faculty.service';
 
 @ApiTags('faculties')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('faculties')
 export class FacultyController {
   constructor(private readonly facultyService: FacultyService) {}
@@ -37,6 +47,30 @@ export class FacultyController {
     return this.facultyService.findAll(query);
   }
 
+  // ต้องประกาศก่อน ':id' ไม่งั้น 'with-departments' จะถูกจับเป็น id
+  @Get('with-departments')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.VIEW)
+  @ApiOperation({
+    summary: '/faculties/with-departments',
+    description:
+      'คณะทั้งหมดพร้อมภาควิชา (departments เป็น [] เมื่อคณะยังไม่มีภาควิชา)',
+  })
+  @ApiServiceResponse(FacultyWithDepartmentsModel, { isArray: true })
+  findAllWithDepartments() {
+    return this.facultyService.findAllWithDepartments();
+  }
+
+  @Get('with-departments/summary')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.VIEW)
+  @ApiOperation({
+    summary: '/faculties/with-departments/summary',
+    description: 'ยอดนักศึกษาและรายวิชารวม พร้อมยอดแยกรายภาควิชา',
+  })
+  @ApiServiceResponse(OrganizationSummaryModel)
+  summary() {
+    return this.facultyService.summary();
+  }
+
   @Get(':id')
   @ApiServiceResponse(FacultyModel)
   findOne(@Param('id', ParseUUIDPipe) id: string) {
@@ -44,12 +78,14 @@ export class FacultyController {
   }
 
   @Post()
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(FacultyModel)
   create(@Body() dto: CreateFacultyDto, @CurrentUser() actor: AuthUser) {
     return this.facultyService.create(dto, actor);
   }
 
   @Put(':id')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(FacultyModel)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -60,6 +96,7 @@ export class FacultyController {
   }
 
   @Delete(':id')
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Faculty deleted successfully' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,
