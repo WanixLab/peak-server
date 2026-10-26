@@ -10,7 +10,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
 import { MENU_ACTION, MENU_PATH } from '../../../constants';
 import { ApiServiceResponse } from '../../../response';
@@ -46,6 +51,10 @@ export class AcademicTermController {
 
   @Post()
   @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
+  @ApiOperation({
+    summary: '/academic-terms',
+    description: 'สร้างปีการศึกษาพร้อมภาคเรียน',
+  })
   @ApiServiceResponse(AcademicTermModel)
   create(@Body() dto: CreateAcademicTermDto, @CurrentUser() actor: AuthUser) {
     return this.academicTermService.create(dto, actor);
@@ -53,6 +62,11 @@ export class AcademicTermController {
 
   @Put(':id')
   @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
+  @ApiOperation({
+    summary: '/academic-terms/{id}',
+    description:
+      'แก้ไขปีการศึกษา — ไม่ส่ง semesters = คงภาคเรียนเดิม; ส่ง semesters = sync ทั้งชุด (มี id = แก้, ไม่มี id = เพิ่ม, ภาคเรียนเดิมที่ไม่ส่ง = soft delete)',
+  })
   @ApiServiceResponse(AcademicTermModel)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -64,6 +78,10 @@ export class AcademicTermController {
 
   @Delete(':id')
   @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
+  @ApiOperation({
+    summary: '/academic-terms/{id}',
+    description: 'ลบปีการศึกษาพร้อมภาคเรียนทั้งหมด (soft delete)',
+  })
   @ApiOkResponse({ description: 'Academic term deleted successfully' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,
