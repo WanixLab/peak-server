@@ -30,6 +30,8 @@ import {
   CreateValidationDto,
   CreateVersionDto,
   FORM_FIELD_TYPES,
+  NUMERIC_FIELD_TYPES,
+  OPTION_FIELD_TYPES,
   ListFormsDto,
   PublishVersionDto,
   ReplaceVersionSchemaDto,
@@ -809,18 +811,6 @@ export class FormBuilderService {
   ) {
     await this.ensureVersionMutable(id, actor);
     const fieldCodes = new Set<string>();
-    const scoredFields = dto.sections.flatMap((section) =>
-      section.fields.filter((field) => field.scoring),
-    );
-    const totalWeight = scoredFields.reduce(
-      (sum, field) => sum + Number(field.scoring?.weight ?? 0),
-      0,
-    );
-    if (scoredFields.length && Math.abs(totalWeight - 100) > 0.001) {
-      throw new BadRequestException(
-        `Total active field scoring weight must equal 100 (current total: ${Number(totalWeight.toFixed(2))})`,
-      );
-    }
     for (const section of dto.sections) {
       for (const field of section.fields) {
         if (fieldCodes.has(field.field_code)) {
@@ -830,9 +820,7 @@ export class FormBuilderService {
         }
         fieldCodes.add(field.field_code);
         if (
-          ['radio', 'checkbox', 'dropdown', 'yes_no'].includes(
-            field.field_type,
-          ) &&
+          OPTION_FIELD_TYPES.includes(field.field_type) &&
           !field.options?.length
         ) {
           throw new BadRequestException(
@@ -841,10 +829,10 @@ export class FormBuilderService {
         }
         if (
           field.scoring?.scoring_type === 'numeric' &&
-          field.field_type !== 'number'
+          !NUMERIC_FIELD_TYPES.includes(field.field_type)
         ) {
           throw new BadRequestException(
-            `Numeric scoring can only be used with number field ${field.field_code}`,
+            `Numeric scoring can only be used with numeric field ${field.field_code}`,
           );
         }
         if (
@@ -869,10 +857,30 @@ export class FormBuilderService {
             include: {
               form_fields: {
                 where: { is_active: true },
-                select: { id: true },
+                select: {
+                  id: true,
+                  field_code: true,
+                  rubric_criteria: {
+                    where: { is_active: true },
+                    select: { id: true },
+                  },
+                },
               },
             },
           });
+          // Every save recreates the fields, so carry rubric criteria over to
+          // the new field with the same field_code — weights live only there.
+          const criteriaByFieldCode = new Map(
+            existingSections.flatMap((section) =>
+              section.form_fields.map(
+                (field) =>
+                  [
+                    field.field_code,
+                    field.rubric_criteria.map((item) => item.id),
+                  ] as const,
+              ),
+            ),
+          );
           await this.softDeleteFieldsTx(
             tx,
             existingSections.flatMap((section) =>
@@ -966,6 +974,18 @@ export class FormBuilderService {
                     created_at: nowLocal(),
                   },
                 });
+                const criterionIds = criteriaByFieldCode.get(field.field_code);
+                if (criterionIds?.length) {
+                  await tx.rubric_criteria.updateMany({
+                    where: { id: { in: criterionIds } },
+                    data: {
+                      field_id: createdField.id,
+                      is_active: true,
+                      updated_by: actor.username,
+                      updated_at: nowLocal(),
+                    },
+                  });
+                }
               }
             }
           }
@@ -1285,14 +1305,17 @@ export class FormBuilderService {
 
   async upsertScoring(fieldId: string, dto: UpsertScoringDto, actor: AuthUser) {
     const field = await this.ensureFieldMutable(fieldId, actor);
-    if (dto.scoring_type === 'numeric' && field.field_type !== 'number') {
+    if (
+      dto.scoring_type === 'numeric' &&
+      !NUMERIC_FIELD_TYPES.includes(field.field_type)
+    ) {
       throw new BadRequestException(
-        'Numeric scoring can only be used with number fields',
+        'Numeric scoring can only be used with numeric fields',
       );
     }
     if (
       dto.scoring_type === 'option' &&
-      !['radio', 'checkbox', 'dropdown', 'yes_no'].includes(field.field_type)
+      !OPTION_FIELD_TYPES.includes(field.field_type)
     ) {
       throw new BadRequestException(
         'Option scoring requires an option-based field',
@@ -1370,9 +1393,7 @@ export class FormBuilderService {
 
   async createOption(fieldId: string, dto: CreateOptionDto, actor: AuthUser) {
     const field = await this.ensureFieldMutable(fieldId, actor);
-    if (
-      !['radio', 'checkbox', 'dropdown', 'yes_no'].includes(field.field_type)
-    ) {
+    if (!OPTION_FIELD_TYPES.includes(field.field_type)) {
       throw new BadRequestException(
         'Options can only be added to option-based fields',
       );
@@ -1703,7 +1724,7 @@ export class FormBuilderService {
         message: 'Version must contain at least one field',
       });
     }
-    const optionTypes = new Set(['radio', 'checkbox', 'dropdown', 'yes_no']);
+    const optionTypes = new Set(OPTION_FIELD_TYPES);
     for (const field of fields) {
       const path = `fields.${field.id}`;
       if (
@@ -1726,23 +1747,6 @@ export class FormBuilderService {
           message: `Every option of scored field ${field.field_code} must have a score`,
         });
       }
-    }
-    const scoredFields = fields.filter(
-      (field) => field.form_field_scoring?.is_active,
-    );
-    const totalFieldScoringWeight = scoredFields.reduce(
-      (sum, field) => sum + Number(field.form_field_scoring?.weight ?? 0),
-      0,
-    );
-    if (
-      scoredFields.length > 0 &&
-      Math.abs(totalFieldScoringWeight - 100) > 0.001
-    ) {
-      issues.push({
-        code: 'FIELD_SCORING_WEIGHT_NOT_100',
-        path: 'fields.scoring.weight',
-        message: `Total active field scoring weight must equal 100 (current total: ${Number(totalFieldScoringWeight.toFixed(2))})`,
-      });
     }
     for (const rubric of version.rubrics) {
       const path = `rubrics.${rubric.id}`;
@@ -1975,7 +1979,7 @@ export class FormBuilderService {
     value_number?: unknown;
     value_text?: string | null;
   }) {
-    const numeric = ['min_length', 'max_length', 'min', 'max'].includes(
+    const numeric = ['min_length', 'max_length', 'min', 'max', 'step'].includes(
       dto.validation_type ?? '',
     );
     if (numeric && dto.value_number == null) {
