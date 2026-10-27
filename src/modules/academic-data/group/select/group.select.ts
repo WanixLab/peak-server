@@ -33,3 +33,25 @@ export const groupMemberSelect = {
 export type GroupMemberRow = Prisma.group_membersGetPayload<{
   select: typeof groupMemberSelect;
 }>;
+
+// สมาชิกของกลุ่มในรายวิชาหนึ่ง — แนบโปรไฟล์นักศึกษาของบัญชีมาด้วย (ถ้ามี)
+export const groupCourseMemberSelect = {
+  id: true,
+  position: true,
+  users: {
+    select: {
+      id: true,
+      username: true,
+      name: true,
+      email: true,
+      students: {
+        select: { id: true, student_code: true, name: true, is_active: true },
+      },
+    },
+  },
+  user_types: { select: { id: true, code: true, name: true } },
+} satisfies Prisma.group_membersSelect;
+
+export type GroupCourseMemberRow = Prisma.group_membersGetPayload<{
+  select: typeof groupCourseMemberSelect;
+}>;
