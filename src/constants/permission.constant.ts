@@ -18,5 +18,6 @@ export type MenuAction = (typeof MENU_ACTION)[keyof typeof MENU_ACTION];
  */
 export const MENU_PATH = {
   ACADEMIC_TERM: '/academic-data/academic-period',
+  COURSE: '/academic-data/courses',
   ORGANIZATION: '/academic-data/organization',
 } as const;

@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
+import { COURSE_ASSESSMENT_TYPES } from '../dto/create-course.dto';
 
 // อ้างอิงแบบย่อ — แนบไว้ในผลลัพธ์ของรายวิชา (module นี้ไม่ผูกกับ module อื่นโดยตรง)
 export class CourseRefModel {
@@ -17,7 +18,10 @@ export class CourseModel {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ type: CourseRefModel })
+  @ApiProperty({
+    type: CourseRefModel,
+    description: 'สาขา/ภาควิชาที่รับผิดชอบรายวิชา',
+  })
   department!: CourseRefModel;
 
   @ApiProperty({ type: CourseRefModel })
@@ -32,7 +36,10 @@ export class CourseModel {
   @ApiProperty({ nullable: true })
   description!: string | null;
 
-  @ApiProperty({ description: 'รูปแบบการประเมินของรายวิชา' })
+  @ApiProperty({
+    enum: COURSE_ASSESSMENT_TYPES,
+    description: 'รูปแบบการประเมินของรายวิชา',
+  })
   assessment_type!: string;
 
   @ApiProperty()
