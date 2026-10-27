@@ -22,7 +22,7 @@ export class AcademicTermModel {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ description: 'ปีการศึกษา (พ.ศ.)' })
+  @ApiProperty({ description: 'ปีการศึกษา (ค.ศ.)' })
   year!: number;
 
   @ApiProperty({ type: SemesterModel, isArray: true })
