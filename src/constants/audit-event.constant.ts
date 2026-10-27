@@ -187,6 +187,30 @@ export const AUDIT_EVENT = {
     actionType: AUDIT_ACTION_TYPE.DELETE,
     entityType: 'academic_term',
   },
+  COURSE_CREATED: {
+    eventCode: 'COURSE_CREATED',
+    eventName: 'Create course',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.CREATE,
+    entityType: 'course',
+  },
+  COURSE_UPDATED: {
+    eventCode: 'COURSE_UPDATED',
+    eventName: 'Update course',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'course',
+  },
+  COURSE_DELETED: {
+    eventCode: 'COURSE_DELETED',
+    eventName: 'Delete course',
+    moduleCode: 'ACADEMIC_DATA',
+    moduleName: AUDIT_MODULE.ACADEMIC_DATA,
+    actionType: AUDIT_ACTION_TYPE.DELETE,
+    entityType: 'course',
+  },
 } as const satisfies Record<string, AuditEventDef>;
 
 export type AuditEventKey = keyof typeof AUDIT_EVENT;

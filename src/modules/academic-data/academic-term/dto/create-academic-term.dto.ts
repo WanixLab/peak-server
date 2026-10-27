@@ -12,11 +12,11 @@ import {
 import { SemesterInputDto } from './semester-input.dto';
 
 export class CreateAcademicTermDto {
-  @ApiProperty({ example: 2569, description: 'ปีการศึกษา (พ.ศ.)' })
+  @ApiProperty({ example: 2026, description: 'ปีการศึกษา (ค.ศ.)' })
   @Type(() => Number)
   @IsInt()
-  @Min(2400)
-  @Max(2800)
+  @Min(1900)
+  @Max(2300)
   year!: number;
 
   @ApiPropertyOptional({

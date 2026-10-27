@@ -310,36 +310,6 @@ export class AcademicTermService {
       }
       names.add(name);
     }
-    this.ensureNoOverlap(semesters);
-  }
-
-  /**
-   * ช่วงวันที่ของแต่ละภาคเรียนในปีเดียวกันต้องไม่ทับกัน (นับวันเริ่ม/วันสิ้นสุดรวมด้วย
-   * จึงห้ามวันสิ้นสุดของภาคหนึ่งตรงกับวันเริ่มของอีกภาค) — เรียงตามวันเริ่มแล้วเทียบคู่ติดกัน
-   */
-  private ensureNoOverlap(semesters: SemesterInputDto[]): void {
-    const sorted = [...semesters].sort((a, b) =>
-      a.start_date.localeCompare(b.start_date),
-    );
-    for (let i = 1; i < sorted.length; i++) {
-      const previous = sorted[i - 1];
-      const current = sorted[i];
-      if (current.start_date <= previous.end_date) {
-        const currentName = current.name.trim();
-        const previousName = previous.name.trim();
-        throw new BadRequestException(
-          `ช่วงวันที่ของ "${currentName}" ทับกับ "${previousName}" ` +
-            `(${previousName} สิ้นสุดวันที่ ${this.toThaiDate(previous.end_date)}) ` +
-            `กรุณาเลือกวันเริ่มของ "${currentName}" หลังวันที่ ${this.toThaiDate(previous.end_date)}`,
-        );
-      }
-    }
-  }
-
-  /** YYYY-MM-DD → DD/MM/พ.ศ. สำหรับข้อความที่แสดงให้ผู้ใช้อ่าน */
-  private toThaiDate(date: string): string {
-    const [year, month, day] = date.split('-');
-    return `${day}/${month}/${Number(year) + 543}`;
   }
 
   /** ปีการศึกษาต้องไม่ซ้ำกับปีที่ active อยู่ (ยกเว้นตัวเอง ตอนแก้ไข) */
