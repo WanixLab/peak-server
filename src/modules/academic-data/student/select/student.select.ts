@@ -13,7 +13,7 @@ const statusRefSelect = {
   name: true,
 } satisfies Prisma.statusesSelect;
 
-const userRefSelect = {
+export const userRefSelect = {
   id: true,
   username: true,
   name: true,
@@ -35,7 +35,26 @@ export const studentSelect = {
   updated_at: true,
   departments: { select: departmentRefSelect },
   statuses: { select: statusRefSelect },
-  users: { select: userRefSelect },
+  users: {
+    select: {
+      ...userRefSelect,
+      // กลุ่มที่บัญชีนี้สังกัด (ผ่าน group_members) — แหล่งเดียวกับหน้ากลุ่ม/ทีม
+      group_members: {
+        where: {
+          is_active: true,
+          groups: { is_active: true },
+          courses: { is_active: true },
+        },
+        select: {
+          position: true,
+          groups: { select: { id: true, name: true } },
+          courses: { select: { id: true, course_code: true, name: true } },
+          user_types: { select: { code: true, name: true } },
+        },
+        orderBy: { created_at: 'asc' },
+      },
+    },
+  },
 } satisfies Prisma.studentsSelect;
 
 export type StudentRow = Prisma.studentsGetPayload<{
