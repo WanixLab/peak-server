@@ -91,3 +91,47 @@ export class GroupMemberModel {
 }
 
 export class PagedGroupMemberModel extends PagedResult(GroupMemberModel) {}
+
+// ---------------------------------------------------------------------------
+// กลุ่มพร้อมสมาชิกในรายวิชาหนึ่ง (GET /groups/by-course/:courseId)
+// ---------------------------------------------------------------------------
+
+export class GroupMemberStudentModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  student_code!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
+export class GroupCourseMemberModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ type: GroupMemberUserModel })
+  user!: GroupMemberUserModel;
+
+  @ApiProperty({
+    type: GroupMemberStudentModel,
+    nullable: true,
+    description: 'โปรไฟล์นักศึกษาของบัญชีนี้ — null เมื่อบัญชีไม่ใช่นักศึกษา',
+  })
+  student!: GroupMemberStudentModel | null;
+
+  @ApiProperty({ type: GroupMemberRefModel, description: 'บทบาทในกลุ่ม' })
+  role!: GroupMemberRefModel;
+
+  @ApiProperty({ nullable: true })
+  position!: string | null;
+}
+
+export class GroupWithMembersModel extends GroupModel {
+  @ApiProperty({ type: GroupMemberRefModel, description: 'รายวิชาที่สังกัด' })
+  course!: GroupMemberRefModel;
+
+  @ApiProperty({ type: [GroupCourseMemberModel] })
+  members!: GroupCourseMemberModel[];
+}
