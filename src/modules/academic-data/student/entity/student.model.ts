@@ -28,6 +28,35 @@ export class StudentUserRefModel {
   email!: string;
 }
 
+export class StudentGroupRoleModel {
+  @ApiProperty({ example: 'MEMBER' })
+  code!: string;
+
+  @ApiProperty({ example: 'สมาชิกกลุ่ม' })
+  name!: string;
+}
+
+// กลุ่มที่นักศึกษาสังกัด 1 รายการต่อ 1 รายวิชา (กลุ่มเดียวกันอาจอยู่หลายวิชา)
+export class StudentGroupModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({
+    type: StudentRefModel,
+    description: 'รายวิชา (code = course_code)',
+  })
+  course!: StudentRefModel;
+
+  @ApiProperty({ type: StudentGroupRoleModel, description: 'บทบาทในกลุ่ม' })
+  role!: StudentGroupRoleModel;
+
+  @ApiProperty({ type: String, nullable: true })
+  position!: string | null;
+}
+
 export class StudentModel {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -41,13 +70,19 @@ export class StudentModel {
   @ApiProperty({ type: StudentRefModel })
   status!: StudentRefModel;
 
+  @ApiProperty({
+    type: [StudentGroupModel],
+    description: 'กลุ่มที่สังกัดในแต่ละรายวิชา — array ว่าง = ยังไม่มีกลุ่ม',
+  })
+  groups!: StudentGroupModel[];
+
   @ApiProperty()
   student_code!: string;
 
   @ApiProperty()
   name!: string;
 
-  @ApiProperty({ description: 'ปีที่เข้าศึกษา (พ.ศ.)' })
+  @ApiProperty({ description: 'ปีที่เข้าศึกษา (ค.ศ.)' })
   admission_year!: number;
 
   @ApiProperty()

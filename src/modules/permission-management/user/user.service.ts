@@ -18,6 +18,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { RefModel, UserModel } from './entity/user.model';
 import { toUserModel } from './mapper/user.mapper';
 import { userSelect } from './select/user.select';
+import { deactivateStudentOfUser } from '../../academic-data/student/student-cascade';
 
 const BCRYPT_SALT_ROUNDS = 10;
 
@@ -224,14 +225,15 @@ export class UserService {
       },
       async () => {
         await this.ensureExists(id);
-        return this.prisma.user.update({
-          where: { id },
-          data: {
-            is_active: false,
-            updated_at: nowLocal(),
-            updated_by: actor.username,
-          },
-          select: userSelect,
+        // ลบบัญชีแล้วนักศึกษาที่ผูกอยู่ (และสมาชิกกลุ่ม) ต้องหายจากหน้านักศึกษา/กลุ่มด้วย
+        return this.prisma.$transaction(async (tx) => {
+          const audit = { updated_at: nowLocal(), updated_by: actor.username };
+          await deactivateStudentOfUser(tx, id, audit);
+          return tx.user.update({
+            where: { id },
+            data: { is_active: false, ...audit },
+            select: userSelect,
+          });
         });
       },
     );

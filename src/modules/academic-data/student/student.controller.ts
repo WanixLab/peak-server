@@ -1,25 +1,72 @@
 import {
+  BadRequestException,
+  Body,
+  Header,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
+  Post,
+  Put,
   Query,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOkResponse,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
-import { ApiServiceResponse } from '../../../response';
+import { MENU_ACTION, MENU_PATH } from '../../../constants';
+import { ApiServiceResponse, ServiceResponse } from '../../../response';
+import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
+import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
+import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
+import { CreateStudentDto } from './dto/create-student.dto';
+import { CreateStudentWithAccountDto } from './dto/create-student-with-account.dto';
+import { ListStudentUsersDto } from './dto/list-student-users.dto';
+import {
+  ImportStudentRowDto,
+  ImportStudentsDto,
+} from './dto/import-students.dto';
 import { ListStudentsDto } from './dto/list-students.dto';
-import { StudentModel } from './entity/student.model';
+import { UpdateStudentDto } from './dto/update-student.dto';
+import { StudentModel, StudentUserRefModel } from './entity/student.model';
+import { StudentImportResultModel } from './entity/student-import.model';
+import { ImportResultFileDto } from './dto/import-result-file.dto';
+import { parseStudentImportFile } from './student-import-parser';
+import { buildStudentImportResultFile } from './student-import-result-file';
+import { StudentImportService } from './student-import.service';
 import { StudentService } from './student.service';
+
+/** ไฟล์นำเข้าไม่เกิน 5 MB — ตรงกับที่เขียนไว้ในเทมเพลต */
+const IMPORT_FILE_MAX_BYTES = 5 * 1024 * 1024;
+
+/** ฟิลด์ที่ใช้จากไฟล์ที่ multer รับมา (โปรเจกต์ไม่ได้ติดตั้ง @types/multer) */
+interface UploadedXlsx {
+  originalname: string;
+  buffer: Buffer;
+}
 
 @ApiTags('students')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('students')
 export class StudentController {
-  constructor(private readonly studentService: StudentService) {}
+  constructor(
+    private readonly studentService: StudentService,
+    private readonly studentImportService: StudentImportService,
+  ) {}
 
   @Get()
   @ApiPaginatedResponse(StudentModel)
@@ -27,9 +74,142 @@ export class StudentController {
     return this.studentService.findAll(query);
   }
 
+  // ต้องอยู่ก่อน :id ไม่งั้น "student-users" จะถูกจับเป็น id
+  // บัญชีประเภท STUDENT ที่ยังไม่ผูกกับนักศึกษา — ใช้ใน dropdown ค้นหาบัญชีหน้าเพิ่มนักศึกษา
+  @Get('student-users')
+  @ApiServiceResponse(StudentUserRefModel, { isArray: true })
+  findStudentUsers(@Query() query: ListStudentUsersDto) {
+    return this.studentService.findStudentUsers(query);
+  }
+
   @Get(':id')
   @ApiServiceResponse(StudentModel)
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.studentService.findOne(id);
+  }
+
+  @Post()
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(StudentModel)
+  create(@Body() dto: CreateStudentDto, @CurrentUser() actor: AuthUser) {
+    return this.studentService.create(dto, actor);
+  }
+
+  @Post('with-account')
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(StudentModel)
+  createWithAccount(
+    @Body() dto: CreateStudentWithAccountDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.studentService.createWithAccount(dto, actor);
+  }
+
+  // เทมเพลตสร้างใหม่ทุกครั้งจากข้อมูลจริง (รหัสสาขาล่าสุด)
+  @Get('import/template')
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @ApiOkResponse({ description: 'Student import template (.xlsx)' })
+  @Header(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="student-import-template.xlsx"',
+  )
+  async downloadTemplate() {
+    return new StreamableFile(await this.studentImportService.template());
+  }
+
+  /**
+   * อ่านไฟล์ .xlsx ที่อัปโหลด → แถวข้อมูล (ยังไม่ตรวจ/ไม่บันทึก)
+   * ให้ server อ่านแทน browser เพราะไฟล์ที่ผ่าน Google Sheets/Numbers มักมีเซลล์แบบที่ตัวอ่านฝั่ง client ไม่รองรับ
+   */
+  @Post('import/parse')
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { file: { type: 'string', format: 'binary' } },
+      required: ['file'],
+    },
+  })
+  @ApiServiceResponse(ImportStudentRowDto, { isArray: true })
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: IMPORT_FILE_MAX_BYTES } }),
+  )
+  async parseImport(@UploadedFile() file?: UploadedXlsx) {
+    if (!file) throw new BadRequestException('กรุณาเลือกไฟล์ .xlsx');
+    if (!file.originalname.toLowerCase().endsWith('.xlsx')) {
+      throw new BadRequestException('รองรับไฟล์ .xlsx เท่านั้น');
+    }
+    return ServiceResponse.ok(
+      await parseStudentImportFile(file.buffer),
+      'Student import file parsed',
+    );
+  }
+
+  /**
+   * ไฟล์ผลการนำเข้า (.xlsx) โทนสีเดียวกับเทมเพลต — หน้าบ้านส่งผลจาก POST /students/import กลับมา
+   * ไม่บันทึกอะไร (รหัสผ่านชั่วคราวผ่านมาเพื่อจัดรูปแบบเท่านั้น)
+   */
+  @Post('import/result-file')
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @ApiOkResponse({ description: 'Student import result (.xlsx)' })
+  @Header(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="student-import-result.xlsx"',
+  )
+  @Header('Cache-Control', 'no-store')
+  async downloadImportResult(@Body() dto: ImportResultFileDto) {
+    return new StreamableFile(
+      await buildStudentImportResultFile(dto.rows, new Date()),
+    );
+  }
+
+  // นำเข้าจากไฟล์ — ตรวจก่อน (validate) แล้วค่อยยืนยันบันทึก (import)
+  @Post('import/validate')
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(StudentImportResultModel)
+  validateImport(@Body() dto: ImportStudentsDto) {
+    return this.studentImportService.validate(dto.rows);
+  }
+
+  @Post('import')
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(StudentImportResultModel)
+  import(@Body() dto: ImportStudentsDto, @CurrentUser() actor: AuthUser) {
+    return this.studentImportService.import(dto.rows, actor);
+  }
+
+  @Put(':id')
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(StudentModel)
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateStudentDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.studentService.update(id, dto, actor);
+  }
+
+  @Delete(':id')
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @ApiOkResponse({ description: 'Student deleted successfully' })
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.studentService.remove(id, actor);
   }
 }

@@ -1,5 +1,15 @@
-import { GroupMemberModel, GroupModel } from '../entity/group.model';
-import { GroupMemberRow, GroupRow } from '../select/group.select';
+import {
+  GroupCourseMemberModel,
+  GroupMemberModel,
+  GroupMemberRefModel,
+  GroupModel,
+  GroupWithMembersModel,
+} from '../entity/group.model';
+import {
+  GroupCourseMemberRow,
+  GroupMemberRow,
+  GroupRow,
+} from '../select/group.select';
 
 export function toGroupModel(row: GroupRow): GroupModel {
   return {
@@ -31,5 +41,37 @@ export function toGroupMemberModel(row: GroupMemberRow): GroupMemberModel {
     created_at: row.created_at,
     updated_by: row.updated_by,
     updated_at: row.updated_at,
+  };
+}
+
+export function toGroupCourseMemberModel(
+  row: GroupCourseMemberRow,
+): GroupCourseMemberModel {
+  const { students, ...user } = row.users;
+  return {
+    id: row.id,
+    user,
+    student:
+      students && students.is_active
+        ? {
+            id: students.id,
+            student_code: students.student_code,
+            name: students.name,
+          }
+        : null,
+    role: row.user_types,
+    position: row.position,
+  };
+}
+
+export function toGroupWithMembersModel(
+  row: GroupRow,
+  course: GroupMemberRefModel,
+  members: GroupCourseMemberRow[],
+): GroupWithMembersModel {
+  return {
+    ...toGroupModel(row),
+    course,
+    members: members.map(toGroupCourseMemberModel),
   };
 }
