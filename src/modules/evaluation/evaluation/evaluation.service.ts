@@ -10,12 +10,20 @@ import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 import { FormBuilderService } from '../../form-management/form-builder/form-builder.service';
+import { ListEvaluationHistoryDto } from './dto/list-evaluation-history.dto';
 import { SaveMyEvaluationResponseDto } from './dto/save-my-evaluation-response.dto';
+import { EvaluationHistoryModel } from './entity/evaluation-history.model';
 import {
   MyEvaluationsModel,
   MyEvaluationTaskModel,
 } from './entity/my-evaluation.model';
+import { toEvaluationHistoryItem } from './mapper/evaluation-history.mapper';
 import { toMyEvaluationTask } from './mapper/my-evaluation.mapper';
+import {
+  historySummarySelect,
+  historyTaskSelect,
+  historyWhere,
+} from './select/evaluation-history.select';
 import {
   myTaskSelect,
   myTaskWhere,
@@ -37,6 +45,50 @@ export class EvaluationService {
     private readonly auditLog: AuditLogService,
     private readonly formBuilder: FormBuilderService,
   ) {}
+
+  /**
+   * ประวัติการประเมินที่ส่งแล้ว (เรียงล่าสุดก่อน) + แบ่งหน้า/ค้นหา/กรอง + ตัวเลขสรุปตามตัวกรอง
+   * ผู้ใช้ทั่วไปเห็นเฉพาะที่ตัวเองส่ง ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) เห็นทั้งหมด
+   */
+  async findHistory(
+    query: ListEvaluationHistoryDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<EvaluationHistoryModel>> {
+    const seesAll = await this.seesAllTasks(actor.userId);
+    const where = historyWhere(query, seesAll ? undefined : actor.userId);
+
+    const [rows, total_count, all] = await Promise.all([
+      this.prisma.evaluation_tasks.findMany({
+        where,
+        select: historyTaskSelect,
+        orderBy: [{ completed_at: 'desc' }, { created_at: 'desc' }],
+        skip: query.page * query.page_size,
+        take: query.page_size,
+      }),
+      this.prisma.evaluation_tasks.count({ where }),
+      this.prisma.evaluation_tasks.findMany({
+        where,
+        select: historySummarySelect,
+      }),
+    ]);
+
+    const matches = all.map((row) => row.assignment_matches);
+    return ServiceResponse.ok(
+      {
+        items: rows.map((row) => toEvaluationHistoryItem(row, actor.userId)),
+        total_count,
+        summary: {
+          total: total_count,
+          assignments: new Set(matches.map((m) => m.assignment_id)).size,
+          targets: new Set(matches.map((m) => m.assignment_target_id)).size,
+          evaluators: new Set(
+            matches.map((m) => m.assignment_evaluators.user_id),
+          ).size,
+        },
+      },
+      'Evaluation history retrieved successfully',
+    );
+  }
 
   /**
    * งานที่ผู้ใช้ต้องประเมิน + schema ของแบบฟอร์มที่งานเหล่านั้นใช้
