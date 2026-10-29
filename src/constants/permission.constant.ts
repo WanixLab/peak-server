@@ -21,6 +21,7 @@ export const MENU_PATH = {
   COURSE: '/academic-data/courses',
   EVALUATION_ASSIGNMENT: '/evaluation/assignment',
   GROUP: '/academic-data/groups',
+  MY_EVALUATIONS: '/evaluation/my-evaluations',
   ORGANIZATION: '/academic-data/organization',
   STUDENT: '/academic-data/students',
 } as const;

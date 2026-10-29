@@ -292,6 +292,14 @@ export const AUDIT_EVENT = {
     actionType: AUDIT_ACTION_TYPE.DELETE,
     entityType: 'evaluation_assignment',
   },
+  EVALUATION_RESPONSE_SUBMITTED: {
+    eventCode: 'EVALUATION_RESPONSE_SUBMITTED',
+    eventName: 'Submit evaluation response',
+    moduleCode: 'EVALUATION',
+    moduleName: AUDIT_MODULE.EVALUATION,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'evaluation_task',
+  },
 } as const satisfies Record<string, AuditEventDef>;
 
 export type AuditEventKey = keyof typeof AUDIT_EVENT;
