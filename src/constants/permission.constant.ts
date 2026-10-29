@@ -20,6 +20,7 @@ export const MENU_PATH = {
   ACADEMIC_TERM: '/academic-data/academic-period',
   COURSE: '/academic-data/courses',
   EVALUATION_ASSIGNMENT: '/evaluation/assignment',
+  EVALUATION_HISTORY: '/evaluation/history',
   GROUP: '/academic-data/groups',
   MY_EVALUATIONS: '/evaluation/my-evaluations',
   ORGANIZATION: '/academic-data/organization',

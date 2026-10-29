@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -15,7 +16,9 @@ import type { AuthUser } from '../../authentication/auth/decorators/current-user
 import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
+import { ListEvaluationHistoryDto } from './dto/list-evaluation-history.dto';
 import { SaveMyEvaluationResponseDto } from './dto/save-my-evaluation-response.dto';
+import { EvaluationHistoryModel } from './entity/evaluation-history.model';
 import {
   MyEvaluationsModel,
   MyEvaluationTaskModel,
@@ -28,6 +31,17 @@ import { EvaluationService } from './evaluation.service';
 @Controller('evaluation')
 export class EvaluationController {
   constructor(private readonly evaluationService: EvaluationService) {}
+
+  /** ประวัติการประเมินที่ส่งแล้ว (ผู้ดูแลระบบเห็นทั้งหมด) — หน้า evaluation/history */
+  @Get('history')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_HISTORY, MENU_ACTION.VIEW)
+  @ApiServiceResponse(EvaluationHistoryModel)
+  findHistory(
+    @Query() query: ListEvaluationHistoryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.evaluationService.findHistory(query, actor);
+  }
 
   /** งานประเมินของผู้ใช้ที่ login อยู่ (ผู้ดูแลระบบเห็นทุกงาน) — หน้า evaluation/my-evaluations */
   @Get('my-tasks')
