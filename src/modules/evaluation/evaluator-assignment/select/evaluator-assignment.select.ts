@@ -1,0 +1,136 @@
+import { Prisma } from '@prisma/client';
+
+/** สถานะของ form version ที่เผยแพร่แล้ว (ตรงกับ form-builder) */
+export const PUBLISHED_VERSION_CODES = ['PUBLISHED', 'ACTIVE'];
+/** เกณฑ์ที่ใช้งานได้ — ไม่รวมฉบับร่าง */
+export const USABLE_RUBRIC_CODES = ['ACTIVE'];
+
+export const publishedVersionWhere = {
+  is_active: true,
+  statuses: { code: { in: PUBLISHED_VERSION_CODES }, is_active: true },
+} satisfies Prisma.form_versionsWhereInput;
+
+export const usableRubricWhere = {
+  is_active: true,
+  statuses: { code: { in: USABLE_RUBRIC_CODES }, is_active: true },
+} satisfies Prisma.rubricsWhereInput;
+
+const criterionSelect = {
+  id: true,
+  label: true,
+  field_id: true,
+} satisfies Prisma.rubric_criteriaSelect;
+
+export const assignmentFormOptionSelect = {
+  id: true,
+  name: true,
+  form_versions: {
+    where: publishedVersionWhere,
+    orderBy: { version_no: 'desc' },
+    take: 1,
+    select: {
+      id: true,
+      form_sections: {
+        where: { is_active: true },
+        select: {
+          form_fields: {
+            where: {
+              is_active: true,
+              form_field_scoring: { is: { is_active: true } },
+            },
+            select: { id: true },
+          },
+        },
+      },
+      rubrics: {
+        where: usableRubricWhere,
+        orderBy: { created_at: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          formula_type: true,
+          pass_threshold: true,
+          rubric_criteria: {
+            where: { is_active: true },
+            orderBy: { sort_order: 'asc' },
+            select: criterionSelect,
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.formsSelect;
+
+export type AssignmentFormOptionRow = Prisma.formsGetPayload<{
+  select: typeof assignmentFormOptionSelect;
+}>;
+
+/** สถานะของงานประเมินที่นับว่า "ส่งแล้ว" */
+export const SUBMITTED_TASK_CODES = ['SUBMITTED', 'APPROVED'];
+
+export const evaluatorAssignmentSelect = {
+  id: true,
+  title: true,
+  description: true,
+  evaluation_type: true,
+  start_at: true,
+  due_at: true,
+  is_anonymous: true,
+  can_resubmit: true,
+  max_attempts: true,
+  courses: { select: { id: true, course_code: true, name: true } },
+  form_versions: {
+    select: { forms: { select: { id: true, name: true } } },
+  },
+  assignment_evaluators: {
+    where: { is_active: true },
+    orderBy: { created_at: 'asc' },
+    select: {
+      user_id: true,
+      users: { select: { name: true } },
+      assignment_evaluator_criteria: {
+        where: { is_active: true },
+        select: {
+          rubric_criteria: {
+            select: {
+              label: true,
+              sort_order: true,
+              rubrics: {
+                select: {
+                  id: true,
+                  name: true,
+                  formula_type: true,
+                  pass_threshold: true,
+                  _count: {
+                    select: { rubric_criteria: { where: { is_active: true } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  assignment_targets: {
+    where: { is_active: true },
+    orderBy: { created_at: 'asc' },
+    select: {
+      target_type: true,
+      students: { select: { id: true, name: true, student_code: true } },
+      groups: { select: { id: true, name: true } },
+    },
+  },
+  assignment_matches: {
+    where: { is_active: true },
+    select: {
+      evaluation_tasks: {
+        select: { is_active: true, statuses: { select: { code: true } } },
+      },
+    },
+  },
+} satisfies Prisma.evaluation_assignmentsSelect;
+
+export type EvaluatorAssignmentRow = Prisma.evaluation_assignmentsGetPayload<{
+  select: typeof evaluatorAssignmentSelect;
+}>;

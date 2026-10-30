@@ -1,0 +1,90 @@
+import { Prisma } from '@prisma/client';
+
+/**
+ * งานประเมินที่ยัง active ทั้งสาย — ส่ง userId เพื่อเอาเฉพาะงานที่ผู้ใช้คนนั้นเป็นผู้ประเมิน
+ * (ไม่ส่ง = ทุกงาน สำหรับผู้ดูแลระบบ)
+ */
+export function myTaskWhere(userId?: string) {
+  return {
+    is_active: true,
+    assignment_matches: {
+      is_active: true,
+      assignment_evaluators: {
+        is_active: true,
+        ...(userId ? { user_id: userId } : {}),
+      },
+      evaluation_assignments: { is_active: true },
+    },
+  } satisfies Prisma.evaluation_tasksWhereInput;
+}
+
+export const myTaskSelect = {
+  id: true,
+  assignment_match_id: true,
+  assignment_matches: {
+    select: {
+      assignment_evaluators: {
+        select: {
+          user_id: true,
+          users: { select: { name: true } },
+          assignment_evaluator_criteria: {
+            where: { is_active: true },
+            select: {
+              rubric_criteria: { select: { rubric_id: true, field_id: true } },
+            },
+          },
+        },
+      },
+      assignment_targets: {
+        select: {
+          target_type: true,
+          students: { select: { student_code: true, name: true } },
+          groups: { select: { name: true } },
+        },
+      },
+      evaluation_assignments: {
+        select: {
+          id: true,
+          title: true,
+          evaluation_type: true,
+          start_at: true,
+          due_at: true,
+          can_resubmit: true,
+          max_attempts: true,
+          form_version_id: true,
+          courses: { select: { course_code: true, name: true } },
+          form_versions: { select: { id: true, name: true, version_no: true } },
+        },
+      },
+    },
+  },
+  evaluation_responses: {
+    where: { is_active: true },
+    orderBy: { attempt_no: 'desc' },
+    take: 1,
+    select: {
+      id: true,
+      attempt_no: true,
+      submitted_at: true,
+      created_at: true,
+      updated_at: true,
+      evaluation_response_values: {
+        where: { is_active: true },
+        select: {
+          field_id: true,
+          value_text: true,
+          value_number: true,
+          value_boolean: true,
+          evaluation_response_options: {
+            where: { is_active: true },
+            select: { option_id: true },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.evaluation_tasksSelect;
+
+export type MyTaskRow = Prisma.evaluation_tasksGetPayload<{
+  select: typeof myTaskSelect;
+}>;

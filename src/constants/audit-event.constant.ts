@@ -13,6 +13,7 @@ export const AUDIT_MODULE = {
   USER: 'User Management',
   GROUP_PERMISSION: 'Group Permission',
   ACADEMIC_DATA: 'Academic Data',
+  EVALUATION: 'Evaluation',
 } as const;
 export type AuditModuleCode = keyof typeof AUDIT_MODULE;
 
@@ -266,6 +267,38 @@ export const AUDIT_EVENT = {
     moduleName: AUDIT_MODULE.ACADEMIC_DATA,
     actionType: AUDIT_ACTION_TYPE.DELETE,
     entityType: 'group',
+  },
+  EVALUATION_ASSIGNMENT_CREATED: {
+    eventCode: 'EVALUATION_ASSIGNMENT_CREATED',
+    eventName: 'Create evaluation assignment',
+    moduleCode: 'EVALUATION',
+    moduleName: AUDIT_MODULE.EVALUATION,
+    actionType: AUDIT_ACTION_TYPE.CREATE,
+    entityType: 'evaluation_assignment',
+  },
+  EVALUATION_ASSIGNMENT_UPDATED: {
+    eventCode: 'EVALUATION_ASSIGNMENT_UPDATED',
+    eventName: 'Update evaluation assignment',
+    moduleCode: 'EVALUATION',
+    moduleName: AUDIT_MODULE.EVALUATION,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'evaluation_assignment',
+  },
+  EVALUATION_ASSIGNMENT_DELETED: {
+    eventCode: 'EVALUATION_ASSIGNMENT_DELETED',
+    eventName: 'Delete evaluation assignment',
+    moduleCode: 'EVALUATION',
+    moduleName: AUDIT_MODULE.EVALUATION,
+    actionType: AUDIT_ACTION_TYPE.DELETE,
+    entityType: 'evaluation_assignment',
+  },
+  EVALUATION_RESPONSE_SUBMITTED: {
+    eventCode: 'EVALUATION_RESPONSE_SUBMITTED',
+    eventName: 'Submit evaluation response',
+    moduleCode: 'EVALUATION',
+    moduleName: AUDIT_MODULE.EVALUATION,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'evaluation_task',
   },
 } as const satisfies Record<string, AuditEventDef>;
 
