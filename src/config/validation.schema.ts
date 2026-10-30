@@ -7,6 +7,10 @@ export const validationSchema = Joi.object({
   PORT: Joi.number().default(5000),
 
   DATABASE_URL: Joi.string().required(),
+  // Postgres schema to use (overrides ?schema= in DATABASE_URL), e.g. peak_test
+  DB_SCHEMA: Joi.string()
+    .pattern(/^[A-Za-z_][A-Za-z0-9_]*$/)
+    .optional(),
 
   // Frontend origins ที่อนุญาตให้เรียก API (คั่นด้วย comma)
   CORS_ORIGINS: Joi.string().default('http://localhost:3000'),

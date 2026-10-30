@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import { defineConfig, env } from 'prisma/config';
+import { defineConfig } from 'prisma/config';
+import { resolveDatabaseConfig } from './src/database/database-url';
 
 // Prisma 7 no longer reads the connection URL from `schema.prisma` or auto-loads
 // `.env`. Migration / introspection commands (migrate, db pull, db push, studio)
@@ -11,6 +12,8 @@ export default defineConfig({
     seed: 'ts-node prisma/seed.ts',
   },
   datasource: {
-    url: env('DATABASE_URL'),
+    // DB_SCHEMA (if set) replaces ?schema= so push / db execute / studio
+    // all target the same schema as the running server.
+    url: resolveDatabaseConfig().url,
   },
 });
