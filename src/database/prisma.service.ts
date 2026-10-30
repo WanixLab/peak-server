@@ -1,18 +1,22 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import { resolveDatabaseConfig } from './database-url';
 
 // Prisma 7 connects through a driver adapter instead of an engine-managed URL.
-// The pg adapter ignores the `?schema=` query param that the old engine honoured,
-// so pull it out of DATABASE_URL and pass it explicitly.
+// The pg adapter ignores the `?schema=` query param, so pass the schema
+// (DB_SCHEMA, or ?schema= in DATABASE_URL) explicitly.
 function createAdapter(): PrismaPg {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error('DATABASE_URL is not set');
-  }
-  const schema =
-    new URL(connectionString).searchParams.get('schema') ?? undefined;
-  return new PrismaPg({ connectionString }, schema ? { schema } : undefined);
+  const { url: connectionString, schema } = resolveDatabaseConfig();
+  // `schema` only qualifies model queries; raw SQL (views / get_* functions)
+  // needs search_path set on the connection too.
+  return new PrismaPg(
+    {
+      connectionString,
+      ...(schema ? { options: `-c search_path="${schema}",public` } : {}),
+    },
+    schema ? { schema } : undefined,
+  );
 }
 
 @Injectable()
