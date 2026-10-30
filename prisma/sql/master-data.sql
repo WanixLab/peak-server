@@ -87,6 +87,8 @@ INSERT INTO seed_menus VALUES
   ('ตั้งค่าการแจ้งเตือน', '/settings/notification-settings', 'NotificationsActive', 2.00, '/settings'),
   ('รายวิชา', '/academic-data/courses', 'MenuBook', 3.00, '/academic-data'),
   ('ประวัติการประเมิน', '/evaluation/history', 'History', 3.00, '/evaluation'),
+  ('การประเมินทีม', '/evaluation/team', 'Groups', 4.00, '/evaluation'),
+  ('ส่งออกรายงาน', '/score/export', 'FileDownload', 3.00, '/score'),
   ('คลังเทมเพลต', '/form-management/templates', 'LibraryBooks', 3.00, '/form-management'),
   ('นักศึกษา', '/academic-data/students', 'School', 4.00, '/academic-data'),
   ('ตั้งค่าเกณฑ์การประเมิน', '/form-management/rubric', 'Rule', 4.00, '/form-management'),

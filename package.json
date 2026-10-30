@@ -20,6 +20,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "db:seed": "ts-node prisma/seed.ts",
+    "db:backfill-scores": "ts-node prisma/backfill-scores.ts",
     "db:sql:form-management": "prisma db execute --file prisma/sql/form-management.sql",
     "db:sql:master-data": "prisma db execute --file prisma/sql/master-data.sql",
     "db:setup": "prisma db push && npm run db:sql:master-data && npm run db:sql:form-management"

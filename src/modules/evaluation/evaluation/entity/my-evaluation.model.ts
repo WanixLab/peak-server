@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
  * โมเดลของหน้า "งานประเมินของฉัน" — งานที่ผู้ใช้ต้องประเมิน พร้อมคำตอบล่าสุด
@@ -44,6 +44,29 @@ export class MyEvaluationAssignmentModel {
   form_version!: MyEvaluationFormVersionRefModel;
 }
 
+export class MyEvaluationTargetMemberModel {
+  @ApiProperty({ format: 'uuid', description: 'users.id' })
+  user_id!: string;
+
+  @ApiProperty({ description: 'รหัสนิสิต (ว่างถ้าไม่ใช่นิสิต)' })
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({
+    example: 'LEADER',
+    description: 'บทบาทในกลุ่ม (user_types.code)',
+  })
+  role!: string;
+
+  @ApiProperty({ example: 'หัวหน้ากลุ่ม' })
+  role_name!: string;
+
+  @ApiProperty({ type: String, nullable: true, description: 'ตำแหน่งในกลุ่ม' })
+  position!: string | null;
+}
+
 export class MyEvaluationTargetModel {
   @ApiProperty({ enum: ['student', 'group'] })
   type!: string;
@@ -53,6 +76,12 @@ export class MyEvaluationTargetModel {
 
   @ApiProperty()
   name!: string;
+
+  @ApiPropertyOptional({
+    type: [MyEvaluationTargetMemberModel],
+    description: 'สมาชิกของกลุ่มในรายวิชาของงานประเมิน (เฉพาะเป้าหมายแบบกลุ่ม)',
+  })
+  members?: MyEvaluationTargetMemberModel[];
 }
 
 export class MyEvaluationEvaluatorModel {
@@ -109,6 +138,12 @@ export class MyEvaluationTaskModel {
 
   @ApiProperty({ type: MyEvaluationEvaluatorModel })
   evaluator!: MyEvaluationEvaluatorModel;
+
+  @ApiProperty({
+    description:
+      'จำนวนครั้งที่ส่งไปแล้ว — ส่งซ้ำได้เมื่อ assignment.can_resubmit และยังน้อยกว่า max_attempts',
+  })
+  submitted_count!: number;
 
   @ApiProperty({
     description:

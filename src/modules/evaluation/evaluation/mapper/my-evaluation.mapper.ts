@@ -1,5 +1,41 @@
-import { MyEvaluationTaskModel } from '../entity/my-evaluation.model';
+import {
+  MyEvaluationTargetMemberModel,
+  MyEvaluationTaskModel,
+} from '../entity/my-evaluation.model';
 import { MyTaskRow } from '../select/my-evaluation.select';
+
+type GroupRow = NonNullable<
+  MyTaskRow['assignment_matches']['assignment_targets']['groups']
+>;
+
+/** หัวหน้ากลุ่มขึ้นก่อน ที่เหลือเรียงตามชื่อ */
+const ROLE_ORDER: Record<string, number> = { LEADER: 0 };
+
+/** สมาชิกของกลุ่มในรายวิชาของงานประเมิน (กลุ่มเดียวกันอาจมีสมาชิกต่างกันในแต่ละวิชา) */
+function membersOf(
+  group: GroupRow | null,
+  courseId: string,
+): MyEvaluationTargetMemberModel[] {
+  const seen = new Set<string>();
+  return (group?.group_members ?? [])
+    .filter(
+      (m) =>
+        m.course_id === courseId && !seen.has(m.user_id) && seen.add(m.user_id),
+    )
+    .map((m) => ({
+      user_id: m.user_id,
+      code: m.users.students?.student_code ?? '',
+      name: m.users.name,
+      role: m.user_types.code,
+      role_name: m.user_types.name,
+      position: m.position,
+    }))
+    .sort(
+      (a, b) =>
+        (ROLE_ORDER[a.role] ?? 1) - (ROLE_ORDER[b.role] ?? 1) ||
+        a.name.localeCompare(b.name, 'th'),
+    );
+}
 
 /** แปลงงานประเมิน → การ์ด / หน้าทำแบบประเมินฝั่ง client */
 export function toMyEvaluationTask(
@@ -33,8 +69,14 @@ export function toMyEvaluationTask(
           code: target.students.student_code,
           name: target.students.name,
         }
-      : { type: 'group', code: '', name: target.groups?.name ?? '' },
+      : {
+          type: 'group',
+          code: '',
+          name: target.groups?.name ?? '',
+          members: membersOf(target.groups, assignment.course_id),
+        },
     evaluator: { id: evaluator.user_id, name: evaluator.users.name },
+    submitted_count: row._count.evaluation_responses,
     is_mine: evaluator.user_id === userId,
     hidden_field_ids: hiddenFieldIds,
     response: response && {

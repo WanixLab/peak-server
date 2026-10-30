@@ -23,6 +23,7 @@ export const myTaskSelect = {
   assignment_match_id: true,
   assignment_matches: {
     select: {
+      assignment_target_id: true,
       assignment_evaluators: {
         select: {
           user_id: true,
@@ -39,12 +40,32 @@ export const myTaskSelect = {
         select: {
           target_type: true,
           students: { select: { student_code: true, name: true } },
-          groups: { select: { name: true } },
+          groups: {
+            select: {
+              name: true,
+              group_members: {
+                where: { is_active: true, users: { is_active: true } },
+                select: {
+                  course_id: true,
+                  user_id: true,
+                  position: true,
+                  user_types: { select: { code: true, name: true } },
+                  users: {
+                    select: {
+                      name: true,
+                      students: { select: { student_code: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
       evaluation_assignments: {
         select: {
           id: true,
+          course_id: true,
           title: true,
           evaluation_type: true,
           start_at: true,
@@ -80,6 +101,14 @@ export const myTaskSelect = {
             select: { option_id: true },
           },
         },
+      },
+    },
+  },
+  // จำนวนครั้งที่ส่งไปแล้ว — ใช้ตรวจสิทธิ์ส่งซ้ำ (max_attempts)
+  _count: {
+    select: {
+      evaluation_responses: {
+        where: { is_active: true, submitted_at: { not: null } },
       },
     },
   },
