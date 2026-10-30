@@ -89,28 +89,125 @@ const RUBRIC_LEVEL_TEMPLATES: Record<
   ],
 } as const;
 
-const rubricInclude = {
-  statuses: { select: { id: true, code: true, name: true } },
-  form_versions: {
-    select: {
-      id: true,
-      form_id: true,
-      version_no: true,
-      name: true,
-      published_at: true,
-    },
-  },
-  rubric_criteria: {
-    where: { is_active: true },
-    orderBy: [{ sort_order: 'asc' as const }, { created_at: 'asc' as const }],
-    include: {
-      rubric_levels: {
-        where: { is_active: true },
-        orderBy: [{ sort_order: 'asc' as const }, { level_no: 'asc' as const }],
-      },
-    },
-  },
-} satisfies Prisma.rubricsInclude;
+/** Row returned by get_rubric_list(): one per rubric x criterion x level. */
+interface RubricListRow {
+  rubric_id: string;
+  rubric_name: string;
+  rubric_description: string | null;
+  formula_type: string;
+  pass_threshold: Prisma.Decimal | null;
+  rubric_status_id: string;
+  rubric_status_code: string;
+  rubric_status_name: string;
+  rubric_created_by: string;
+  rubric_created_at: Date;
+  rubric_updated_by: string | null;
+  rubric_updated_at: Date | null;
+  form_version_id: string;
+  form_id: string;
+  version_no: number;
+  version_name: string;
+  version_published_at: Date | null;
+  criteria_id: string | null;
+  criteria_field_id: string | null;
+  criteria_label: string | null;
+  criteria_description: string | null;
+  criteria_weight: Prisma.Decimal | null;
+  criteria_sort_order: number | null;
+  criteria_created_by: string | null;
+  criteria_created_at: Date | null;
+  criteria_updated_by: string | null;
+  criteria_updated_at: Date | null;
+  level_id: string | null;
+  level_no: number | null;
+  level_score: Prisma.Decimal | null;
+  level_label: string | null;
+  level_description: string | null;
+  level_sort_order: number | null;
+  level_created_by: string | null;
+  level_created_at: Date | null;
+  level_updated_by: string | null;
+  level_updated_at: Date | null;
+}
+
+/** Rebuild rubric -> criteria -> levels from flat rows (rows are pre-sorted). */
+function groupRubricRows(rows: RubricListRow[]) {
+  type Level = Record<string, unknown>;
+  type Criterion = Record<string, unknown> & { rubric_levels: Level[] };
+  type Rubric = Record<string, unknown> & { rubric_criteria: Criterion[] };
+  const rubrics = new Map<string, Rubric>();
+  const criteria = new Map<string, Criterion>();
+  for (const row of rows) {
+    let rubric = rubrics.get(row.rubric_id);
+    if (!rubric) {
+      rubric = {
+        id: row.rubric_id,
+        status_id: row.rubric_status_id,
+        form_version_id: row.form_version_id,
+        name: row.rubric_name,
+        description: row.rubric_description,
+        formula_type: row.formula_type,
+        pass_threshold: row.pass_threshold,
+        is_active: true,
+        created_by: row.rubric_created_by,
+        created_at: row.rubric_created_at,
+        updated_by: row.rubric_updated_by,
+        updated_at: row.rubric_updated_at,
+        statuses: {
+          id: row.rubric_status_id,
+          code: row.rubric_status_code,
+          name: row.rubric_status_name,
+        },
+        form_versions: {
+          id: row.form_version_id,
+          form_id: row.form_id,
+          version_no: row.version_no,
+          name: row.version_name,
+          published_at: row.version_published_at,
+        },
+        rubric_criteria: [],
+      };
+      rubrics.set(row.rubric_id, rubric);
+    }
+    if (!row.criteria_id) continue;
+    let criterion = criteria.get(row.criteria_id);
+    if (!criterion) {
+      criterion = {
+        id: row.criteria_id,
+        rubric_id: row.rubric_id,
+        field_id: row.criteria_field_id,
+        label: row.criteria_label,
+        description: row.criteria_description,
+        weight: row.criteria_weight,
+        sort_order: row.criteria_sort_order,
+        is_active: true,
+        created_by: row.criteria_created_by,
+        created_at: row.criteria_created_at,
+        updated_by: row.criteria_updated_by,
+        updated_at: row.criteria_updated_at,
+        rubric_levels: [],
+      };
+      criteria.set(row.criteria_id, criterion);
+      rubric.rubric_criteria.push(criterion);
+    }
+    if (!row.level_id) continue;
+    criterion.rubric_levels.push({
+      id: row.level_id,
+      rubric_criteria_id: row.criteria_id,
+      level_no: row.level_no,
+      score: row.level_score,
+      label: row.level_label,
+      description: row.level_description,
+      sort_order: row.level_sort_order,
+      is_active: true,
+      created_by: row.level_created_by,
+      created_at: row.level_created_at,
+      updated_by: row.level_updated_by,
+      updated_at: row.level_updated_at,
+    });
+  }
+  return [...rubrics.values()];
+}
 
 @Injectable()
 export class ScoringRubricService {
@@ -132,12 +229,12 @@ export class ScoringRubricService {
   async list(versionId: string, actor: AuthUser) {
     const version = await this.requireVersion(versionId);
     await this.access.assertReadable(version.form_id, actor);
-    const rows = await this.prisma.rubrics.findMany({
-      where: { form_version_id: versionId, is_active: true },
-      include: rubricInclude,
-      orderBy: { created_at: 'asc' },
-    });
-    return ServiceResponse.ok(rows, 'Rubrics retrieved successfully');
+    const rows = await this.prisma.$queryRaw<RubricListRow[]>`
+      SELECT * FROM get_rubric_list(filter_form_version_id => ${versionId}::uuid)`;
+    return ServiceResponse.ok(
+      groupRubricRows(rows),
+      'Rubrics retrieved successfully',
+    );
   }
 
   async findOne(id: string, actor: AuthUser) {
@@ -512,12 +609,11 @@ export class ScoringRubricService {
   }
 
   private async getRubric(id: string) {
-    const row = await this.prisma.rubrics.findFirst({
-      where: { id, is_active: true },
-      include: rubricInclude,
-    });
-    if (!row) throw new NotFoundException('Rubric not found');
-    return row;
+    const rows = await this.prisma.$queryRaw<RubricListRow[]>`
+      SELECT * FROM get_rubric_list(filter_rubric_id => ${id}::uuid)`;
+    const [rubric] = groupRubricRows(rows);
+    if (!rubric) throw new NotFoundException('Rubric not found');
+    return rubric;
   }
 
   private async requireRubric(id: string) {
