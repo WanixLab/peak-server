@@ -18,6 +18,7 @@ import {
   CreateRubricDto,
   RUBRIC_FORMULA_TYPES,
   UpdateCriterionDto,
+  UpdateCriterionFieldScoringDto,
   UpdateLevelDto,
   UpdateRubricDto,
 } from './dto/scoring-rubric.dto';
@@ -89,28 +90,125 @@ const RUBRIC_LEVEL_TEMPLATES: Record<
   ],
 } as const;
 
-const rubricInclude = {
-  statuses: { select: { id: true, code: true, name: true } },
-  form_versions: {
-    select: {
-      id: true,
-      form_id: true,
-      version_no: true,
-      name: true,
-      published_at: true,
-    },
-  },
-  rubric_criteria: {
-    where: { is_active: true },
-    orderBy: [{ sort_order: 'asc' as const }, { created_at: 'asc' as const }],
-    include: {
-      rubric_levels: {
-        where: { is_active: true },
-        orderBy: [{ sort_order: 'asc' as const }, { level_no: 'asc' as const }],
-      },
-    },
-  },
-} satisfies Prisma.rubricsInclude;
+/** Row returned by get_rubric_list(): one per rubric x criterion x level. */
+interface RubricListRow {
+  rubric_id: string;
+  rubric_name: string;
+  rubric_description: string | null;
+  formula_type: string;
+  pass_threshold: Prisma.Decimal | null;
+  rubric_status_id: string;
+  rubric_status_code: string;
+  rubric_status_name: string;
+  rubric_created_by: string;
+  rubric_created_at: Date;
+  rubric_updated_by: string | null;
+  rubric_updated_at: Date | null;
+  form_version_id: string;
+  form_id: string;
+  version_no: number;
+  version_name: string;
+  version_published_at: Date | null;
+  criteria_id: string | null;
+  criteria_field_id: string | null;
+  criteria_label: string | null;
+  criteria_description: string | null;
+  criteria_weight: Prisma.Decimal | null;
+  criteria_sort_order: number | null;
+  criteria_created_by: string | null;
+  criteria_created_at: Date | null;
+  criteria_updated_by: string | null;
+  criteria_updated_at: Date | null;
+  level_id: string | null;
+  level_no: number | null;
+  level_score: Prisma.Decimal | null;
+  level_label: string | null;
+  level_description: string | null;
+  level_sort_order: number | null;
+  level_created_by: string | null;
+  level_created_at: Date | null;
+  level_updated_by: string | null;
+  level_updated_at: Date | null;
+}
+
+/** Rebuild rubric -> criteria -> levels from flat rows (rows are pre-sorted). */
+function groupRubricRows(rows: RubricListRow[]) {
+  type Level = Record<string, unknown>;
+  type Criterion = Record<string, unknown> & { rubric_levels: Level[] };
+  type Rubric = Record<string, unknown> & { rubric_criteria: Criterion[] };
+  const rubrics = new Map<string, Rubric>();
+  const criteria = new Map<string, Criterion>();
+  for (const row of rows) {
+    let rubric = rubrics.get(row.rubric_id);
+    if (!rubric) {
+      rubric = {
+        id: row.rubric_id,
+        status_id: row.rubric_status_id,
+        form_version_id: row.form_version_id,
+        name: row.rubric_name,
+        description: row.rubric_description,
+        formula_type: row.formula_type,
+        pass_threshold: row.pass_threshold,
+        is_active: true,
+        created_by: row.rubric_created_by,
+        created_at: row.rubric_created_at,
+        updated_by: row.rubric_updated_by,
+        updated_at: row.rubric_updated_at,
+        statuses: {
+          id: row.rubric_status_id,
+          code: row.rubric_status_code,
+          name: row.rubric_status_name,
+        },
+        form_versions: {
+          id: row.form_version_id,
+          form_id: row.form_id,
+          version_no: row.version_no,
+          name: row.version_name,
+          published_at: row.version_published_at,
+        },
+        rubric_criteria: [],
+      };
+      rubrics.set(row.rubric_id, rubric);
+    }
+    if (!row.criteria_id) continue;
+    let criterion = criteria.get(row.criteria_id);
+    if (!criterion) {
+      criterion = {
+        id: row.criteria_id,
+        rubric_id: row.rubric_id,
+        field_id: row.criteria_field_id,
+        label: row.criteria_label,
+        description: row.criteria_description,
+        weight: row.criteria_weight,
+        sort_order: row.criteria_sort_order,
+        is_active: true,
+        created_by: row.criteria_created_by,
+        created_at: row.criteria_created_at,
+        updated_by: row.criteria_updated_by,
+        updated_at: row.criteria_updated_at,
+        rubric_levels: [],
+      };
+      criteria.set(row.criteria_id, criterion);
+      rubric.rubric_criteria.push(criterion);
+    }
+    if (!row.level_id) continue;
+    criterion.rubric_levels.push({
+      id: row.level_id,
+      rubric_criteria_id: row.criteria_id,
+      level_no: row.level_no,
+      score: row.level_score,
+      label: row.level_label,
+      description: row.level_description,
+      sort_order: row.level_sort_order,
+      is_active: true,
+      created_by: row.level_created_by,
+      created_at: row.level_created_at,
+      updated_by: row.level_updated_by,
+      updated_at: row.level_updated_at,
+    });
+  }
+  return [...rubrics.values()];
+}
 
 @Injectable()
 export class ScoringRubricService {
@@ -132,12 +230,12 @@ export class ScoringRubricService {
   async list(versionId: string, actor: AuthUser) {
     const version = await this.requireVersion(versionId);
     await this.access.assertReadable(version.form_id, actor);
-    const rows = await this.prisma.rubrics.findMany({
-      where: { form_version_id: versionId, is_active: true },
-      include: rubricInclude,
-      orderBy: { created_at: 'asc' },
-    });
-    return ServiceResponse.ok(rows, 'Rubrics retrieved successfully');
+    const rows = await this.prisma.$queryRaw<RubricListRow[]>`
+      SELECT * FROM get_rubric_list(filter_form_version_id => ${versionId}::uuid)`;
+    return ServiceResponse.ok(
+      groupRubricRows(rows),
+      'Rubrics retrieved successfully',
+    );
   }
 
   async findOne(id: string, actor: AuthUser) {
@@ -229,14 +327,11 @@ export class ScoringRubricService {
       );
     }
     await this.ensureRubricMode(rubricId, mode);
-    const field = dto.field_id
-      ? await this.requireFieldInVersion(dto.field_id, rubric.form_version_id)
-      : null;
-    if (dto.field_id)
+    if (dto.field_id) {
+      await this.requireFieldInVersion(dto.field_id, rubric.form_version_id);
       await this.ensureCriterionFieldUnique(rubricId, dto.field_id);
-    const weight = field
-      ? Number(field.form_field_scoring?.weight)
-      : dto.weight;
+    }
+    const weight = dto.weight;
     await this.ensureWeight(rubricId, weight);
     const { level_template_code: templateCode, ...criterionDto } = dto;
     const row = await this.prisma.$transaction(async (tx) => {
@@ -285,44 +380,49 @@ export class ScoringRubricService {
         form_fields: {
           where: {
             is_active: true,
-            form_field_scoring: {
-              is: { is_active: true, weight: { not: null } },
-            },
+            form_field_scoring: { is: { is_active: true } },
           },
           orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
-          select: {
-            id: true,
-            label: true,
-            description: true,
-            form_field_scoring: { select: { weight: true } },
-          },
+          select: { id: true, label: true, description: true },
         },
       },
     });
     const fields = sections.flatMap((section) => section.form_fields);
     if (!fields.length) {
       throw new BadRequestException(
-        'No scored fields with weight are available in this form version',
+        'No scored fields are available in this form version',
       );
     }
     const existing = await this.prisma.rubric_criteria.findMany({
       where: { rubric_id: rubricId, is_active: true },
-      select: { id: true, field_id: true },
+      select: { id: true, field_id: true, weight: true },
     });
     const existingByField = new Map(
       existing
         .filter((item) => item.field_id)
         .map((item) => [item.field_id as string, item.id]),
     );
+    // Existing criteria keep the weight set in the rubric; new ones split
+    // whatever is left of 100 evenly (the last one absorbs rounding).
+    const newFields = fields.filter((field) => !existingByField.has(field.id));
+    const remaining = Math.max(
+      0,
+      100 - existing.reduce((sum, item) => sum + Number(item.weight), 0),
+    );
+    const share = newFields.length
+      ? Math.floor((remaining / newFields.length) * 100) / 100
+      : 0;
+    const newWeight = (index: number) =>
+      index === newFields.length - 1
+        ? Number((remaining - share * (newFields.length - 1)).toFixed(2))
+        : share;
     await this.prisma.$transaction(async (tx) => {
       for (const [index, field] of fields.entries()) {
-        const weight = Number(field.form_field_scoring?.weight);
         const criterionId = existingByField.get(field.id);
         if (criterionId) {
           await tx.rubric_criteria.update({
             where: { id: criterionId },
             data: {
-              weight,
               sort_order: index + 1,
               updated_by: actor.username,
               updated_at: nowLocal(),
@@ -335,7 +435,7 @@ export class ScoringRubricService {
               field_id: field.id,
               label: field.label,
               description: field.description,
-              weight,
+              weight: newWeight(newFields.indexOf(field)),
               sort_order: index + 1,
               created_by: actor.username,
               created_at: nowLocal(),
@@ -366,12 +466,9 @@ export class ScoringRubricService {
     }
     const mode = nextFieldId ? 'field' : 'rubric';
     await this.ensureRubricMode(rubric.id, mode, id);
-    const field = nextFieldId
-      ? await this.requireFieldInVersion(nextFieldId, rubric.form_version_id)
-      : null;
-    if (nextFieldId)
-      await this.ensureCriterionFieldUnique(rubric.id, nextFieldId, id);
     if (nextFieldId) {
+      await this.requireFieldInVersion(nextFieldId, rubric.form_version_id);
+      await this.ensureCriterionFieldUnique(rubric.id, nextFieldId, id);
       const levelCount = await this.prisma.rubric_levels.count({
         where: { rubric_criteria_id: id, is_active: true },
       });
@@ -381,22 +478,90 @@ export class ScoringRubricService {
         );
       }
     }
-    const weight = field
-      ? Number(field.form_field_scoring?.weight)
-      : dto.weight;
-    if (weight != null) await this.ensureWeight(rubric.id, weight, id);
+    if (dto.weight != null) await this.ensureWeight(rubric.id, dto.weight, id);
     const { level_template_code: _templateCode, ...criterionDto } = dto;
     void _templateCode;
     const row = await this.prisma.rubric_criteria.update({
       where: { id },
       data: {
         ...criterionDto,
-        weight,
         updated_by: actor.username,
         updated_at: nowLocal(),
       },
     });
     return ServiceResponse.ok(row, 'Rubric criterion updated successfully');
+  }
+
+  async updateCriterionFieldScoring(
+    id: string,
+    dto: UpdateCriterionFieldScoringDto,
+    actor: AuthUser,
+  ) {
+    const criterion = await this.requireCriterion(id);
+    if (!criterion.field_id) {
+      throw new BadRequestException(
+        'Only criteria linked to a scored field have field scoring',
+      );
+    }
+    const fieldId = criterion.field_id;
+    const rubric = await this.requireRubric(criterion.rubric_id);
+    await this.ensureVersionMutable(rubric.form_version_id, actor);
+    const scoring = await this.prisma.form_field_scoring.findFirst({
+      where: { field_id: fieldId, is_active: true },
+      select: { id: true, min_score: true, max_score: true },
+    });
+    if (!scoring) throw new NotFoundException('Field scoring not found');
+    const min = dto.min_score === undefined ? scoring.min_score : dto.min_score;
+    const max = dto.max_score === undefined ? scoring.max_score : dto.max_score;
+    if (min != null && max != null && Number(max) < Number(min)) {
+      throw new BadRequestException(
+        'max_score must be greater than or equal to min_score',
+      );
+    }
+    if (dto.options?.length) {
+      const owned = await this.prisma.form_field_options.count({
+        where: {
+          id: { in: dto.options.map((item) => item.id) },
+          field_id: fieldId,
+          is_active: true,
+        },
+      });
+      if (owned !== dto.options.length) {
+        throw new BadRequestException(
+          'Every option must belong to the field linked to this criterion',
+        );
+      }
+    }
+    const audit = { updated_by: actor.username, updated_at: nowLocal() };
+    await this.prisma.$transaction([
+      this.prisma.form_field_scoring.update({
+        where: { id: scoring.id },
+        data: {
+          min_score: dto.min_score,
+          max_score: dto.max_score,
+          can_use_decimal: dto.can_use_decimal,
+          ...audit,
+        },
+      }),
+      ...(dto.options ?? []).map((item) =>
+        this.prisma.form_field_options.update({
+          where: { id: item.id },
+          data: { score: item.score, ...audit },
+        }),
+      ),
+    ]);
+    const row = await this.prisma.form_fields.findFirst({
+      where: { id: fieldId },
+      select: {
+        id: true,
+        form_field_scoring: true,
+        form_field_options: {
+          where: { is_active: true },
+          orderBy: { sort_order: 'asc' },
+        },
+      },
+    });
+    return ServiceResponse.ok(row, 'Field scoring updated successfully');
   }
 
   async removeCriterion(id: string, actor: AuthUser) {
@@ -512,12 +677,11 @@ export class ScoringRubricService {
   }
 
   private async getRubric(id: string) {
-    const row = await this.prisma.rubrics.findFirst({
-      where: { id, is_active: true },
-      include: rubricInclude,
-    });
-    if (!row) throw new NotFoundException('Rubric not found');
-    return row;
+    const rows = await this.prisma.$queryRaw<RubricListRow[]>`
+      SELECT * FROM get_rubric_list(filter_rubric_id => ${id}::uuid)`;
+    const [rubric] = groupRubricRows(rows);
+    if (!rubric) throw new NotFoundException('Rubric not found');
+    return rubric;
   }
 
   private async requireRubric(id: string) {
@@ -588,18 +752,13 @@ export class ScoringRubricService {
         id: fieldId,
         is_active: true,
         form_sections: { form_version_id: versionId, is_active: true },
-        form_field_scoring: {
-          is: { is_active: true, weight: { not: null } },
-        },
+        form_field_scoring: { is: { is_active: true } },
       },
-      select: {
-        id: true,
-        form_field_scoring: { select: { weight: true } },
-      },
+      select: { id: true },
     });
     if (!row)
       throw new BadRequestException(
-        'Field must belong to the rubric form version and have active scoring configuration with weight',
+        'Field must belong to the rubric form version and have active scoring configuration',
       );
     return row;
   }

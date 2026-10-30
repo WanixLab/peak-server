@@ -2,6 +2,9 @@ import { PartialType } from '@nestjs/swagger';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -12,6 +15,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 
 export const RUBRIC_FORMULA_TYPES = [
@@ -83,7 +87,7 @@ export class CreateCriterionDto {
     minimum: 0,
     maximum: 100,
     description:
-      'The only weight applied when calculating this rubric criterion. A linked field weight is only a suggested initial value and must not be multiplied again.',
+      'The only weight applied when calculating this rubric criterion. Field scoring weight is legacy and never read.',
   })
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -109,6 +113,49 @@ export class CreateCriterionDto {
 }
 
 export class UpdateCriterionDto extends PartialType(CreateCriterionDto) {}
+
+export class FieldOptionScoreDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  id!: string;
+
+  @ApiProperty()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  score!: number;
+}
+
+/**
+ * Score settings of the field a criterion is linked to. They are still stored
+ * on form_field_scoring / form_field_options, but the rubric is where they are
+ * edited.
+ */
+export class UpdateCriterionFieldScoringDto {
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  min_score?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  max_score?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  can_use_decimal?: boolean;
+
+  @ApiPropertyOptional({ type: [FieldOptionScoreDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique((item: FieldOptionScoreDto) => item.id)
+  @ValidateNested({ each: true })
+  @Type(() => FieldOptionScoreDto)
+  options?: FieldOptionScoreDto[];
+}
 
 export class CreateLevelDto {
   @ApiProperty({ minimum: 1 })

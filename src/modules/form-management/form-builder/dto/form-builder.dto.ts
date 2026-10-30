@@ -31,13 +31,37 @@ export const FORM_FIELD_TYPES = [
   'checkbox',
   'dropdown',
   'yes_no',
+  'rating_scale',
+  'likert',
+  'emoji',
+  'star_rating',
+  'linear_scale',
 ] as const;
+
+/** Field types whose answer is one (or, for checkbox, several) of its options. */
+export const OPTION_FIELD_TYPES: readonly string[] = [
+  'radio',
+  'checkbox',
+  'dropdown',
+  'yes_no',
+  'rating_scale',
+  'likert',
+  'emoji',
+];
+
+/** Field types whose answer is a number, so they can use numeric scoring. */
+export const NUMERIC_FIELD_TYPES: readonly string[] = [
+  'number',
+  'star_rating',
+  'linear_scale',
+];
 
 export const VALIDATION_TYPES = [
   'min_length',
   'max_length',
   'min',
   'max',
+  'step',
   'regex',
   'email',
 ] as const;

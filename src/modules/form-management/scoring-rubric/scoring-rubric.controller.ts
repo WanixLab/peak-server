@@ -24,6 +24,7 @@ import {
   CreateLevelDto,
   CreateRubricDto,
   UpdateCriterionDto,
+  UpdateCriterionFieldScoringDto,
   UpdateLevelDto,
   UpdateRubricDto,
 } from './dto/scoring-rubric.dto';
@@ -116,6 +117,15 @@ export class ScoringRubricController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.service.updateCriterion(id, dto, actor);
+  }
+
+  @Put('criteria/:id/field-scoring')
+  updateCriterionFieldScoring(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCriterionFieldScoringDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.service.updateCriterionFieldScoring(id, dto, actor);
   }
 
   @Delete('criteria/:id')

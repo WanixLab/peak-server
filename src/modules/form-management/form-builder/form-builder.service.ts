@@ -30,6 +30,8 @@ import {
   CreateValidationDto,
   CreateVersionDto,
   FORM_FIELD_TYPES,
+  NUMERIC_FIELD_TYPES,
+  OPTION_FIELD_TYPES,
   ListFormsDto,
   PublishVersionDto,
   ReplaceVersionSchemaDto,
@@ -171,6 +173,51 @@ type FullVersionRow = Prisma.form_versionsGetPayload<{
   include: typeof fullVersionInclude;
 }>;
 
+/** Row returned by get_form_list(). */
+interface FormListRow {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  is_template: boolean;
+  is_private: boolean;
+  is_active: boolean;
+  status_id: string;
+  status_code: string;
+  status_name: string;
+  department_id: string | null;
+  department_code: string | null;
+  department_name: string | null;
+  form_category_id: string | null;
+  category_name: string | null;
+  tags: unknown[];
+  versions: unknown[];
+  can_manage: boolean;
+  created_by: string;
+  created_at: Date;
+  updated_by: string | null;
+  updated_at: Date | null;
+  total_count: bigint;
+}
+
+/** Row returned by get_form_version_list(). */
+interface FormVersionListRow {
+  id: string;
+  form_id: string;
+  version_no: number;
+  name: string;
+  description: string | null;
+  published_at: Date | null;
+  is_active: boolean;
+  status_id: string;
+  status_code: string;
+  status_name: string;
+  created_by: string;
+  created_at: Date;
+  updated_by: string | null;
+  updated_at: Date | null;
+}
+
 @Injectable()
 export class FormBuilderService {
   constructor(
@@ -276,136 +323,128 @@ export class FormBuilderService {
 
   async findAll(input: ListFormsDto, actor: AuthUser) {
     const query = await resolveStatusCodes(this.prisma, input);
-    const accessWhere = await this.access.readableWhere(actor);
-    const where: Prisma.formsWhereInput = {
-      is_active: true,
-      AND: [accessWhere],
-      status_id: query.status_id,
-      department_id: query.department_id,
-      form_category_id: query.form_category_id,
-      is_template: query.is_template,
-      is_private: query.is_private,
-      statuses: query.archived
-        ? { code: 'ARCHIVED', is_active: true }
-        : { code: { not: 'ARCHIVED' }, is_active: true },
-      form_tag_maps: query.tag_id
-        ? { some: { tag_id: query.tag_id, is_active: true } }
-        : undefined,
-    };
-    if (query.keyword) {
-      where.AND = [
-        accessWhere,
-        {
-          OR: [
-            { code: { contains: query.keyword, mode: 'insensitive' } },
-            { name: { contains: query.keyword, mode: 'insensitive' } },
-            { description: { contains: query.keyword, mode: 'insensitive' } },
-            {
-              form_tag_maps: {
-                some: {
-                  is_active: true,
-                  form_tags: {
-                    is_active: true,
-                    name: { contains: query.keyword, mode: 'insensitive' },
-                  },
-                },
-              },
-            },
-          ],
-        },
-      ];
+    const access = await this.access.sqlParams(actor);
+    const filters = Prisma.sql`
+        actor_username       => ${access.username},
+        actor_is_admin       => ${access.isAdmin},
+        actor_department_ids => ${access.departmentIds}::uuid[],
+        filter_status_id     => ${query.status_id ?? null}::uuid,
+        filter_department_id => ${query.department_id ?? null}::uuid,
+        filter_category_id   => ${query.form_category_id ?? null}::uuid,
+        filter_tag_id        => ${query.tag_id ?? null}::uuid,
+        filter_is_template   => ${query.is_template ?? null}::boolean,
+        filter_is_private    => ${query.is_private ?? null}::boolean,
+        show_archived        => ${query.archived ?? false}::boolean,
+        search_keyword       => ${query.keyword ?? null}::text`;
+    const rows = await this.prisma.$queryRaw<FormListRow[]>`
+      SELECT * FROM get_form_list(
+        ${filters},
+        sort_by        => ${query.sort_field ?? 'created_at'}::text,
+        sort_direction => ${query.sort_dir ?? 'desc'}::text,
+        page_index     => ${query.page}::int,
+        page_size      => ${query.page_size}::int
+      )`;
+    let total_count = Number(rows[0]?.total_count ?? 0);
+    if (!rows.length && query.page > 0) {
+      // Page past the end: still report the real total.
+      const [first] = await this.prisma.$queryRaw<{ total_count: bigint }[]>`
+        SELECT total_count FROM get_form_list(${filters}, page_size => 1)`;
+      total_count = Number(first?.total_count ?? 0);
     }
-    const allowed = ['code', 'name', 'created_at', 'updated_at'];
-    const sort = allowed.includes(query.sort_field ?? '')
-      ? query.sort_field!
-      : 'created_at';
-    const [rows, total_count] = await Promise.all([
-      this.prisma.forms.findMany({
-        where,
-        select: formSelect,
-        orderBy: { [sort]: query.sort_dir ?? 'desc' },
-        skip: query.page * query.page_size,
-        take: query.page_size,
-      }),
-      this.prisma.forms.count({ where }),
-    ]);
-    const manageableIds = await this.access.manageableIds(
-      rows.map((row) => row.id),
-      actor,
-    );
     return ServiceResponse.ok(
-      {
-        items: rows.map((row) => ({
-          ...this.mapForm(row),
-          can_manage: manageableIds.has(row.id),
-        })),
-        total_count,
-      },
+      { items: rows.map((row) => this.mapFormListRow(row)), total_count },
       'Forms retrieved successfully',
     );
   }
 
+  private mapFormListRow(row: FormListRow) {
+    return {
+      id: row.id,
+      is_active: row.is_active,
+      created_by: row.created_by,
+      created_at: row.created_at,
+      updated_by: row.updated_by,
+      updated_at: row.updated_at,
+      status_id: row.status_id,
+      department_id: row.department_id,
+      form_category_id: row.form_category_id,
+      code: row.code,
+      name: row.name,
+      description: row.description,
+      is_template: row.is_template,
+      is_private: row.is_private,
+      statuses: {
+        id: row.status_id,
+        code: row.status_code,
+        name: row.status_name,
+      },
+      departments: row.department_id
+        ? {
+            id: row.department_id,
+            code: row.department_code,
+            name: row.department_name,
+          }
+        : null,
+      form_categories: row.form_category_id
+        ? { id: row.form_category_id, name: row.category_name }
+        : null,
+      tags: row.tags,
+      versions: row.versions,
+      can_manage: row.can_manage,
+    };
+  }
+
   async getFormsSummary(actor: AuthUser) {
-    const accessWhere = await this.access.readableWhere(actor);
-    const currentWhere: Prisma.formsWhereInput = {
-      is_active: true,
-      is_template: false,
-      ...accessWhere,
-      statuses: { code: { not: 'ARCHIVED' }, is_active: true },
-    };
-    const activeWhere: Prisma.formsWhereInput = {
-      ...currentWhere,
-      form_versions: {
-        some: {
-          is_active: true,
-          published_at: { not: null },
-          statuses: { code: { in: ['PUBLISHED', 'ACTIVE'] }, is_active: true },
-        },
-      },
-    };
-    // A form can have an active version and a new draft at the same time.
-    const draftWhere: Prisma.formsWhereInput = {
-      ...currentWhere,
-      form_versions: {
-        some: {
-          is_active: true,
-          published_at: null,
-          statuses: { code: 'DRAFT', is_active: true },
-        },
-      },
-    };
-    const [total, active, draft, templates, archived] = await Promise.all([
-      this.prisma.forms.count({ where: currentWhere }),
-      this.prisma.forms.count({ where: activeWhere }),
-      this.prisma.forms.count({ where: draftWhere }),
-      this.prisma.forms.count({
-        where: {
-          is_active: true,
-          is_template: true,
-          ...accessWhere,
-          statuses: { code: { not: 'ARCHIVED' }, is_active: true },
-        },
-      }),
-      this.prisma.forms.count({
-        where: {
-          is_active: true,
-          is_template: false,
-          ...accessWhere,
-          statuses: { code: 'ARCHIVED', is_active: true },
-        },
-      }),
-    ]);
+    const s = await this.getSummaryCounts(actor);
     return ServiceResponse.ok(
-      { total, active, draft, templates, archived },
+      {
+        total: s.form_total,
+        active: s.form_active,
+        draft: s.form_draft,
+        templates: s.template_total,
+        archived: s.form_archived,
+      },
       'Form summary retrieved successfully',
     );
   }
 
+  /** Form and template counts from get_form_summary (numbers, not bigint). */
+  async getSummaryCounts(actor: AuthUser) {
+    const access = await this.access.sqlParams(actor);
+    const [row] = await this.prisma.$queryRaw<Record<string, bigint>[]>`
+      SELECT * FROM get_form_summary(
+        actor_username       => ${access.username},
+        actor_is_admin       => ${access.isAdmin},
+        actor_department_ids => ${access.departmentIds}::uuid[]
+      )`;
+    return Object.fromEntries(
+      Object.entries(row ?? {}).map(([key, value]) => [key, Number(value)]),
+    ) as Record<
+      | 'form_total'
+      | 'form_active'
+      | 'form_draft'
+      | 'form_archived'
+      | 'template_total'
+      | 'template_ready'
+      | 'template_shared'
+      | 'template_archived',
+      number
+    >;
+  }
+
   async findOne(id: string, actor: AuthUser) {
-    await this.access.assertReadable(id, actor);
-    const canManage = await this.access.canManage(id, actor);
+    const access = await this.access.sqlParams(actor);
+    const [row] = await this.prisma.$queryRaw<FormListRow[]>`
+      SELECT * FROM get_form_list(
+        actor_username       => ${access.username},
+        actor_is_admin       => ${access.isAdmin},
+        actor_department_ids => ${access.departmentIds}::uuid[],
+        filter_form_id       => ${id}::uuid,
+        page_size            => 1
+      )`;
+    if (!row) throw new NotFoundException('Form not found');
     return ServiceResponse.ok(
-      { ...this.mapForm(await this.getForm(id)), can_manage: canManage },
+      this.mapFormListRow(row),
       'Form retrieved successfully',
     );
   }
@@ -671,12 +710,19 @@ export class FormBuilderService {
   async listVersions(formId: string, actor: AuthUser) {
     await this.access.assertReadable(formId, actor);
     await this.requireActive('forms', formId, 'Form');
-    const rows = await this.prisma.form_versions.findMany({
-      where: { form_id: formId, is_active: true },
-      include: { statuses: { select: { id: true, code: true, name: true } } },
-      orderBy: { version_no: 'desc' },
-    });
-    return ServiceResponse.ok(rows, 'Form versions retrieved successfully');
+    const rows = await this.prisma.$queryRaw<FormVersionListRow[]>`
+      SELECT * FROM get_form_version_list(filter_form_id => ${formId}::uuid)`;
+    return ServiceResponse.ok(
+      rows.map(({ status_code, status_name, ...version }) => ({
+        ...version,
+        statuses: {
+          id: version.status_id,
+          code: status_code,
+          name: status_name,
+        },
+      })),
+      'Form versions retrieved successfully',
+    );
   }
 
   async getVersion(id: string, actor?: AuthUser) {
@@ -809,18 +855,6 @@ export class FormBuilderService {
   ) {
     await this.ensureVersionMutable(id, actor);
     const fieldCodes = new Set<string>();
-    const scoredFields = dto.sections.flatMap((section) =>
-      section.fields.filter((field) => field.scoring),
-    );
-    const totalWeight = scoredFields.reduce(
-      (sum, field) => sum + Number(field.scoring?.weight ?? 0),
-      0,
-    );
-    if (scoredFields.length && Math.abs(totalWeight - 100) > 0.001) {
-      throw new BadRequestException(
-        `Total active field scoring weight must equal 100 (current total: ${Number(totalWeight.toFixed(2))})`,
-      );
-    }
     for (const section of dto.sections) {
       for (const field of section.fields) {
         if (fieldCodes.has(field.field_code)) {
@@ -830,9 +864,7 @@ export class FormBuilderService {
         }
         fieldCodes.add(field.field_code);
         if (
-          ['radio', 'checkbox', 'dropdown', 'yes_no'].includes(
-            field.field_type,
-          ) &&
+          OPTION_FIELD_TYPES.includes(field.field_type) &&
           !field.options?.length
         ) {
           throw new BadRequestException(
@@ -841,10 +873,10 @@ export class FormBuilderService {
         }
         if (
           field.scoring?.scoring_type === 'numeric' &&
-          field.field_type !== 'number'
+          !NUMERIC_FIELD_TYPES.includes(field.field_type)
         ) {
           throw new BadRequestException(
-            `Numeric scoring can only be used with number field ${field.field_code}`,
+            `Numeric scoring can only be used with numeric field ${field.field_code}`,
           );
         }
         if (
@@ -869,10 +901,30 @@ export class FormBuilderService {
             include: {
               form_fields: {
                 where: { is_active: true },
-                select: { id: true },
+                select: {
+                  id: true,
+                  field_code: true,
+                  rubric_criteria: {
+                    where: { is_active: true },
+                    select: { id: true },
+                  },
+                },
               },
             },
           });
+          // Every save recreates the fields, so carry rubric criteria over to
+          // the new field with the same field_code — weights live only there.
+          const criteriaByFieldCode = new Map(
+            existingSections.flatMap((section) =>
+              section.form_fields.map(
+                (field) =>
+                  [
+                    field.field_code,
+                    field.rubric_criteria.map((item) => item.id),
+                  ] as const,
+              ),
+            ),
+          );
           await this.softDeleteFieldsTx(
             tx,
             existingSections.flatMap((section) =>
@@ -966,6 +1018,18 @@ export class FormBuilderService {
                     created_at: nowLocal(),
                   },
                 });
+                const criterionIds = criteriaByFieldCode.get(field.field_code);
+                if (criterionIds?.length) {
+                  await tx.rubric_criteria.updateMany({
+                    where: { id: { in: criterionIds } },
+                    data: {
+                      field_id: createdField.id,
+                      is_active: true,
+                      updated_by: actor.username,
+                      updated_at: nowLocal(),
+                    },
+                  });
+                }
               }
             }
           }
@@ -984,9 +1048,7 @@ export class FormBuilderService {
     const mutableVersion = await this.ensureVersionMutable(id, actor);
     const publishStatus = await this.requireStatus(dto.status_id);
     if (publishStatus.code !== 'ACTIVE') {
-      throw new BadRequestException(
-        'Published version status must be ACTIVE',
-      );
+      throw new BadRequestException('Published version status must be ACTIVE');
     }
     const issues = this.collectReadinessIssues(await this.getVersionRow(id));
     if (issues.length) {
@@ -1285,14 +1347,17 @@ export class FormBuilderService {
 
   async upsertScoring(fieldId: string, dto: UpsertScoringDto, actor: AuthUser) {
     const field = await this.ensureFieldMutable(fieldId, actor);
-    if (dto.scoring_type === 'numeric' && field.field_type !== 'number') {
+    if (
+      dto.scoring_type === 'numeric' &&
+      !NUMERIC_FIELD_TYPES.includes(field.field_type)
+    ) {
       throw new BadRequestException(
-        'Numeric scoring can only be used with number fields',
+        'Numeric scoring can only be used with numeric fields',
       );
     }
     if (
       dto.scoring_type === 'option' &&
-      !['radio', 'checkbox', 'dropdown', 'yes_no'].includes(field.field_type)
+      !OPTION_FIELD_TYPES.includes(field.field_type)
     ) {
       throw new BadRequestException(
         'Option scoring requires an option-based field',
@@ -1370,9 +1435,7 @@ export class FormBuilderService {
 
   async createOption(fieldId: string, dto: CreateOptionDto, actor: AuthUser) {
     const field = await this.ensureFieldMutable(fieldId, actor);
-    if (
-      !['radio', 'checkbox', 'dropdown', 'yes_no'].includes(field.field_type)
-    ) {
+    if (!OPTION_FIELD_TYPES.includes(field.field_type)) {
       throw new BadRequestException(
         'Options can only be added to option-based fields',
       );
@@ -1703,7 +1766,7 @@ export class FormBuilderService {
         message: 'Version must contain at least one field',
       });
     }
-    const optionTypes = new Set(['radio', 'checkbox', 'dropdown', 'yes_no']);
+    const optionTypes = new Set(OPTION_FIELD_TYPES);
     for (const field of fields) {
       const path = `fields.${field.id}`;
       if (
@@ -1726,23 +1789,6 @@ export class FormBuilderService {
           message: `Every option of scored field ${field.field_code} must have a score`,
         });
       }
-    }
-    const scoredFields = fields.filter(
-      (field) => field.form_field_scoring?.is_active,
-    );
-    const totalFieldScoringWeight = scoredFields.reduce(
-      (sum, field) => sum + Number(field.form_field_scoring?.weight ?? 0),
-      0,
-    );
-    if (
-      scoredFields.length > 0 &&
-      Math.abs(totalFieldScoringWeight - 100) > 0.001
-    ) {
-      issues.push({
-        code: 'FIELD_SCORING_WEIGHT_NOT_100',
-        path: 'fields.scoring.weight',
-        message: `Total active field scoring weight must equal 100 (current total: ${Number(totalFieldScoringWeight.toFixed(2))})`,
-      });
     }
     for (const rubric of version.rubrics) {
       const path = `rubrics.${rubric.id}`;
@@ -1975,7 +2021,7 @@ export class FormBuilderService {
     value_number?: unknown;
     value_text?: string | null;
   }) {
-    const numeric = ['min_length', 'max_length', 'min', 'max'].includes(
+    const numeric = ['min_length', 'max_length', 'min', 'max', 'step'].includes(
       dto.validation_type ?? '',
     );
     if (numeric && dto.value_number == null) {
