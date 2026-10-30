@@ -68,6 +68,25 @@ export function toEvaluationHistoryItem(
         }
       : { type: 'group', code: '', name: target.groups?.name ?? '' },
     answered_count: response.evaluation_response_values.length,
-    score: scoreOf(response.evaluation_response_values),
+    score:
+      storedScoreOf(response) ?? scoreOf(response.evaluation_response_values),
+  };
+}
+
+/** คะแนนที่บันทึกไว้ตอนส่ง (ตามเกณฑ์ของ rubric) — คำตอบที่ส่งก่อนมีการคิดคะแนนจะไม่มีค่านี้ */
+function storedScoreOf(
+  response: HistoryTaskRow['evaluation_responses'][number],
+): EvaluationHistoryScoreModel | null {
+  if (
+    response.total_score == null ||
+    response.max_score == null ||
+    response.score_percent == null
+  ) {
+    return null;
+  }
+  return {
+    raw: Number(response.total_score),
+    max: Number(response.max_score),
+    percent: Number(response.score_percent),
   };
 }

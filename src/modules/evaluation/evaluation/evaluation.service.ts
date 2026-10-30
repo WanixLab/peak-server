@@ -19,6 +19,7 @@ import {
 } from './entity/my-evaluation.model';
 import { toEvaluationHistoryItem } from './mapper/evaluation-history.mapper';
 import { toMyEvaluationTask } from './mapper/my-evaluation.mapper';
+import { EvaluationScoringService } from './scoring/evaluation-scoring.service';
 import {
   historySummarySelect,
   historyTaskSelect,
@@ -37,6 +38,8 @@ const SUBMITTED_STATUS_CODE = 'SUBMITTED';
 const SEE_ALL_USER_TYPES = new Set(['ADMIN', 'SYSTEM_MANAGER']);
 /** ชนิดช่องที่ตอบด้วยตัวเลือก */
 const OPTION_FIELD_TYPES = ['radio', 'dropdown', 'checkbox'];
+/** การส่งคำตอบ + คิดคะแนน + สรุปผล ทำใน transaction เดียว จึงเผื่อเวลามากกว่าค่าเริ่มต้น 5 วินาที */
+const SUBMIT_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 20_000 };
 
 @Injectable()
 export class EvaluationService {
@@ -44,6 +47,7 @@ export class EvaluationService {
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
     private readonly formBuilder: FormBuilderService,
+    private readonly scoring: EvaluationScoringService,
   ) {}
 
   /**
@@ -142,10 +146,21 @@ export class EvaluationService {
     if (now > assignment.due_at) {
       throw new BadRequestException('This evaluation is already closed');
     }
+    // คำตอบล่าสุด (attempt สูงสุด) — ถ้าส่งไปแล้ว การบันทึกครั้งนี้คือการเริ่ม attempt ใหม่
     const current = task.evaluation_responses[0];
+    const submittedCount = task._count.evaluation_responses;
     if (current?.submitted_at) {
-      throw new BadRequestException('This evaluation was already submitted');
+      if (!assignment.can_resubmit) {
+        throw new BadRequestException('This evaluation was already submitted');
+      }
+      if (submittedCount >= assignment.max_attempts) {
+        throw new BadRequestException(
+          `This evaluation can be submitted at most ${assignment.max_attempts} times`,
+        );
+      }
     }
+    const draft = current && !current.submitted_at ? current : null;
+    const nextAttempt = (current?.attempt_no ?? 0) + 1;
 
     const hidden = new Set(
       (await this.hiddenFieldsOf([task])).get(task.id) ?? [],
@@ -166,13 +181,14 @@ export class EvaluationService {
 
     const write = () =>
       this.prisma.$transaction(async (tx) => {
+        // ฉบับร่างที่ค้างอยู่ใช้ต่อ / ไม่มีหรือส่งไปแล้ว = สร้าง attempt ใหม่ (คำตอบครั้งก่อนเก็บไว้ตามเดิม)
         const response =
-          current ??
+          draft ??
           (await tx.evaluation_responses.create({
             data: {
               status_id: statusId,
               evaluation_task_id: task.id,
-              attempt_no: 1,
+              attempt_no: nextAttempt,
               started_at: now,
               ...created,
             },
@@ -226,17 +242,38 @@ export class EvaluationService {
           },
           select: { id: true },
         });
+        // ร่างของการส่งซ้ำไม่เปลี่ยนสถานะงาน — งานยังถือว่าส่งแล้วด้วยคำตอบครั้งก่อน
+        const keepSubmitted = !dto.submit && submittedCount > 0;
         await tx.evaluation_tasks.update({
           where: { id: task.id },
-          data: {
-            status_id: statusId,
-            started_at: task.started_at ?? now,
-            completed_at: dto.submit ? now : null,
-            ...changed,
-          },
+          data: keepSubmitted
+            ? changed
+            : {
+                status_id: statusId,
+                started_at: task.started_at ?? now,
+                completed_at: dto.submit ? now : null,
+                ...changed,
+              },
           select: { id: true },
         });
-      });
+
+        // ส่งแล้ว -> คิดคะแนนของผู้ประเมินคนนี้ แล้วสรุปผลของเป้าหมายใหม่
+        if (dto.submit) {
+          const scoringActor = { username: actor.username, now };
+          await this.scoring.scoreResponse(
+            tx,
+            task.id,
+            response.id,
+            scoringActor,
+          );
+          await this.scoring.recalculateResult(
+            tx,
+            assignment.id,
+            task.assignment_matches.assignment_target_id,
+            scoringActor,
+          );
+        }
+      }, SUBMIT_TRANSACTION_OPTIONS);
 
     if (dto.submit) {
       await this.auditLog.track(
