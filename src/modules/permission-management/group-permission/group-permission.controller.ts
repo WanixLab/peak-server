@@ -26,6 +26,7 @@ import { GroupPermissionUsersDto } from './dto/group-permission-users.dto';
 import { UpdateGroupPermissionDto } from './dto/update-group-permission.dto';
 import {
   GroupMenuNodeModel,
+  GroupPermissionListItemModel,
   GroupPermissionModel,
   UserPermissionModel,
 } from './entity/group-permission.model';
@@ -46,7 +47,7 @@ export class GroupPermissionController {
 
   /** รายการ group permission (พร้อม users + menu tree + summary) + แบ่งหน้า/ค้นหา */
   @Get()
-  @ApiPaginatedResponse(GroupPermissionModel)
+  @ApiPaginatedResponse(GroupPermissionListItemModel)
   findAll(@Query() query: PaginationQueryDto) {
     return this.groupPermissionService.findAll(query);
   }
