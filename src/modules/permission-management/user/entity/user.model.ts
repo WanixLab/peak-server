@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PagedResult } from '../../../../common/dto/pagination.dto';
 
 // รูปแบบย่อของ relation ที่ join เข้ามา (เอาแค่ id + name)
 export class RefModel {
@@ -64,3 +65,5 @@ export class UserModel {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   updated_at!: Date | null;
 }
+
+export class PagedUserModel extends PagedResult(UserModel) {}

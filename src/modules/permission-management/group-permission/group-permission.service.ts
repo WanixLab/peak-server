@@ -25,14 +25,17 @@ import {
   UserPermissionModel,
 } from './entity/group-permission.model';
 import {
+  toGroupPermissionListItemModel,
   toGroupPermissionModel,
   toMenuCatalogTree,
   toUserPermissionModel,
 } from './mapper/group-permission.mapper';
 import {
-  groupPermissionSelect,
+  GroupPermissionListRow,
+  GroupPermissionRow,
   menuTreeSelect,
   MenuTreeRow,
+  UserPermissionDetailRow,
 } from './select/group-permission.select';
 
 @Injectable()
@@ -51,26 +54,24 @@ export class GroupPermissionService {
   async findAll(
     query: PaginationQueryDto,
   ): Promise<ServiceResponse<PagedGroupPermissionModel>> {
-    const where: Prisma.group_permissionsWhereInput = { is_active: true };
-    if (query.keyword) {
-      where.name = { contains: query.keyword, mode: 'insensitive' };
+    const filters = Prisma.sql`search_keyword => ${query.keyword ?? null}::text`;
+    const rows = await this.prisma.$queryRaw<GroupPermissionListRow[]>`
+      SELECT * FROM get_group_permission_list(
+        ${filters},
+        page_index => ${query.page}::int,
+        page_size  => ${query.page_size}::int
+      )`;
+    let total_count = Number(rows[0]?.total_count ?? 0);
+    if (!rows.length && query.page > 0) {
+      // เลยหน้าสุดท้าย: ยังต้องตอบจำนวนจริงกลับไป
+      const [first] = await this.prisma.$queryRaw<{ total_count: bigint }[]>`
+        SELECT total_count FROM get_group_permission_list(${filters}, page_size => 1)`;
+      total_count = Number(first?.total_count ?? 0);
     }
-
-    const [rows, total_count, menus] = await Promise.all([
-      this.prisma.group_permissions.findMany({
-        where,
-        orderBy: [{ created_at: 'desc' }, { name: 'asc' }],
-        select: groupPermissionSelect,
-        skip: query.page * query.page_size,
-        take: query.page_size,
-      }),
-      this.prisma.group_permissions.count({ where }),
-      this.loadMenus(),
-    ]);
 
     return ServiceResponse.ok(
       {
-        items: rows.map((row) => toGroupPermissionModel(row, menus)),
+        items: rows.map(toGroupPermissionListItemModel),
         total_count,
       },
       'Group permissions retrieved successfully',
@@ -94,44 +95,38 @@ export class GroupPermissionService {
 
     // เมนูของผู้ใช้ต้องมาจาก membership ที่ active และกลุ่มที่เปิดใช้งาน
     // พร้อมสถานะ ACTIVE เท่านั้น กลุ่ม DRAFT/สถานะอื่นต้องไม่รั่วเข้า menu tree
-    const memberships = await this.prisma.group_permission_users.findMany({
-      where: {
-        user_id: userId,
-        is_active: true,
-        group_permissions: {
-          is_active: true,
-          statuses: { code: 'ACTIVE', is_active: true },
-        },
-      },
-      select: {
-        group_permissions: {
-          select: {
-            id: true,
-            name: true,
-            statuses: {
-              select: { id: true, code: true, name: true },
-            },
-            group_permission_details: {
-              where: { is_active: true },
-              select: {
-                menu_id: true,
-                menu_actions: {
-                  select: { id: true, action_code: true, description: true },
-                },
-              },
+    const rows = await this.prisma.$queryRaw<UserPermissionDetailRow[]>`
+      SELECT * FROM get_user_permission_details(${userId}::uuid)`;
+
+    const groups = [
+      ...new Map(
+        rows.map((r) => [
+          r.group_permission_id,
+          {
+            id: r.group_permission_id,
+            name: r.group_name,
+            status: {
+              id: r.status_id,
+              code: r.status_code,
+              name: r.status_name,
             },
           },
-        },
-      },
-    });
-
-    const groups = memberships.map((m) => ({
-      id: m.group_permissions.id,
-      name: m.group_permissions.name,
-      status: m.group_permissions.statuses,
-    }));
-    const details = memberships.flatMap(
-      (m) => m.group_permissions.group_permission_details,
+        ]),
+      ).values(),
+    ];
+    const details = rows.flatMap((r) =>
+      r.menu_id && r.menu_action_id && r.action_code
+        ? [
+            {
+              menu_id: r.menu_id,
+              menu_actions: {
+                id: r.menu_action_id,
+                action_code: r.action_code,
+                description: r.action_description,
+              },
+            },
+          ]
+        : [],
     );
 
     const menus = await this.loadMenus();
@@ -611,11 +606,9 @@ export class GroupPermissionService {
 
   // ดึง group + map เป็น model เต็ม (ใช้ทั้ง findOne และหลัง mutation)
   private async getFullModel(id: string): Promise<GroupPermissionModel> {
-    const [row, menus] = await Promise.all([
-      this.prisma.group_permissions.findFirst({
-        where: { id },
-        select: groupPermissionSelect,
-      }),
+    const [[row], menus] = await Promise.all([
+      this.prisma.$queryRaw<GroupPermissionRow[]>`
+        SELECT * FROM get_group_permission_detail(${id}::uuid)`,
       this.loadMenus(),
     ]);
     if (!row) {

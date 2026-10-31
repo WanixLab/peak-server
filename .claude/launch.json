@@ -5,7 +5,13 @@
       "name": "peak-server",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "start:dev"],
-      "port": 5000
+      "port": 5001
+    },
+    {
+      "name": "peak-client",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "D:/Peak/peak-client", "run", "dev"],
+      "port": 3000
     }
   ]
 }

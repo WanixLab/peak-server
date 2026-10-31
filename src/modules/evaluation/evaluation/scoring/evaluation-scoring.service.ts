@@ -1,0 +1,386 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  CriterionScore,
+  isPassed,
+  round2,
+  totalOf,
+  weightedScoreOf,
+} from './score-formula';
+
+type Tx = Prisma.TransactionClient;
+type Decimal = Prisma.Decimal;
+const Decimal = Prisma.Decimal;
+
+/** ใครทำ / เมื่อไหร่ — ใช้กับ created_by / updated_by */
+export interface ScoringActor {
+  username: string;
+  now: Date;
+}
+
+const criterionSelect = {
+  id: true,
+  field_id: true,
+  weight: true,
+  rubrics: {
+    select: { id: true, formula_type: true, pass_threshold: true },
+  },
+  rubric_levels: { where: { is_active: true }, select: { score: true } },
+  form_fields: {
+    select: {
+      form_section_id: true,
+      form_field_scoring: { select: { max_score: true, is_active: true } },
+    },
+  },
+} satisfies Prisma.rubric_criteriaSelect;
+
+type CriterionRow = Prisma.rubric_criteriaGetPayload<{
+  select: typeof criterionSelect;
+}>;
+
+const valueSelect = {
+  field_id: true,
+  value_text: true,
+  value_number: true,
+  form_field_options: { select: { score: true } },
+  evaluation_response_options: {
+    where: { is_active: true },
+    select: { form_field_options: { select: { score: true } } },
+  },
+} satisfies Prisma.evaluation_response_valuesSelect;
+
+type ValueRow = Prisma.evaluation_response_valuesGetPayload<{
+  select: typeof valueSelect;
+}>;
+
+const NUMERIC_TEXT = /^-?\d+(\.\d+)?$/;
+
+/**
+ * คิดคะแนนการประเมิน
+ *  1) scoreResponse  — คะแนนราย criteria ของผู้ประเมิน 1 คน -> evaluation_response_scores
+ *                      + คะแนนรวมใน evaluation_responses
+ *  2) recalculateResult — รวมคะแนนจากผู้ประเมินทุกคนของเป้าหมาย 1 ราย
+ *                      -> evaluation_results + evaluation_result_details
+ * ทุกเมธอดรับ transaction client เพื่อให้เขียนพร้อมกับการส่งคำตอบ
+ */
+@Injectable()
+export class EvaluationScoringService {
+  /**
+   * คะแนนของคำตอบ 1 ชุด — คิดเฉพาะ criteria ที่ผู้ประเมินคนนี้ได้รับ
+   * (assignment_evaluator_criteria) และผูกกับ field ที่ให้คะแนนได้
+   *  - ข้อที่ไม่ได้ตอบ (หรือคำตอบไม่ใช่ตัวเลข) นับเป็น 0 คะแนนเต็มจึงเท่ากันทุกคน
+   *  - criteria แบบเลือกระดับ (ไม่มี field) ยังไม่มีช่องให้ส่งระดับมา จึงข้ามไป
+   */
+  async scoreResponse(
+    tx: Tx,
+    taskId: string,
+    responseId: string,
+    actor: ScoringActor,
+  ): Promise<void> {
+    const criteria = await this.criteriaOfTask(tx, taskId);
+    const values = await tx.evaluation_response_values.findMany({
+      where: { evaluation_response_id: responseId, is_active: true },
+      select: valueSelect,
+    });
+    const valueOf = new Map(values.map((v) => [v.field_id, v]));
+
+    const scores = criteria.flatMap((criterion) => {
+      const max = this.maxScoreOf(criterion);
+      if (!criterion.field_id || max == null) return [];
+      const value = valueOf.get(criterion.field_id);
+      const raw = (value && this.rawScoreOf(value)) ?? new Decimal(0);
+      const item = { raw, max, weight: criterion.weight };
+      return [{ criterion, item }];
+    });
+
+    await tx.evaluation_response_scores.updateMany({
+      where: { evaluation_response_id: responseId, is_active: true },
+      data: {
+        is_active: false,
+        updated_by: actor.username,
+        updated_at: actor.now,
+      },
+    });
+    if (scores.length) {
+      await tx.evaluation_response_scores.createMany({
+        data: scores.map(({ criterion, item }) => ({
+          evaluation_response_id: responseId,
+          field_id: criterion.field_id,
+          rubric_criteria_id: criterion.id,
+          raw_score: round2(item.raw),
+          max_score: round2(item.max),
+          weight: item.weight,
+          weighted_score: round2(weightedScoreOf(item)),
+          created_by: actor.username,
+          created_at: actor.now,
+        })),
+      });
+    }
+
+    const rubric = criteria[0]?.rubrics;
+    const total = rubric
+      ? totalOf(
+          rubric.formula_type,
+          scores.map((s) => s.item),
+        )
+      : null;
+    await tx.evaluation_responses.update({
+      where: { id: responseId },
+      data: {
+        total_score: total && round2(total.total),
+        max_score: total && round2(total.max),
+        score_percent: total && round2(total.percent),
+        is_passed: total && isPassed(total.percent, rubric.pass_threshold),
+        updated_by: actor.username,
+        updated_at: actor.now,
+      },
+      select: { id: true },
+    });
+  }
+
+  /**
+   * ผลสรุปของเป้าหมาย 1 ราย ในงานประเมิน 1 งาน จากคำตอบที่ส่งแล้วของผู้ประเมินทุกคน
+   *  - แต่ละ criteria = ค่าเฉลี่ยของผู้ประเมินที่ให้คะแนนข้อนั้น (รองรับการแบ่งหัวข้อ)
+   *  - คะแนนรวม = เอาค่าเฉลี่ยราย criteria ไปรวมตาม formula_type ของ rubric
+   */
+  async recalculateResult(
+    tx: Tx,
+    assignmentId: string,
+    assignmentTargetId: string,
+    actor: ScoringActor,
+  ): Promise<void> {
+    // ล็อกเป้าหมายไว้ กันผู้ประเมิน 2 คนส่งพร้อมกันแล้วสร้างผลสรุปซ้อนกัน
+    await tx.$queryRaw`
+      SELECT id FROM assignment_targets WHERE id = ${assignmentTargetId}::uuid FOR UPDATE`;
+
+    const responses = await tx.evaluation_responses.findMany({
+      where: {
+        is_active: true,
+        submitted_at: { not: null },
+        evaluation_tasks: {
+          is_active: true,
+          assignment_matches: {
+            is_active: true,
+            assignment_id: assignmentId,
+            assignment_target_id: assignmentTargetId,
+            assignment_evaluators: { is_active: true },
+          },
+        },
+      },
+      orderBy: { attempt_no: 'desc' },
+      select: {
+        evaluation_task_id: true,
+        evaluation_response_scores: {
+          where: { is_active: true },
+          select: {
+            rubric_criteria_id: true,
+            raw_score: true,
+            max_score: true,
+            weight: true,
+          },
+        },
+      },
+    });
+    // งานละ 1 คำตอบ (attempt ล่าสุดที่ส่งแล้ว)
+    const latest = [
+      ...new Map(
+        responses.map((r) => [r.evaluation_task_id, r] as const).reverse(),
+      ).values(),
+    ];
+
+    const byCriterion = new Map<string, CriterionScore[]>();
+    for (const response of latest) {
+      for (const score of response.evaluation_response_scores) {
+        if (!score.rubric_criteria_id) continue;
+        const list = byCriterion.get(score.rubric_criteria_id) ?? [];
+        list.push({
+          raw: score.raw_score,
+          max: score.max_score,
+          weight: score.weight ?? new Decimal(0),
+        });
+        byCriterion.set(score.rubric_criteria_id, list);
+      }
+    }
+
+    const criteria = await tx.rubric_criteria.findMany({
+      where: { id: { in: [...byCriterion.keys()] } },
+      orderBy: { sort_order: 'asc' },
+      select: criterionSelect,
+    });
+    const details = criteria.map((criterion) => {
+      const list = byCriterion.get(criterion.id)!;
+      const item: CriterionScore = {
+        raw: this.average(list.map((s) => s.raw)),
+        max: this.average(list.map((s) => s.max)),
+        weight: list[0].weight,
+      };
+      return { criterion, item };
+    });
+
+    const rubric = criteria[0]?.rubrics;
+    const total = rubric
+      ? totalOf(
+          rubric.formula_type,
+          details.map((d) => d.item),
+        )
+      : null;
+    const summary = {
+      final_score: total && round2(total.total),
+      max_score: total && round2(total.max),
+      score_percent: total && round2(total.percent),
+      is_passed: total && isPassed(total.percent, rubric.pass_threshold),
+      evaluator_count: latest.length,
+      calculated_at: actor.now,
+    };
+
+    const existing = await tx.evaluation_results.findFirst({
+      where: {
+        assignment_id: assignmentId,
+        assignment_target_id: assignmentTargetId,
+        is_active: true,
+      },
+      select: { id: true },
+    });
+    const result = existing
+      ? await tx.evaluation_results.update({
+          where: { id: existing.id },
+          data: {
+            ...summary,
+            updated_by: actor.username,
+            updated_at: actor.now,
+          },
+          select: { id: true },
+        })
+      : await tx.evaluation_results.create({
+          data: {
+            assignment_id: assignmentId,
+            assignment_target_id: assignmentTargetId,
+            ...summary,
+            created_by: actor.username,
+            created_at: actor.now,
+          },
+          select: { id: true },
+        });
+
+    await tx.evaluation_result_details.updateMany({
+      where: { evaluation_result_id: result.id, is_active: true },
+      data: {
+        is_active: false,
+        updated_by: actor.username,
+        updated_at: actor.now,
+      },
+    });
+    if (details.length) {
+      await tx.evaluation_result_details.createMany({
+        data: details.map(({ criterion, item }) => ({
+          evaluation_result_id: result.id,
+          form_section_id: criterion.form_fields?.form_section_id ?? null,
+          field_id: criterion.field_id,
+          rubric_criteria_id: criterion.id,
+          score: round2(item.raw),
+          max_score: round2(item.max),
+          weight: item.weight,
+          weighted_score: round2(weightedScoreOf(item)),
+          created_by: actor.username,
+          created_at: actor.now,
+        })),
+      });
+    }
+  }
+
+  // ==========================================================================
+  // helpers
+  // ==========================================================================
+
+  /**
+   * criteria ที่ผู้ประเมินของงานนี้ต้องให้คะแนน — ถ้าไม่ได้แบ่งหัวข้อไว้
+   * ใช้ทุก criteria ของ rubric แรกบน form version ของงานประเมิน
+   */
+  private async criteriaOfTask(
+    tx: Tx,
+    taskId: string,
+  ): Promise<CriterionRow[]> {
+    const task = await tx.evaluation_tasks.findUniqueOrThrow({
+      where: { id: taskId },
+      select: {
+        assignment_matches: {
+          select: {
+            evaluation_assignments: { select: { form_version_id: true } },
+            assignment_evaluators: {
+              select: {
+                assignment_evaluator_criteria: {
+                  where: {
+                    is_active: true,
+                    rubric_criteria: {
+                      is_active: true,
+                      rubrics: { is_active: true },
+                    },
+                  },
+                  orderBy: { rubric_criteria: { sort_order: 'asc' } },
+                  select: { rubric_criteria: { select: criterionSelect } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const match = task.assignment_matches;
+    const own = match.assignment_evaluators.assignment_evaluator_criteria.map(
+      (c) => c.rubric_criteria,
+    );
+    if (own.length) return own;
+
+    const rubric = await tx.rubrics.findFirst({
+      where: {
+        form_version_id: match.evaluation_assignments.form_version_id,
+        is_active: true,
+      },
+      orderBy: { created_at: 'asc' },
+      select: {
+        rubric_criteria: {
+          where: { is_active: true },
+          orderBy: { sort_order: 'asc' },
+          select: criterionSelect,
+        },
+      },
+    });
+    return rubric?.rubric_criteria ?? [];
+  }
+
+  /**
+   * คะแนนดิบจากคำตอบ: ผลรวม score ของตัวเลือกที่เลือก -> value_number -> value_text ที่เป็นตัวเลข
+   * (rating / scale ฝั่ง client ส่งมาเป็น value_text เช่น "3")
+   */
+  private rawScoreOf(value: ValueRow): Decimal | null {
+    const optionScores = value.evaluation_response_options
+      .map((o) => o.form_field_options.score)
+      .filter((s): s is Decimal => s != null);
+    if (optionScores.length) {
+      return optionScores.reduce((acc, s) => acc.plus(s), new Decimal(0));
+    }
+    if (value.form_field_options?.score != null) {
+      return value.form_field_options.score;
+    }
+    if (value.value_number != null) return value.value_number;
+    const text = value.value_text?.trim();
+    if (text && NUMERIC_TEXT.test(text)) return new Decimal(text);
+    return null;
+  }
+
+  /** คะแนนเต็ม: max_score ของ field ที่ผูกไว้ -> score สูงสุดของระดับในเกณฑ์ */
+  private maxScoreOf(criterion: CriterionRow): Decimal | null {
+    const scoring = criterion.form_fields?.form_field_scoring;
+    if (scoring?.is_active && scoring.max_score != null) {
+      return scoring.max_score;
+    }
+    const levels = criterion.rubric_levels.map((l) => l.score);
+    return levels.length ? Decimal.max(...levels) : null;
+  }
+
+  private average(values: Decimal[]): Decimal {
+    return values
+      .reduce((acc, v) => acc.plus(v), new Decimal(0))
+      .div(values.length);
+  }
+}

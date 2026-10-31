@@ -1,11 +1,13 @@
 import {
   GroupMenuNodeModel,
+  GroupPermissionListItemModel,
   GroupPermissionModel,
   UserMenuNodeModel,
   UserPermissionGroupModel,
   UserPermissionModel,
 } from '../entity/group-permission.model';
 import {
+  GroupPermissionListRow,
   GroupPermissionRow,
   MenuTreeRow,
 } from '../select/group-permission.select';
@@ -214,24 +216,48 @@ function aggregateAclActions(
 // public mappers
 // ---------------------------------------------------------------------------
 
-/** group permission 1 รายการ (เต็ม) → พร้อม users, menus (tree) และ summary */
+/** แถวของหน้า list (get_group_permission_list) — ตัวเลขสรุปนับมาจาก DB */
+export function toGroupPermissionListItemModel(
+  row: GroupPermissionListRow,
+): GroupPermissionListItemModel {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    is_system: row.is_system,
+    is_active: row.is_active,
+    status: { id: row.status_id, code: row.status_code, name: row.status_name },
+    summary: {
+      total_users: Number(row.total_users),
+      total_menus: Number(row.total_menus),
+      total_actions: Number(row.total_actions),
+      total_scopes: Number(row.total_scopes),
+    },
+    created_by: row.created_by,
+    created_at: row.created_at,
+    updated_by: row.updated_by,
+    updated_at: row.updated_at,
+  };
+}
+
+/** group permission 1 รายการ (get_group_permission_detail) → พร้อม users, menus (tree) และ summary */
 export function toGroupPermissionModel(
   row: GroupPermissionRow,
   menus: MenuTreeRow[],
 ): GroupPermissionModel {
-  const users = row.group_permission_users.map((gu) => ({
+  const users = row.users.map((gu) => ({
     id: gu.users.id,
     username: gu.users.username,
     name: gu.users.name,
     email: gu.users.email,
     profile_url: gu.users.profile_url,
-    joined_at: gu.created_at,
+    joined_at: gu.created_at ? new Date(gu.created_at) : null,
   }));
 
-  const details = row.group_permission_details;
+  const details = row.details;
   const distinctMenus = new Set(details.map((d) => d.menu_id));
 
-  const scopes = row.group_permission_scopes.map((s) => ({
+  const scopes = row.scopes.map((s) => ({
     id: s.id,
     faculty: s.faculties,
     department: s.departments,
@@ -243,7 +269,7 @@ export function toGroupPermissionModel(
     description: row.description,
     is_system: row.is_system,
     is_active: row.is_active,
-    status: row.statuses,
+    status: { id: row.status_id, code: row.status_code, name: row.status_name },
     summary: {
       total_users: users.length,
       total_menus: distinctMenus.size,

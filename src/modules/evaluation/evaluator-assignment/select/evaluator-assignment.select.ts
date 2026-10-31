@@ -78,6 +78,9 @@ export const evaluatorAssignmentSelect = {
   is_anonymous: true,
   can_resubmit: true,
   max_attempts: true,
+  round_no: true,
+  weight: true,
+  evaluation_series: { select: { id: true, code: true, name: true } },
   courses: { select: { id: true, course_code: true, name: true } },
   form_versions: {
     select: { forms: { select: { id: true, name: true } } },

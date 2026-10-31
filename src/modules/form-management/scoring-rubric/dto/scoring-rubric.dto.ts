@@ -51,11 +51,18 @@ export class CreateRubricDto {
   @IsIn(RUBRIC_FORMULA_TYPES)
   formula_type!: (typeof RUBRIC_FORMULA_TYPES)[number];
 
-  @ApiPropertyOptional({ minimum: 0 })
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 100,
+    example: 60,
+    description:
+      'เกณฑ์ผ่านเป็นร้อยละ (0–100) — ผ่านเมื่อ score_percent >= pass_threshold',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(100)
   pass_threshold?: number;
 }
 

@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { resolveStatusCodes } from '../../../common/resolve-status-codes';
 import {
   BadRequestException,
@@ -15,7 +16,8 @@ import { AuthUser } from '../../authentication/auth/decorators/current-user.deco
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { RefModel, UserModel } from './entity/user.model';
+import { UserListQueryDto } from './dto/user-list-query.dto';
+import { PagedUserModel, RefModel, UserModel } from './entity/user.model';
 import { toUserModel } from './mapper/user.mapper';
 import { userSelect } from './select/user.select';
 import { deactivateStudentOfUser } from '../../academic-data/student/student-cascade';
@@ -88,15 +90,47 @@ export class UserService {
     }
   }
 
-  async findAll(): Promise<ServiceResponse<UserModel[]>> {
-    const users = await this.prisma.user.findMany({
-      where: { is_active: true },
-      orderBy: { created_at: 'desc' },
-      select: userSelect,
-    });
+  async findAll(
+    query: UserListQueryDto,
+  ): Promise<ServiceResponse<PagedUserModel>> {
+    const and: Prisma.UserWhereInput[] = [{ is_active: true }];
+    if (query.keyword) {
+      const contains = {
+        contains: query.keyword,
+        mode: 'insensitive' as const,
+      };
+      and.push({
+        OR: [{ name: contains }, { email: contains }, { username: contains }],
+      });
+    }
+    if (query.user_type_id) and.push({ user_type_id: query.user_type_id });
+    if (query.status_code) {
+      // locked_until เก็บเป็นเวลาไทย (shifted) → เทียบกับ nowLocal()
+      const now = nowLocal();
+      and.push(
+        query.status_code === 'SUSPENDED'
+          ? { locked_until: { gt: now } }
+          : {
+              statuses: { code: query.status_code },
+              OR: [{ locked_until: null }, { locked_until: { lte: now } }],
+            },
+      );
+    }
+    const where: Prisma.UserWhereInput = { AND: and };
+
+    const [users, total_count] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy: [{ created_at: query.sort_dir }, { username: 'asc' }],
+        select: userSelect,
+        skip: query.page * query.page_size,
+        take: query.page_size,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
 
     return ServiceResponse.ok(
-      users.map(toUserModel),
+      { items: users.map(toUserModel), total_count },
       'Users retrieved successfully',
     );
   }

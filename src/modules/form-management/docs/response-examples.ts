@@ -397,7 +397,7 @@ export const RUBRIC_RESPONSE_EXAMPLES = {
         form_version_id: '9882ca0d-1533-4693-8f13-423cc36f32ab',
         name: 'เกณฑ์ประเมินคุณภาพการสอน',
         formula_type: 'weighted_average',
-        pass_threshold: '3.00',
+        pass_threshold: '60.00',
         rubric_criteria: [],
         ...auditFields,
       },
@@ -413,7 +413,7 @@ export const RUBRIC_RESPONSE_EXAMPLES = {
       name: 'เกณฑ์ประเมินคุณภาพการสอน',
       description: 'สรุปคะแนนแบบถ่วงน้ำหนัก',
       formula_type: 'weighted_average',
-      pass_threshold: '3.00',
+      pass_threshold: '60.00',
       rubric_criteria: [
         {
           id: '25f50b91-662b-4770-8c4d-738a2b82c705',

@@ -105,6 +105,16 @@ export class FormAccessService {
     throw new ForbiddenException('Department is outside your permission scope');
   }
 
+  /** Access context as SQL parameters for the get_form_* functions. */
+  async sqlParams(actor: AuthUser) {
+    const access = await this.getContext(actor);
+    return {
+      username: access.username,
+      isAdmin: access.isAdmin,
+      departmentIds: access.departmentIds,
+    };
+  }
+
   private async getContext(actor: AuthUser): Promise<FormAccessContext> {
     const user = await this.prisma.user.findFirst({
       where: { id: actor.userId, is_active: true },

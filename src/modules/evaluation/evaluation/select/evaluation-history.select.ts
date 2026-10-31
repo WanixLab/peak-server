@@ -111,6 +111,9 @@ export const historyTaskSelect = {
     select: {
       attempt_no: true,
       submitted_at: true,
+      total_score: true,
+      max_score: true,
+      score_percent: true,
       evaluation_response_values: {
         where: { is_active: true },
         select: {

@@ -31,40 +31,15 @@ export class TemplateLibraryService {
   }
 
   async getSummary(actor: AuthUser) {
-    const accessWhere = await this.access.readableWhere(actor);
-    const templateWhere: Prisma.formsWhereInput = {
-      is_active: true,
-      is_template: true,
-      ...accessWhere,
-      statuses: { code: { not: 'ARCHIVED' }, is_active: true },
-    };
-    const readyWhere: Prisma.formsWhereInput = {
-      ...templateWhere,
-      form_versions: {
-        some: {
-          is_active: true,
-          published_at: { not: null },
-          statuses: { code: { in: ['PUBLISHED', 'ACTIVE'] }, is_active: true },
-        },
-      },
-    };
-    const [total, ready, shared, archived] = await Promise.all([
-      this.prisma.forms.count({ where: templateWhere }),
-      this.prisma.forms.count({ where: readyWhere }),
-      this.prisma.forms.count({
-        where: { ...templateWhere, is_private: false },
-      }),
-      this.prisma.forms.count({
-        where: {
-          is_active: true,
-          is_template: true,
-          ...accessWhere,
-          statuses: { code: 'ARCHIVED', is_active: true },
-        },
-      }),
-    ]);
+    const s = await this.formBuilder.getSummaryCounts(actor);
     return ServiceResponse.ok(
-      { total, ready, draft: total - ready, shared, archived },
+      {
+        total: s.template_total,
+        ready: s.template_ready,
+        draft: s.template_total - s.template_ready,
+        shared: s.template_shared,
+        archived: s.template_archived,
+      },
       'Template summary retrieved successfully',
     );
   }

@@ -19,7 +19,13 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
-    "db:seed": "ts-node prisma/seed.ts"
+    "db:seed": "ts-node prisma/seed.ts",
+    "db:backfill-scores": "ts-node prisma/backfill-scores.ts",
+    "db:sql:form-management": "prisma db execute --file prisma/sql/form-management.sql",
+    "db:sql:master-data": "prisma db execute --file prisma/sql/master-data.sql",
+    "db:sql:permission-management": "prisma db execute --file prisma/sql/permission-management.sql",
+    "db:sql:evaluation-series": "prisma db execute --file prisma/sql/evaluation-series.sql",
+    "db:setup": "prisma db push && npm run db:sql:master-data && npm run db:sql:form-management && npm run db:sql:evaluation-series && npm run db:sql:permission-management"
   },
   "dependencies": {
     "@nestjs/cache-manager": "^3.0.0",

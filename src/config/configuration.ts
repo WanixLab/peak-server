@@ -3,6 +3,7 @@ export default () => ({
   port: parseInt(process.env.PORT ?? '5000', 10),
   database: {
     url: process.env.DATABASE_URL,
+    schema: process.env.DB_SCHEMA,
   },
   cors: {
     // Origin ของ frontend ที่อนุญาต (คั่นด้วย comma ถ้ามีหลายตัว)
