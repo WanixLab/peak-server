@@ -1745,6 +1745,8 @@ export class FormBuilderService {
 
   private async getVersionRow(id: string): Promise<FullVersionRow> {
     const row = await this.prisma.form_versions.findFirst({
+      // One SQL query instead of one per nested relation (~10 round trips).
+      relationLoadStrategy: 'join',
       where: { id, is_active: true, forms: { is_active: true } },
       include: fullVersionInclude,
     });
