@@ -81,7 +81,6 @@ INSERT INTO seed_menus VALUES
   ('คะแนนของฉัน', '/score/my-scores', 'Assessment', 1.00, '/score'),
   ('ปีการศึกษา / ภาคการศึกษา', '/academic-data/academic-period', 'CalendarMonth', 2.00, '/academic-data'),
   ('มอบหมายการประเมิน', '/evaluation/assignment', 'AssignmentInd', 2.00, '/evaluation'),
-  ('สร้างแบบฟอร์ม', '/form-management/builder', 'DynamicForm', 2.00, '/form-management'),
   ('กลุ่มสิทธิ์', '/permission-management/group-permission', 'Groups', 2.00, '/permission-management'),
   ('ดูผลคะแนน', '/score/view-scores', 'Dashboard', 2.00, '/score'),
   ('ตั้งค่าการแจ้งเตือน', '/settings/notification-settings', 'NotificationsActive', 2.00, '/settings'),
@@ -89,9 +88,9 @@ INSERT INTO seed_menus VALUES
   ('ประวัติการประเมิน', '/evaluation/history', 'History', 3.00, '/evaluation'),
   ('การประเมินทีม', '/evaluation/team', 'Groups', 4.00, '/evaluation'),
   ('ส่งออกรายงาน', '/score/export', 'FileDownload', 3.00, '/score'),
-  ('คลังเทมเพลต', '/form-management/templates', 'LibraryBooks', 3.00, '/form-management'),
+  ('คลังแม่แบบ', '/form-management/templates', 'LibraryBooks', 2.00, '/form-management'),
   ('นักศึกษา', '/academic-data/students', 'School', 4.00, '/academic-data'),
-  ('ตั้งค่าเกณฑ์การประเมิน', '/form-management/rubric', 'Rule', 4.00, '/form-management'),
+  ('Rubric และคะแนน', '/form-management/rubric', 'Rule', 3.00, '/form-management'),
   ('กลุ่ม / ทีม', '/academic-data/groups', 'Groups', 5.00, '/academic-data');
 
 INSERT INTO menus (parent_id, name, path, icon, sort_order, created_by)
@@ -106,6 +105,20 @@ FROM seed_menus v
 JOIN menus p ON p.path = v.parent_path AND p.is_active
 WHERE v.parent_path IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM menus m WHERE m.path = v.path AND m.is_active);
+
+-- Form management follows the setup flow: list -> templates -> rubric.
+-- Forms are created from the list page (template or blank), so the builder
+-- has no menu of its own; its pages resolve permission against the forms menu.
+-- Renames / reorders existing rows too, so re-running brings older databases up to date.
+UPDATE menus SET is_active = false, updated_by = 'SYSTEM', updated_at = now()
+WHERE path = '/form-management/builder' AND is_active;
+
+UPDATE menus m
+SET name = v.name, sort_order = v.sort_order, updated_by = 'SYSTEM', updated_at = now()
+FROM seed_menus v
+WHERE m.path = v.path AND m.is_active
+  AND v.path LIKE '/form-management/%'
+  AND (m.name IS DISTINCT FROM v.name OR m.sort_order IS DISTINCT FROM v.sort_order);
 
 -- ---------------------------------------------------------------------------
 -- First admin user: admin / P@ssw0rd!  (must change password on first login)
