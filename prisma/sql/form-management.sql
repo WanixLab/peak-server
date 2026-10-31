@@ -5,6 +5,25 @@
 -- come back as jsonb columns; the service builds the API shape.
 
 -- ---------------------------------------------------------------------------
+-- rubrics.scoring_mode: FIELD = score from the answer of the mapped field,
+-- LEVEL = evaluator picks a rubric level. The column comes from db push; this
+-- adds the CHECK and backfills rubrics created before the column existed
+-- (a rubric whose criteria map fields is FIELD). Re-running is a no-op.
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE rubrics DROP CONSTRAINT IF EXISTS ck_rubrics_scoring_mode;
+ALTER TABLE rubrics
+  ADD CONSTRAINT ck_rubrics_scoring_mode CHECK (scoring_mode IN ('FIELD', 'LEVEL'));
+
+UPDATE rubrics r
+SET scoring_mode = 'FIELD'
+WHERE r.scoring_mode <> 'FIELD'
+  AND EXISTS (
+    SELECT 1 FROM rubric_criteria rc
+    WHERE rc.rubric_id = r.id AND rc.is_active AND rc.field_id IS NOT NULL
+  );
+
+-- ---------------------------------------------------------------------------
 -- VIEW v_forms: one row per active form, with lookups and version flags.
 -- Handy for ad-hoc browsing, and used by get_form_list / get_form_summary.
 -- ---------------------------------------------------------------------------
@@ -112,7 +131,8 @@ SELECT
   coalesce(cr.level_count, 0)       AS level_count,
   r.created_by,
   r.created_at,
-  r.updated_at
+  r.updated_at,
+  r.scoring_mode
 FROM rubrics r
 JOIN statuses s ON s.id = r.status_id
 JOIN form_versions fv ON fv.id = r.form_version_id AND fv.is_active
@@ -361,6 +381,7 @@ RETURNS TABLE (
   rubric_name              varchar,
   rubric_description       text,
   formula_type             varchar,
+  scoring_mode             varchar,
   pass_threshold           numeric,
   rubric_status_id         uuid,
   rubric_status_code       varchar,
@@ -397,7 +418,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql STABLE AS $$
   SELECT
-    r.id, r.name, r.description, r.formula_type, r.pass_threshold,
+    r.id, r.name, r.description, r.formula_type, r.scoring_mode, r.pass_threshold,
     s.id, s.code, s.name,
     r.created_by, r.created_at, r.updated_by, r.updated_at,
     fv.id, fv.form_id, fv.version_no, fv.name, fv.published_at,

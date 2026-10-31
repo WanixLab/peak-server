@@ -25,6 +25,14 @@ export const RUBRIC_FORMULA_TYPES = [
   'weighted_average',
 ] as const;
 
+/**
+ * Where a rubric's criteria take their score from. Fixed per rubric:
+ * FIELD = the answer of the mapped scored field, LEVEL = the rubric level the
+ * evaluator picks.
+ */
+export const RUBRIC_SCORING_MODES = ['FIELD', 'LEVEL'] as const;
+export type RubricScoringMode = (typeof RUBRIC_SCORING_MODES)[number];
+
 export const RUBRIC_LEVEL_TEMPLATE_CODES = [
   'five_level',
   'three_level',
@@ -50,6 +58,14 @@ export class CreateRubricDto {
   @ApiProperty({ enum: RUBRIC_FORMULA_TYPES })
   @IsIn(RUBRIC_FORMULA_TYPES)
   formula_type!: (typeof RUBRIC_FORMULA_TYPES)[number];
+
+  @ApiProperty({
+    enum: RUBRIC_SCORING_MODES,
+    description:
+      'FIELD = score from the mapped field answer, LEVEL = evaluator picks a rubric level. Locked once the rubric has criteria.',
+  })
+  @IsIn(RUBRIC_SCORING_MODES)
+  scoring_mode!: RubricScoringMode;
 
   @ApiPropertyOptional({
     minimum: 0,
