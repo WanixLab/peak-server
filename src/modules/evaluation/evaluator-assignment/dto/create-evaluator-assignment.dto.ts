@@ -9,6 +9,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -141,4 +142,35 @@ export class CreateEvaluatorAssignmentDto {
   @IsInt()
   @Min(1)
   max_attempts?: number;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'evaluation_series.id เมื่องานนี้เป็นวงรอบหนึ่งของชุดการประเมิน (ต้องเป็นรายวิชาเดียวกัน) — ' +
+      'ตอนแก้ไข: ไม่ส่ง = คงค่าเดิม, null = นำออกจากชุด',
+  })
+  @IsOptional()
+  @IsUUID()
+  series_id?: string | null;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    nullable: true,
+    description: 'วงรอบที่ (ต้องส่งคู่กับ series_id และห้ามซ้ำในชุดเดียวกัน)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  round_no?: number | null;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    nullable: true,
+    description: 'น้ำหนักของวงรอบนี้ในคะแนนรวมของชุด (ไม่ระบุ = 1)',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  weight?: number | null;
 }

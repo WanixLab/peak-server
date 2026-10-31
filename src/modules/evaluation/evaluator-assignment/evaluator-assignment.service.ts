@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -178,6 +179,7 @@ export class EvaluatorAssignmentService {
       targets,
       criteriaByEvaluator,
     } = await this.prepare(dto);
+    const series = await this.resolveSeriesLink(dto);
 
     const [assignmentStatusId, taskStatusId] = await Promise.all([
       this.requireStatusId(ASSIGNMENT_STATUS_CODE),
@@ -207,6 +209,7 @@ export class EvaluatorAssignmentService {
               is_anonymous: dto.is_anonymous ?? false,
               can_resubmit: canResubmit,
               max_attempts: maxAttempts,
+              ...series,
               ...audit,
             },
             select: { id: true },
@@ -303,6 +306,9 @@ export class EvaluatorAssignmentService {
     const current = await this.prisma.evaluation_assignments.findFirst({
       where: { id, is_active: true },
       select: {
+        series_id: true,
+        round_no: true,
+        weight: true,
         assignment_evaluators: {
           where: { is_active: true },
           select: { id: true, user_id: true },
@@ -331,6 +337,7 @@ export class EvaluatorAssignmentService {
       targets,
       criteriaByEvaluator,
     } = await this.prepare(dto);
+    const series = await this.resolveSeriesLink(dto, id, current);
     const taskStatusId = await this.requireStatusId(TASK_STATUS_CODE);
 
     const now = nowLocal();
@@ -387,6 +394,7 @@ export class EvaluatorAssignmentService {
               is_anonymous: dto.is_anonymous ?? false,
               can_resubmit: canResubmit,
               max_attempts: maxAttempts,
+              ...series,
               updated_by: actor.username,
               updated_at: now,
             },
@@ -630,6 +638,81 @@ export class EvaluatorAssignmentService {
       targets,
       criteriaByEvaluator,
     };
+  }
+
+  /**
+   * ตรวจและคืนค่า series_id / round_no / weight ที่จะบันทึก
+   * - ไม่ส่งมา = ใช้ค่าเดิม (ตอนแก้ไข) หรือ null (ตอนสร้าง), null = นำออกจากชุด
+   * - series_id กับ round_no ต้องมีค่าพร้อมกัน
+   * - ชุดต้อง active และเป็นรายวิชาเดียวกับงานประเมิน
+   * - round_no ไม่เกิน total_rounds (ถ้ากำหนด) และไม่ซ้ำกับงานอื่นในชุด
+   */
+  private async resolveSeriesLink(
+    dto: CreateEvaluatorAssignmentDto,
+    assignmentId?: string,
+    current?: {
+      series_id: string | null;
+      round_no: number | null;
+      weight: Prisma.Decimal | null;
+    },
+  ): Promise<{
+    series_id: string | null;
+    round_no: number | null;
+    weight: number | null;
+  }> {
+    const seriesId =
+      dto.series_id !== undefined
+        ? dto.series_id
+        : (current?.series_id ?? null);
+    const roundNo =
+      dto.round_no !== undefined ? dto.round_no : (current?.round_no ?? null);
+    const weight =
+      dto.weight !== undefined
+        ? dto.weight
+        : current?.weight != null
+          ? Number(current.weight)
+          : null;
+
+    if (!seriesId) {
+      if (dto.round_no != null) {
+        throw new BadRequestException('round_no requires series_id');
+      }
+      return { series_id: null, round_no: null, weight: null };
+    }
+    if (roundNo == null) {
+      throw new BadRequestException('round_no is required with series_id');
+    }
+
+    const series = await this.prisma.evaluation_series.findFirst({
+      where: { id: seriesId, is_active: true },
+      select: { course_id: true, total_rounds: true },
+    });
+    if (!series) throw new NotFoundException('Evaluation series not found');
+    if (series.course_id !== dto.course_id) {
+      throw new BadRequestException(
+        'Evaluation series belongs to a different course',
+      );
+    }
+    if (series.total_rounds !== null && roundNo > series.total_rounds) {
+      throw new BadRequestException(
+        `round_no must not exceed total_rounds (${series.total_rounds})`,
+      );
+    }
+    const taken = await this.prisma.evaluation_assignments.findFirst({
+      where: {
+        series_id: seriesId,
+        round_no: roundNo,
+        is_active: true,
+        ...(assignmentId ? { id: { not: assignmentId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new ConflictException(
+        `Round ${roundNo} already exists in this evaluation series`,
+      );
+    }
+    return { series_id: seriesId, round_no: roundNo, weight };
   }
 
   private async requireStatusId(code: string): Promise<string> {

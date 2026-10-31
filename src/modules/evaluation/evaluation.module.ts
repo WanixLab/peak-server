@@ -2,12 +2,21 @@ import { Module } from '@nestjs/common';
 // ชื่อหมวดกับชื่อ module ย่อยตรงกัน ('5. Evaluation' ↔ tag 'evaluation')
 // จึง alias ตัวย่อยไว้กันชนกับ class ของ module กลางในไฟล์นี้
 import { EvaluationModule as EvaluationCoreModule } from './evaluation/evaluation.module';
+import { EvaluationSeriesModule } from './evaluation-series/evaluation-series.module';
 import { EvaluatorAssignmentModule } from './evaluator-assignment/evaluator-assignment.module';
 
 // module กลาง — รวมทุก module ย่อยของหมวด Evaluation
-// (evaluation, evaluator-assignment)
+// (evaluation, evaluator-assignment, evaluation-series)
 @Module({
-  imports: [EvaluationCoreModule, EvaluatorAssignmentModule],
-  exports: [EvaluationCoreModule, EvaluatorAssignmentModule],
+  imports: [
+    EvaluationCoreModule,
+    EvaluatorAssignmentModule,
+    EvaluationSeriesModule,
+  ],
+  exports: [
+    EvaluationCoreModule,
+    EvaluatorAssignmentModule,
+    EvaluationSeriesModule,
+  ],
 })
 export class EvaluationGroupModule {}
