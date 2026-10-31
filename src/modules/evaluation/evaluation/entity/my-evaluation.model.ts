@@ -109,6 +109,14 @@ export class MyEvaluationValueModel {
   option_ids!: string[];
 }
 
+export class MyEvaluationLevelScoreModel {
+  @ApiProperty({ format: 'uuid' })
+  rubric_criteria_id!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  rubric_level_id!: string;
+}
+
 export class MyEvaluationResponseModel {
   @ApiProperty()
   attempt_no!: number;
@@ -121,6 +129,9 @@ export class MyEvaluationResponseModel {
 
   @ApiProperty({ type: [MyEvaluationValueModel] })
   values!: MyEvaluationValueModel[];
+
+  @ApiProperty({ type: [MyEvaluationLevelScoreModel] })
+  level_scores!: MyEvaluationLevelScoreModel[];
 }
 
 export class MyEvaluationTaskModel {
@@ -158,6 +169,14 @@ export class MyEvaluationTaskModel {
       'ช่องที่เป็นหัวข้อของผู้ประเมินคนอื่น (แบ่งหัวข้อ) — ไม่ต้องแสดง',
   })
   hidden_field_ids!: string[];
+
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    description:
+      'เกณฑ์ (rubric_criteria.id) ที่ผู้ประเมินต้องเลือกระดับเอง — ว่าง = rubric แบบ FIELD คิดคะแนนจากคำตอบ',
+  })
+  level_criteria_ids!: string[];
 
   @ApiProperty({
     type: MyEvaluationResponseModel,

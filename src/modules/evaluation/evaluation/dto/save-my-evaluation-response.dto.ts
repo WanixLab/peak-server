@@ -47,12 +47,34 @@ export class ResponseValueInputDto {
   option_ids?: string[];
 }
 
+/** ระดับที่ผู้ประเมินเลือกให้เกณฑ์ 1 ข้อ (rubric แบบ LEVEL) */
+export class LevelScoreInputDto {
+  @ApiProperty({ format: 'uuid', description: 'rubric_criteria.id' })
+  @IsUUID()
+  rubric_criteria_id!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'rubric_levels.id' })
+  @IsUUID()
+  rubric_level_id!: string;
+}
+
 export class SaveMyEvaluationResponseDto {
   @ApiProperty({ type: [ResponseValueInputDto] })
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ResponseValueInputDto)
   values!: ResponseValueInputDto[];
+
+  @ApiPropertyOptional({
+    type: [LevelScoreInputDto],
+    description:
+      'ระดับที่เลือกของเกณฑ์แบบ LEVEL — ไม่ส่ง = ใช้ระดับที่บันทึกไว้ครั้งก่อน, ส่งการประเมินต้องเลือกครบทุกเกณฑ์',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LevelScoreInputDto)
+  level_scores?: LevelScoreInputDto[];
 
   @ApiProperty({ description: 'true = ส่งการประเมิน, false = บันทึกร่าง' })
   @IsBoolean()
