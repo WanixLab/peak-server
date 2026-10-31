@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PickType } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
 
 // ---------------------------------------------------------------------------
@@ -175,8 +175,26 @@ export class GroupPermissionModel {
   updated_at!: Date | null;
 }
 
-export class PagedGroupPermissionModel extends PagedResult(
+// 1 group permission ในหน้า list — เฉพาะที่แสดง + ตัวเลขสรุป (ไม่มี users/menus/scopes)
+export class GroupPermissionListItemModel extends PickType(
   GroupPermissionModel,
+  [
+    'id',
+    'name',
+    'description',
+    'is_system',
+    'is_active',
+    'status',
+    'summary',
+    'created_by',
+    'created_at',
+    'updated_by',
+    'updated_at',
+  ] as const,
+) {}
+
+export class PagedGroupPermissionModel extends PagedResult(
+  GroupPermissionListItemModel,
 ) {}
 
 // ---------------------------------------------------------------------------
