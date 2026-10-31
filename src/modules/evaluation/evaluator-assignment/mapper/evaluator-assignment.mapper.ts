@@ -74,6 +74,9 @@ export function toEvaluatorAssignmentModel(
     is_anonymous: row.is_anonymous,
     can_resubmit: row.can_resubmit,
     max_attempts: row.max_attempts,
+    series: row.evaluation_series,
+    round_no: row.round_no,
+    weight: row.weight == null ? null : Number(row.weight),
     course: row.courses,
     form: row.form_versions.forms,
     rubric: rubric && {

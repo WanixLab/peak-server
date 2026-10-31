@@ -176,6 +176,17 @@ export class AssignmentTopicSplitModel {
   topics!: string[];
 }
 
+export class AssignmentSeriesRefModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
 export class EvaluatorAssignmentModel {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -209,6 +220,19 @@ export class EvaluatorAssignmentModel {
 
   @ApiProperty()
   max_attempts!: number;
+
+  @ApiProperty({
+    type: AssignmentSeriesRefModel,
+    nullable: true,
+    description: 'ชุดการประเมินที่งานนี้เป็นวงรอบหนึ่ง (null = งานเดี่ยว)',
+  })
+  series!: AssignmentSeriesRefModel | null;
+
+  @ApiProperty({ nullable: true })
+  round_no!: number | null;
+
+  @ApiProperty({ nullable: true })
+  weight!: number | null;
 
   @ApiProperty({ type: AssignmentCourseRefModel })
   course!: AssignmentCourseRefModel;

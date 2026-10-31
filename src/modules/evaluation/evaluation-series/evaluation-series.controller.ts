@@ -1,0 +1,117 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
+import { MENU_ACTION, MENU_PATH } from '../../../constants';
+import { ApiServiceResponse } from '../../../response';
+import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
+import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
+import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
+import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
+import { CreatedEvaluatorAssignmentModel } from '../evaluator-assignment/entity/evaluator-assignment.model';
+import { CreateEvaluationSeriesDto } from './dto/create-evaluation-series.dto';
+import { CreateNextRoundDto } from './dto/create-next-round.dto';
+import { ListEvaluationSeriesDto } from './dto/list-evaluation-series.dto';
+import { UpdateEvaluationSeriesDto } from './dto/update-evaluation-series.dto';
+import {
+  EvaluationSeriesDetailModel,
+  EvaluationSeriesModel,
+  SeriesTargetScoreModel,
+} from './entity/evaluation-series.model';
+import { EvaluationSeriesService } from './evaluation-series.service';
+
+// ชุดการประเมินหลายวงรอบ — จัดการผ่านสิทธิ์เมนูมอบหมายการประเมิน, ดูคะแนนผ่านสิทธิ์เมนูดูคะแนน
+@ApiTags('evaluation-series')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, MenuPermissionGuard)
+@Controller('evaluation-series')
+export class EvaluationSeriesController {
+  constructor(private readonly seriesService: EvaluationSeriesService) {}
+
+  @Get()
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiPaginatedResponse(EvaluationSeriesModel)
+  findAll(@Query() query: ListEvaluationSeriesDto) {
+    return this.seriesService.findAll(query);
+  }
+
+  @Get(':id')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiServiceResponse(EvaluationSeriesDetailModel)
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.seriesService.findOne(id);
+  }
+
+  /** คะแนนรายวงรอบ + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด */
+  @Get(':id/scores')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(SeriesTargetScoreModel, { isArray: true })
+  findScores(@Param('id', ParseUUIDPipe) id: string) {
+    return this.seriesService.findScores(id);
+  }
+
+  /** คะแนนของผู้ถูกประเมินคนเดียว — targetId = students.id หรือ groups.id */
+  @Get(':id/scores/:targetId')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(SeriesTargetScoreModel, { isArray: true })
+  findTargetScores(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+  ) {
+    return this.seriesService.findScores(id, targetId);
+  }
+
+  @Post()
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(EvaluationSeriesDetailModel)
+  create(
+    @Body() dto: CreateEvaluationSeriesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.seriesService.create(dto, actor);
+  }
+
+  /** สร้างงานประเมินรอบถัดไป โดยคัดลอกผู้ประเมิน/ผู้ถูกประเมินจากรอบล่าสุด */
+  @Post(':id/next-round')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(CreatedEvaluatorAssignmentModel)
+  createNextRound(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateNextRoundDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.seriesService.createNextRound(id, dto, actor);
+  }
+
+  @Patch(':id')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
+  @ApiServiceResponse(EvaluationSeriesDetailModel)
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateEvaluationSeriesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.seriesService.update(id, dto, actor);
+  }
+
+  @Delete(':id')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
+  @ApiOkResponse({ description: 'Evaluation series deleted successfully' })
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.seriesService.remove(id, actor);
+  }
+}
