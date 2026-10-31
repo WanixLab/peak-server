@@ -29,6 +29,7 @@ export function toAssignmentFormOption(
       id: rubric.id,
       name: rubric.name,
       formula_type: rubric.formula_type,
+      scoring_mode: rubric.scoring_mode,
       pass_threshold:
         rubric.pass_threshold == null ? null : Number(rubric.pass_threshold),
       criteria: rubric.rubric_criteria,
@@ -83,6 +84,7 @@ export function toEvaluatorAssignmentModel(
       id: rubric.id,
       name: rubric.name,
       formula_type: rubric.formula_type,
+      scoring_mode: rubric.scoring_mode,
       pass_threshold:
         rubric.pass_threshold == null ? null : Number(rubric.pass_threshold),
     },

@@ -38,6 +38,12 @@ export class AssignmentRubricOptionModel {
   @ApiProperty({ example: 'weighted' })
   formula_type!: string;
 
+  @ApiProperty({
+    enum: ['FIELD', 'LEVEL'],
+    description: 'FIELD = คะแนนจากคำตอบ, LEVEL = ผู้ประเมินเลือกระดับ',
+  })
+  scoring_mode!: string;
+
   @ApiProperty({ type: Number, nullable: true })
   pass_threshold!: number | null;
 
@@ -160,6 +166,12 @@ export class AssignmentRubricRefModel {
 
   @ApiProperty({ example: 'weighted' })
   formula_type!: string;
+
+  @ApiProperty({
+    enum: ['FIELD', 'LEVEL'],
+    description: 'FIELD = คะแนนจากคำตอบ, LEVEL = ผู้ประเมินเลือกระดับ',
+  })
+  scoring_mode!: string;
 
   @ApiProperty({ type: Number, nullable: true })
   pass_threshold!: number | null;
