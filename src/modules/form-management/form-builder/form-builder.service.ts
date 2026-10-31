@@ -1848,6 +1848,15 @@ export class FormBuilderService {
     for (const rubric of version.rubrics) {
       const path = `rubrics.${rubric.id}`;
       const fieldMode = rubric.scoring_mode === 'FIELD';
+      if (rubric.statuses.code !== 'ACTIVE') {
+        issues.push({
+          code: 'RUBRIC_NOT_ACTIVE',
+          path: `${path}.status`,
+          message: `Rubric ${rubric.name} is not ACTIVE, so assignments cannot use it after publishing`,
+          severity: 'warning',
+          target: 'rubric',
+        });
+      }
       if (!rubric.rubric_criteria.length) {
         issues.push({
           code: 'RUBRIC_CRITERIA_REQUIRED',
