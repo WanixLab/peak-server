@@ -26,6 +26,7 @@ export const MENU_PATH = {
   MY_EVALUATIONS: '/evaluation/my-evaluations',
   MY_SCORES: '/score/my-scores',
   ORGANIZATION: '/academic-data/organization',
+  SCORE_EXPORT: '/score/export',
   STUDENT: '/academic-data/students',
   VIEW_SCORES: '/score/view-scores',
 } as const;
