@@ -263,6 +263,29 @@ export class ReportTargetModel {
 
   @ApiProperty({ type: [String] })
   member_user_ids!: string[];
+
+  @ApiProperty({
+    type: () => [ReportMemberModel],
+    description: 'สมาชิกของกลุ่มในวิชานี้ (ว่างเมื่อผู้ถูกประเมินเป็นรายบุคคล)',
+  })
+  members!: ReportMemberModel[];
+}
+
+export class ReportMemberModel {
+  @ApiProperty({ format: 'uuid' })
+  user_id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ type: String, nullable: true, description: 'รหัสนักศึกษา' })
+  student_code!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'บทบาทในกลุ่ม' })
+  role!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'ตำแหน่งในทีม' })
+  position!: string | null;
 }
 
 export class ReportResultModel {
@@ -306,6 +329,37 @@ export class ReportTermModel {
       'true = วันเริ่มงานไม่อยู่ในช่วงของภาคไหน จึงใช้ภาคที่ใกล้ที่สุดแทน',
   })
   is_estimated!: boolean;
+}
+
+export class ReportSeriesModel {
+  @ApiProperty({ format: 'uuid', description: 'evaluation_series.id' })
+  id!: string;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ enum: ['SUM', 'AVERAGE', 'WEIGHTED'] })
+  score_method!: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'จำนวนรอบที่วางแผนไว้ (null = ไม่กำหนด)',
+  })
+  total_rounds!: number | null;
+
+  @ApiProperty({ description: 'งานนี้เป็นรอบที่เท่าไร' })
+  round_no!: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'น้ำหนักของรอบนี้ (ใช้กับ WEIGHTED)',
+  })
+  weight!: number | null;
 }
 
 export class ReportAssignmentModel {
@@ -360,6 +414,13 @@ export class ReportAssignmentModel {
     description: 'ภาคการศึกษาที่วันเริ่มงานตกอยู่',
   })
   term!: ReportTermModel | null;
+
+  @ApiProperty({
+    type: ReportSeriesModel,
+    nullable: true,
+    description: 'ชุดวงรอบที่งานนี้อยู่ (null = งานเดี่ยว ไม่อยู่ในวงรอบ)',
+  })
+  series!: ReportSeriesModel | null;
 
   @ApiProperty({ type: ReportCourseModel })
   course!: ReportCourseModel;
