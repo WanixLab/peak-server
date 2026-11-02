@@ -87,8 +87,11 @@ export class ViewScoreController {
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(ViewScoreSummaryModel)
-  findSummary(@Query() query: ViewScoreSummaryQueryDto) {
-    return this.viewScoreService.findSummary(query);
+  findSummary(
+    @Query() query: ViewScoreSummaryQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findSummary(query, actor);
   }
 
   /** แถวรายผู้ประเมินพร้อมคะแนนจริงและคำตอบรายข้อ — หน้า score/export (ต้องอยู่ก่อน :targetId) */

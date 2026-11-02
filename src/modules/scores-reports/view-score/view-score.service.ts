@@ -204,6 +204,35 @@ export class ViewScoreService {
   }
 
   /**
+   * ผู้ถูกประเมินที่ผู้ใช้เห็นใน /view-score/all (assignment_targets.id) พร้อมคู่ประเมินที่เห็น
+   * และเห็นผลสรุปหรือไม่ — ผู้ประเมินทั่วไปเห็นเฉพาะคู่ที่ตัวเองประเมิน และไม่เห็นผลสรุป
+   */
+  private async visibleTargets(
+    actor: AuthUser,
+  ): Promise<Map<string, { matchIds: Set<string>; withResult: boolean }>> {
+    const visible = new Map<
+      string,
+      { matchIds: Set<string>; withResult: boolean }
+    >();
+    for (const assignment of (await this.findAll(actor)).data?.assignments ??
+      []) {
+      for (const target of assignment.targets) {
+        visible.set(target.id, {
+          matchIds: new Set(
+            assignment.matches
+              .filter((m) => m.assignment_target_id === target.id)
+              .map((m) => m.id),
+          ),
+          withResult: assignment.results.some(
+            (r) => r.assignment_target_id === target.id,
+          ),
+        });
+      }
+    }
+    return visible;
+  }
+
+  /**
    * ผลการประเมินของผู้ถูกประเมินทุกรายการ (หนึ่งแถวต่อผู้ถูกประเมินในแต่ละงาน)
    * — กรอง / สรุป / วาดกราฟฝั่ง client
    */
@@ -227,15 +256,28 @@ export class ViewScoreService {
    */
   async findSummary(
     query: ViewScoreSummaryQueryDto,
+    actor: AuthUser,
   ): Promise<ServiceResponse<ViewScoreSummaryModel>> {
+    // คิดเฉพาะสิ่งที่ผู้ใช้เห็นใน /view-score/all — ตัวเลขตรงกับตาราง
+    const visible = await this.visibleTargets(actor);
     const rows = await this.prisma.assignment_targets.findMany({
-      where: viewTargetWhere,
+      where: { ...viewTargetWhere, id: { in: [...visible.keys()] } },
       select: viewTargetSelect,
     });
 
     const now = nowLocal();
     const items = filterViewScoreItems(
-      rows.map((row) => toViewScoreItem(row, now)),
+      rows.map((row) => {
+        const item = toViewScoreItem(row, now);
+        const scope = visible.get(item.target.id)!;
+        return {
+          ...item,
+          evaluators: item.evaluators.filter((e) =>
+            scope.matchIds.has(e.match_id),
+          ),
+          result: scope.withResult ? item.result : null,
+        };
+      }),
       query,
     );
     return ServiceResponse.ok(
@@ -308,26 +350,7 @@ export class ViewScoreService {
     options: ExportOptions,
   ): Promise<Buffer> {
     // ส่งออกได้เฉพาะสิ่งที่ผู้ใช้เห็นใน /view-score/all — กฎสิทธิ์เดียวกัน
-    // (ผู้ประเมินทั่วไปเห็นเฉพาะคู่ที่ตัวเองประเมิน และไม่เห็นผลสรุป)
-    const visible = new Map<
-      string,
-      { matchIds: Set<string>; withResult: boolean }
-    >();
-    for (const assignment of (await this.findAll(actor)).data?.assignments ??
-      []) {
-      for (const target of assignment.targets) {
-        visible.set(target.id, {
-          matchIds: new Set(
-            assignment.matches
-              .filter((m) => m.assignment_target_id === target.id)
-              .map((m) => m.id),
-          ),
-          withResult: assignment.results.some(
-            (r) => r.assignment_target_id === target.id,
-          ),
-        });
-      }
-    }
+    const visible = await this.visibleTargets(actor);
     const allowedIds = targetIds.filter((id) => visible.has(id));
     const where = { ...viewTargetWhere, id: { in: allowedIds } };
     const [rows, detailRows, semesters] = await Promise.all([
