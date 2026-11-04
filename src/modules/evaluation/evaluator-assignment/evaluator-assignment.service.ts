@@ -11,6 +11,7 @@ import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { EvaluationScoringService } from '../evaluation/scoring/evaluation-scoring.service';
 import {
   AssignmentTargetInputDto,
   CreateEvaluatorAssignmentDto,
@@ -21,6 +22,7 @@ import { UpdateEvaluatorAssignmentDto } from './dto/update-evaluator-assignment.
 import {
   AssignmentCandidatesModel,
   AssignmentFormOptionModel,
+  AssignmentResultRowModel,
   CreatedEvaluatorAssignmentModel,
   EvaluatorAssignmentModel,
   PagedEvaluatorAssignmentModel,
@@ -28,12 +30,15 @@ import {
 import {
   assignmentStateOf,
   toAssignmentFormOption,
+  toAssignmentResultRow,
   toEvaluatorAssignmentModel,
 } from './mapper/evaluator-assignment.mapper';
 import {
   assignmentFormOptionSelect,
+  assignmentResultTargetSelect,
   evaluatorAssignmentSelect,
   publishedVersionWhere,
+  SUBMITTED_TASK_CODES,
   usableRubricWhere,
 } from './select/evaluator-assignment.select';
 
@@ -41,48 +46,148 @@ import {
 const ASSIGNMENT_STATUS_CODE = 'ACTIVE';
 const TASK_STATUS_CODE = 'PENDING';
 
+// คิดผลสรุปใหม่ทุกเป้าหมายในธุรกรรมเดียว — นานกว่าค่าเริ่มต้น 5 วินาที
+const RECALCULATE_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 60_000 };
+
 @Injectable()
 export class EvaluatorAssignmentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
+    private readonly scoring: EvaluationScoringService,
   ) {}
 
   /** รายการการมอบหมายที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา/กรองตามรายวิชา */
   async findAll(
     query: ListEvaluatorAssignmentsDto,
   ): Promise<ServiceResponse<PagedEvaluatorAssignmentModel>> {
-    const where: Prisma.evaluation_assignmentsWhereInput = { is_active: true };
-    if (query.course_id) {
-      where.course_id = query.course_id;
+    const base: Prisma.evaluation_assignmentsWhereInput = { is_active: true };
+    const and: Prisma.evaluation_assignmentsWhereInput[] = [base];
+    if (query.course_id) and.push({ course_id: query.course_id });
+    if (query.evaluation_type)
+      and.push({ evaluation_type: query.evaluation_type });
+    const now = nowLocal();
+    if (query.status) and.push(statusWhere(query.status, now));
+    const keyword = query.keyword?.trim();
+    if (keyword) {
+      const contains = { contains: keyword, mode: 'insensitive' as const };
+      and.push({
+        OR: [
+          { title: contains },
+          { courses: { OR: [{ course_code: contains }, { name: contains }] } },
+          { form_versions: { forms: { name: contains } } },
+        ],
+      });
     }
-    if (query.keyword) {
-      where.OR = [
-        { title: { contains: query.keyword, mode: 'insensitive' } },
-        {
-          courses: {
-            OR: [
-              { course_code: { contains: query.keyword, mode: 'insensitive' } },
-              { name: { contains: query.keyword, mode: 'insensitive' } },
-            ],
+    const where: Prisma.evaluation_assignmentsWhereInput = { AND: and };
+    const skip = query.page * query.page_size;
+
+    // ความคืบหน้าเป็นค่าที่คำนวณจากงานประเมิน — เรียงจาก id + สถานะงาน (เบา) แล้วค่อยดึงรายละเอียดเฉพาะหน้านี้
+    const pageRows = async () => {
+      if (!query.sort_field || query.sort_field === 'due_default') {
+        // ค่าเริ่มต้น "ใกล้ครบกำหนด": งานที่ยังไม่ปิดก่อน (ครบกำหนดใกล้สุดก่อน) แล้วจึงงานที่ปิดแล้ว (ปิดล่าสุดก่อน)
+        const openWhere = { AND: [where, { due_at: { gte: now } }] };
+        const openCount = await this.prisma.evaluation_assignments.count({
+          where: openWhere,
+        });
+        const openRows =
+          skip < openCount
+            ? await this.prisma.evaluation_assignments.findMany({
+                where: openWhere,
+                select: evaluatorAssignmentSelect,
+                orderBy: [{ due_at: 'asc' }],
+                skip,
+                take: query.page_size,
+              })
+            : [];
+        const remaining = query.page_size - openRows.length;
+        if (remaining <= 0) return openRows;
+        const closedRows = await this.prisma.evaluation_assignments.findMany({
+          where: { AND: [where, { due_at: { lt: now } }] },
+          select: evaluatorAssignmentSelect,
+          orderBy: [{ due_at: 'desc' }],
+          skip: Math.max(0, skip - openCount),
+          take: remaining,
+        });
+        return [...openRows, ...closedRows];
+      }
+      if (query.sort_field !== 'progress') {
+        return this.prisma.evaluation_assignments.findMany({
+          where,
+          select: evaluatorAssignmentSelect,
+          orderBy: assignmentOrderBy(query),
+          skip,
+          take: query.page_size,
+        });
+      }
+      const light = await this.prisma.evaluation_assignments.findMany({
+        where,
+        select: {
+          id: true,
+          assignment_matches: {
+            where: { is_active: true },
+            select: {
+              evaluation_tasks: {
+                select: {
+                  is_active: true,
+                  statuses: { select: { code: true } },
+                },
+              },
+            },
           },
         },
-      ];
-    }
-
-    const [rows, total_count] = await Promise.all([
-      this.prisma.evaluation_assignments.findMany({
-        where,
+      });
+      const ratio = (row: (typeof light)[number]) => {
+        const tasks = row.assignment_matches
+          .flatMap((m) => m.evaluation_tasks)
+          .filter((t): t is NonNullable<typeof t> => t !== null && t.is_active);
+        return tasks.length
+          ? tasks.filter((t) => SUBMITTED_TASK_CODES.includes(t.statuses.code))
+              .length / tasks.length
+          : 0;
+      };
+      const dir = query.sort_dir === 'desc' ? -1 : 1;
+      const ids = light
+        .sort((a, b) => (ratio(a) - ratio(b)) * dir)
+        .slice(skip, skip + query.page_size)
+        .map((row) => row.id);
+      const rows = await this.prisma.evaluation_assignments.findMany({
+        where: { id: { in: ids } },
         select: evaluatorAssignmentSelect,
-        orderBy: { created_at: 'desc' },
-        skip: query.page * query.page_size,
-        take: query.page_size,
-      }),
-      this.prisma.evaluation_assignments.count({ where }),
-    ]);
+      });
+      return ids
+        .map((id) => rows.find((row) => row.id === id)!)
+        .filter(Boolean);
+    };
+
+    const taskBase: Prisma.evaluation_tasksWhereInput = {
+      is_active: true,
+      assignment_matches: { is_active: true, evaluation_assignments: base },
+    };
+    const [rows, total_count, total, active, totalTasks, submitted] =
+      await Promise.all([
+        pageRows(),
+        this.prisma.evaluation_assignments.count({ where }),
+        // ตัวเลขสรุป — นับทุกการมอบหมาย ไม่ขึ้นกับตัวกรอง
+        this.prisma.evaluation_assignments.count({ where: base }),
+        this.prisma.evaluation_assignments.count({
+          where: { AND: [base, statusWhere('active', now)] },
+        }),
+        this.prisma.evaluation_tasks.count({ where: taskBase }),
+        this.prisma.evaluation_tasks.count({
+          where: {
+            ...taskBase,
+            statuses: { code: { in: SUBMITTED_TASK_CODES } },
+          },
+        }),
+      ]);
 
     return ServiceResponse.ok(
-      { items: rows.map(toEvaluatorAssignmentModel), total_count },
+      {
+        items: rows.map(toEvaluatorAssignmentModel),
+        total_count,
+        summary: { total, active, total_tasks: totalTasks, submitted },
+      },
       'Evaluation assignments retrieved successfully',
     );
   }
@@ -124,7 +229,7 @@ export class EvaluatorAssignmentService {
       this.prisma.user.findMany({
         where: { is_active: true },
         orderBy: { name: 'asc' },
-        select: { id: true, name: true },
+        select: { id: true, name: true, profile_url: true },
       }),
       this.prisma.students.findMany({
         where: { is_active: true, users: inCourse },
@@ -294,6 +399,28 @@ export class EvaluatorAssignmentService {
     );
   }
 
+  /** ผลคะแนนของการมอบหมาย 1 งาน รายผู้ถูกประเมิน (จาก evaluation_results) */
+  async findResults(
+    id: string,
+  ): Promise<ServiceResponse<AssignmentResultRowModel[]>> {
+    const exists = await this.prisma.evaluation_assignments.findFirst({
+      where: { id, is_active: true },
+      select: { id: true },
+    });
+    if (!exists) {
+      throw new NotFoundException('Evaluation assignment not found');
+    }
+    const targets = await this.prisma.assignment_targets.findMany({
+      where: { assignment_id: id, is_active: true },
+      orderBy: { created_at: 'asc' },
+      select: assignmentResultTargetSelect,
+    });
+    return ServiceResponse.ok(
+      targets.map(toAssignmentResultRow),
+      'Evaluation results retrieved successfully',
+    );
+  }
+
   /**
    * แก้ไขการมอบหมาย — คู่ผู้ประเมิน × ผู้ถูกประเมินที่ยังอยู่จะเก็บงานประเมินเดิมไว้
    * (ความคืบหน้าไม่หาย) ส่วนคู่ที่ถูกนำออกจะปิดงาน และคู่ใหม่จะสร้างงานใหม่
@@ -309,9 +436,38 @@ export class EvaluatorAssignmentService {
         series_id: true,
         round_no: true,
         weight: true,
+        start_at: true,
+        course_id: true,
+        evaluation_type: true,
+        form_version_id: true,
         assignment_evaluators: {
           where: { is_active: true },
-          select: { id: true, user_id: true },
+          select: {
+            id: true,
+            user_id: true,
+            assignment_evaluator_criteria: {
+              where: { is_active: true },
+              select: {
+                rubric_criteria_id: true,
+                rubric_criteria: { select: { rubric_id: true } },
+              },
+            },
+          },
+        },
+        assignment_matches: {
+          where: { is_active: true },
+          select: {
+            evaluation_tasks: {
+              select: {
+                is_active: true,
+                statuses: { select: { code: true } },
+                evaluation_responses: {
+                  where: { is_active: true, submitted_at: { not: null } },
+                  select: { attempt_no: true },
+                },
+              },
+            },
+          },
         },
         assignment_targets: {
           where: { is_active: true },
@@ -337,6 +493,11 @@ export class EvaluatorAssignmentService {
       targets,
       criteriaByEvaluator,
     } = await this.prepare(dto);
+    this.assertEditable(current, dto, {
+      startAt,
+      maxAttempts,
+      criteriaByEvaluator,
+    });
     const series = await this.resolveSeriesLink(dto, id, current);
     const taskStatusId = await this.requireStatusId(TASK_STATUS_CODE);
 
@@ -510,7 +671,13 @@ export class EvaluatorAssignmentService {
               ...created,
             })),
           });
-        }),
+
+          // ผู้ประเมิน / ผู้ถูกประเมิน / หัวข้อเปลี่ยน -> ผลสรุปเดิมใช้ไม่ได้แล้ว
+          await this.scoring.recalculateAssignment(tx, id, {
+            username: actor.username,
+            now,
+          });
+        }, RECALCULATE_TRANSACTION_OPTIONS),
     );
 
     return ServiceResponse.ok(
@@ -541,7 +708,16 @@ export class EvaluatorAssignmentService {
           updated_by: actor.username,
         };
         const active = { assignment_id: id, is_active: true };
+        const results = { assignment_id: id, is_active: true };
         return this.prisma.$transaction([
+          this.prisma.evaluation_result_details.updateMany({
+            where: { is_active: true, evaluation_results: results },
+            data: off,
+          }),
+          this.prisma.evaluation_results.updateMany({
+            where: results,
+            data: off,
+          }),
           this.prisma.evaluation_tasks.updateMany({
             where: { is_active: true, assignment_matches: active },
             data: off,
@@ -595,6 +771,100 @@ export class EvaluatorAssignmentService {
       throw new NotFoundException('Evaluation assignment not found');
     }
     return toEvaluatorAssignmentModel(row);
+  }
+
+  /**
+   * กติกาการแก้ไขหลังปล่อยงานแล้ว — กันไม่ให้คำตอบ / คะแนนที่ส่งแล้วผิดความหมาย
+   *  - เริ่มแล้ว: เปลี่ยนวันเริ่มไม่ได้
+   *  - มีคนส่งแล้ว: เปลี่ยนรายวิชา ประเภท แบบฟอร์ม เกณฑ์ และการแบ่งหัวข้อของผู้ประเมินเดิมไม่ได้
+   *    และลดจำนวนครั้งที่ส่งได้ให้น้อยกว่าที่มีคนส่งไปแล้วไม่ได้
+   * ผู้ประเมิน / ผู้ถูกประเมิน เพิ่ม-ลดได้ (ผลคะแนนคิดใหม่ให้ใน recalculateAssignment)
+   */
+  private assertEditable(
+    current: {
+      start_at: Date;
+      course_id: string;
+      evaluation_type: string;
+      form_version_id: string;
+      assignment_evaluators: Array<{
+        user_id: string;
+        assignment_evaluator_criteria: Array<{
+          rubric_criteria_id: string;
+          rubric_criteria: { rubric_id: string };
+        }>;
+      }>;
+      assignment_matches: Array<{
+        evaluation_tasks: {
+          is_active: boolean;
+          statuses: { code: string };
+          evaluation_responses: Array<{ attempt_no: number }>;
+        } | null;
+      }>;
+    },
+    dto: CreateEvaluatorAssignmentDto,
+    next: {
+      startAt: Date;
+      maxAttempts: number;
+      criteriaByEvaluator: Map<string, string[]>;
+    },
+  ): void {
+    const locked: string[] = [];
+    const started = current.start_at.getTime() <= nowLocal().getTime();
+    if (
+      started &&
+      Math.abs(current.start_at.getTime() - next.startAt.getTime()) >= 60_000
+    ) {
+      locked.push('start_at');
+    }
+
+    const tasks = current.assignment_matches
+      .map((m) => m.evaluation_tasks)
+      .filter((t): t is NonNullable<typeof t> => Boolean(t?.is_active));
+    const submitted = tasks.filter((t) =>
+      SUBMITTED_TASK_CODES.includes(t.statuses.code),
+    ).length;
+
+    if (submitted > 0) {
+      if (dto.course_id !== current.course_id) locked.push('course_id');
+      if (dto.evaluation_type !== current.evaluation_type) {
+        locked.push('evaluation_type');
+      }
+      if (dto.form_version_id !== current.form_version_id) {
+        locked.push('form_version_id');
+      }
+      const currentRubric = current.assignment_evaluators
+        .flatMap((e) => e.assignment_evaluator_criteria)
+        .map((c) => c.rubric_criteria.rubric_id)[0];
+      if (currentRubric && dto.rubric_id !== currentRubric) {
+        locked.push('rubric_id');
+      }
+      // ผู้ประเมินที่ยังอยู่ต้องได้หัวข้อชุดเดิม
+      const sameTopics = current.assignment_evaluators.every((e) => {
+        const wanted = next.criteriaByEvaluator.get(e.user_id);
+        if (!wanted) return true; // ถูกนำออก
+        const before = new Set(
+          e.assignment_evaluator_criteria.map((c) => c.rubric_criteria_id),
+        );
+        return (
+          before.size === wanted.length && wanted.every((id) => before.has(id))
+        );
+      });
+      if (!sameTopics) locked.push('topic_split');
+
+      const usedAttempts = Math.max(
+        0,
+        ...tasks.flatMap((t) =>
+          t.evaluation_responses.map((r) => r.attempt_no),
+        ),
+      );
+      if (next.maxAttempts < usedAttempts) locked.push('max_attempts');
+    }
+
+    if (locked.length) {
+      throw new BadRequestException(
+        `Cannot change ${locked.join(', ')} after the evaluation has started or been submitted`,
+      );
+    }
   }
 
   /** ตรวจข้อมูลที่ใช้ร่วมกันของการสร้าง / แก้ไข แล้วคืนค่าที่พร้อมบันทึก */
@@ -867,5 +1137,42 @@ export class EvaluatorAssignmentService {
       if (!result.has(evaluatorId)) result.set(evaluatorId, criteriaIds);
     }
     return result;
+  }
+}
+
+/** สถานะคำนวณจากช่วงเวลา (ตรงกับ assignmentStateOf) */
+function statusWhere(
+  status: 'scheduled' | 'active' | 'closed',
+  now: Date,
+): Prisma.evaluation_assignmentsWhereInput {
+  if (status === 'scheduled') return { start_at: { gt: now } };
+  if (status === 'closed') return { due_at: { lt: now } };
+  return { start_at: { lte: now }, due_at: { gte: now } };
+}
+
+/** ลำดับตามหัวคอลัมน์/ตัวเลือก "เรียงตาม" — ไม่ระบุ = ใกล้ครบกำหนดก่อน */
+function assignmentOrderBy(
+  query: ListEvaluatorAssignmentsDto,
+): Prisma.evaluation_assignmentsOrderByWithRelationInput[] {
+  const dir = query.sort_dir;
+  switch (query.sort_field) {
+    case 'title':
+      return [{ title: dir }];
+    case 'created_at':
+      return [{ created_at: dir }];
+    case 'start_at':
+      return [{ start_at: dir }];
+    case 'status':
+      return [{ start_at: dir }, { due_at: dir }];
+    case 'type':
+      return [{ evaluation_type: dir }, { due_at: 'asc' }];
+    case 'form':
+      return [{ form_versions: { forms: { name: dir } } }, { due_at: 'asc' }];
+    case 'people':
+      return [{ assignment_evaluators: { _count: dir } }, { due_at: 'asc' }];
+    case 'due':
+      return [{ due_at: dir }];
+    default:
+      return [{ due_at: 'asc' }];
   }
 }

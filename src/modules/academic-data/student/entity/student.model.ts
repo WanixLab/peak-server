@@ -101,4 +101,21 @@ export class StudentModel {
   updated_at!: Date | null;
 }
 
-export class PagedStudentModel extends PagedResult(StudentModel) {}
+export class StudentSummaryModel {
+  @ApiProperty() total!: number;
+  @ApiProperty({ description: 'จำนวนสาขาที่มีนักศึกษา' }) departments!: number;
+  @ApiProperty() grouped!: number;
+  @ApiProperty() ungrouped!: number;
+}
+
+export class StudentFilterOptionsModel {
+  @ApiProperty({ description: 'สาขาที่มีนักศึกษา [{ id, name }]' })
+  departments!: { id: string; name: string }[];
+  @ApiProperty({ type: [Number] }) admission_years!: number[];
+}
+
+export class PagedStudentModel extends PagedResult(StudentModel) {
+  @ApiProperty({ type: StudentSummaryModel }) summary!: StudentSummaryModel;
+  @ApiProperty({ type: StudentFilterOptionsModel })
+  filter_options!: StudentFilterOptionsModel;
+}

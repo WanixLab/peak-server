@@ -1,12 +1,15 @@
+import { Prisma } from '@prisma/client';
 import { nowLocal } from '../../../../common/time.util';
 import {
   AssignmentFormOptionModel,
+  AssignmentResultRowModel,
   AssignmentState,
   AssignmentTargetCandidateModel,
   EvaluatorAssignmentModel,
 } from '../entity/evaluator-assignment.model';
 import {
   AssignmentFormOptionRow,
+  assignmentResultTargetSelect,
   EvaluatorAssignmentRow,
   SUBMITTED_TASK_CODES,
 } from '../select/evaluator-assignment.select';
@@ -63,6 +66,20 @@ export function toEvaluatorAssignmentModel(
     .filter((task): task is NonNullable<typeof task> =>
       Boolean(task?.is_active),
     );
+  // งานที่ส่งแล้วต่อผู้ประเมิน / ผู้ถูกประเมิน (ใช้ล็อกและติดป้ายในหน้าแก้ไข)
+  const submittedBy = new Map<string, number>();
+  for (const m of row.assignment_matches) {
+    const task = m.evaluation_tasks;
+    if (
+      !task?.is_active ||
+      !SUBMITTED_TASK_CODES.includes(task.statuses.code)
+    ) {
+      continue;
+    }
+    for (const key of [m.assignment_evaluator_id, m.assignment_target_id]) {
+      submittedBy.set(key, (submittedBy.get(key) ?? 0) + 1);
+    }
+  }
 
   return {
     id: row.id,
@@ -75,7 +92,16 @@ export function toEvaluatorAssignmentModel(
     is_anonymous: row.is_anonymous,
     can_resubmit: row.can_resubmit,
     max_attempts: row.max_attempts,
-    series: row.evaluation_series,
+    series: row.evaluation_series && {
+      id: row.evaluation_series.id,
+      code: row.evaluation_series.code,
+      name: row.evaluation_series.name,
+      total_rounds: row.evaluation_series.total_rounds,
+      round_count: row.evaluation_series.evaluation_assignments.length,
+      scored_round_count: row.evaluation_series.evaluation_assignments.filter(
+        (a) => a._count.evaluation_results > 0,
+      ).length,
+    },
     round_no: row.round_no,
     weight: row.weight == null ? null : Number(row.weight),
     course: row.courses,
@@ -91,6 +117,8 @@ export function toEvaluatorAssignmentModel(
     evaluators: row.assignment_evaluators.map((e) => ({
       id: e.user_id,
       name: e.users.name,
+      profile_url: e.users.profile_url || null,
+      submitted_count: submittedBy.get(e.id) ?? 0,
     })),
     targets: row.assignment_targets
       .map((t): AssignmentTargetCandidateModel | null => {
@@ -100,6 +128,7 @@ export function toEvaluatorAssignmentModel(
             id: t.students.id,
             name: t.students.name,
             code: t.students.student_code,
+            submitted_count: submittedBy.get(t.id) ?? 0,
           };
         }
         if (t.groups) {
@@ -108,6 +137,7 @@ export function toEvaluatorAssignmentModel(
             id: t.groups.id,
             name: t.groups.name,
             code: null,
+            submitted_count: submittedBy.get(t.id) ?? 0,
           };
         }
         return null;
@@ -132,5 +162,63 @@ export function toEvaluatorAssignmentModel(
     submitted_count: tasks.filter((task) =>
       SUBMITTED_TASK_CODES.includes(task.statuses.code),
     ).length,
+    scored_target_count: row._count.evaluation_results,
+  };
+}
+
+const num = (value: { toString(): string } | null) =>
+  value == null ? null : Number(value);
+
+/** ผู้ถูกประเมิน 1 ราย -> แถวในตารางผลคะแนนของการมอบหมาย */
+export function toAssignmentResultRow(
+  row: Prisma.assignment_targetsGetPayload<{
+    select: typeof assignmentResultTargetSelect;
+  }>,
+): AssignmentResultRowModel {
+  const tasks = row.assignment_matches
+    .map((m) => m.evaluation_tasks)
+    .filter((task): task is NonNullable<typeof task> =>
+      Boolean(task?.is_active),
+    );
+  const result = row.evaluation_results[0] ?? null;
+  return {
+    target: row.students
+      ? {
+          type: 'student',
+          id: row.students.id,
+          name: row.students.name,
+          code: row.students.student_code,
+        }
+      : {
+          type: 'group',
+          id: row.groups?.id ?? row.id,
+          name: row.groups?.name ?? '-',
+          code: null,
+        },
+    task_count: tasks.length,
+    submitted_count: tasks.filter((task) =>
+      SUBMITTED_TASK_CODES.includes(task.statuses.code),
+    ).length,
+    result: result && {
+      final_score: num(result.final_score),
+      max_score: num(result.max_score),
+      score_percent: num(result.score_percent),
+      is_passed: result.is_passed,
+      evaluator_count: result.evaluator_count,
+      calculated_at: result.calculated_at,
+      details: result.evaluation_result_details
+        .filter((d) => d.rubric_criteria)
+        .sort(
+          (a, b) =>
+            a.rubric_criteria!.sort_order - b.rubric_criteria!.sort_order,
+        )
+        .map((d) => ({
+          rubric_criteria_id: d.rubric_criteria!.id,
+          label: d.rubric_criteria!.label,
+          score: num(d.score),
+          max_score: num(d.max_score),
+          weight: num(d.weight),
+        })),
+    },
   };
 }

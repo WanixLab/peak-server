@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsIn,
   IsOptional,
+  IsString,
   IsUUID,
 } from 'class-validator';
 import {
@@ -25,11 +26,32 @@ export class ExportViewScoreDto {
     format: 'uuid',
     description: 'assignment_targets.id',
   })
+  @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(VIEW_SCORE_EXPORT_MAX_TARGETS)
   @IsUUID('all', { each: true })
-  target_ids!: string[];
+  target_ids?: string[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'ไม่ส่ง target_ids = ส่งออกตามตัวกรองนี้ (server หาแถวให้)',
+  })
+  @IsOptional()
+  @IsUUID()
+  course_id?: string;
+
+  @ApiPropertyOptional({ description: 'รูปแบบการประเมิน (ตัวพิมพ์เล็ก)' })
+  @IsOptional()
+  @IsString()
+  evaluation_type?: string;
+
+  @ApiPropertyOptional({
+    description: 'PASSED | FAILED | COMPLETED | PARTIAL | PENDING',
+  })
+  @IsOptional()
+  @IsString()
+  result_state?: string;
 
   @ApiPropertyOptional({
     enum: EXPORT_SHEETS,

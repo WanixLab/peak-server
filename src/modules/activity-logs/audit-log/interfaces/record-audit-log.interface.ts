@@ -1,6 +1,7 @@
 import {
   AuditActionType,
   AuditActorType,
+  AuditResult,
   AuditSourceType,
 } from '../../../../constants';
 
@@ -48,8 +49,11 @@ export interface RecordAuditLogInput {
   /** ช่องทาง (default WEB) */
   sourceType?: AuditSourceType;
 
-  /** สำเร็จหรือไม่ (default true) */
+  /** สำเร็จหรือไม่ (default true) — ใช้ result แทนได้ */
   status?: boolean;
+
+  /** ผลลัพธ์ SUCCESS / WARNING / FAILED (ไม่ระบุ = คำนวณจาก status) */
+  result?: AuditResult;
 
   /** รายการ field ที่เปลี่ยน (สำหรับ action UPDATE) */
   changes?: AuditLogChange[];

@@ -248,11 +248,20 @@ LANGUAGE sql STABLE AS $$
         CASE WHEN sort_direction = 'asc'  AND sort_by = 'code'       THEN fl.code END ASC,
         CASE WHEN sort_direction = 'asc'  AND sort_by = 'name'       THEN fl.name END ASC,
         CASE WHEN sort_direction = 'asc'  AND sort_by = 'updated_at' THEN fl.updated_at END ASC NULLS FIRST,
-        CASE WHEN sort_direction = 'asc'  AND sort_by NOT IN ('code', 'name', 'updated_at') THEN fl.created_at END ASC,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'status'     THEN fl.status_name END ASC,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'category'   THEN fl.category_name END ASC NULLS LAST,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'department' THEN fl.department_name END ASC NULLS FIRST,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'visibility' THEN fl.is_private END ASC,
+        CASE WHEN sort_direction = 'asc'  AND sort_by NOT IN ('code', 'name', 'updated_at', 'status', 'category', 'department', 'visibility') THEN fl.created_at END ASC,
         CASE WHEN sort_direction <> 'asc' AND sort_by = 'code'       THEN fl.code END DESC,
         CASE WHEN sort_direction <> 'asc' AND sort_by = 'name'       THEN fl.name END DESC,
         CASE WHEN sort_direction <> 'asc' AND sort_by = 'updated_at' THEN fl.updated_at END DESC NULLS LAST,
-        CASE WHEN sort_direction <> 'asc' AND sort_by NOT IN ('code', 'name', 'updated_at') THEN fl.created_at END DESC,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'status'     THEN fl.status_name END DESC,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'category'   THEN fl.category_name END DESC NULLS LAST,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'department' THEN fl.department_name END DESC NULLS LAST,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'visibility' THEN fl.is_private END DESC,
+        CASE WHEN sort_direction <> 'asc' AND sort_by NOT IN ('code', 'name', 'updated_at', 'status', 'category', 'department', 'visibility') THEN fl.created_at END DESC,
+        fl.created_at DESC,
         fl.id
       ) AS row_no
     FROM filtered fl

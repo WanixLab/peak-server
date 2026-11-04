@@ -17,6 +17,7 @@ import { UpdateCourseDto } from './dto/update-course.dto';
 import { CourseModel, PagedCourseModel } from './entity/course.model';
 import { toCourseModel } from './mapper/course.mapper';
 import { courseSelect } from './select/course.select';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 @Injectable()
 export class CourseService {
@@ -29,30 +30,63 @@ export class CourseService {
   async findAll(
     query: ListCoursesDto,
   ): Promise<ServiceResponse<PagedCourseModel>> {
-    const where: Prisma.coursesWhereInput = { is_active: true };
-    if (query.department_id) {
-      where.department_id = query.department_id;
+    const base: Prisma.coursesWhereInput = { is_active: true };
+    const and: Prisma.coursesWhereInput[] = [base];
+    if (query.department_id) and.push({ department_id: query.department_id });
+    if (query.status_code) and.push({ statuses: { code: query.status_code } });
+    if (query.assessment_type) {
+      and.push({
+        assessment_type: { in: assessmentValues(query.assessment_type) },
+      });
     }
-    if (query.keyword) {
-      where.OR = [
-        { course_code: { contains: query.keyword, mode: 'insensitive' } },
-        { name: { contains: query.keyword, mode: 'insensitive' } },
-      ];
+    const keyword = query.keyword?.trim();
+    if (keyword) {
+      const contains = { contains: keyword, mode: 'insensitive' as const };
+      and.push({
+        OR: [
+          { course_code: contains },
+          { name: contains },
+          { description: contains },
+        ],
+      });
     }
+    const where: Prisma.coursesWhereInput = { AND: and };
 
-    const [rows, total_count] = await Promise.all([
+    const [rows, total_count, total, drafts, groupMode] = await Promise.all([
       this.prisma.courses.findMany({
         where,
         select: courseSelect,
-        orderBy: { created_at: 'desc' },
+        orderBy: courseOrderBy(query),
         skip: query.page * query.page_size,
         take: query.page_size,
       }),
       this.prisma.courses.count({ where }),
+      // ตัวเลขสรุปของการ์ดด้านบน — นับทุกรายวิชา ไม่ขึ้นกับตัวกรอง
+      this.prisma.courses.count({ where: base }),
+      this.prisma.courses.count({
+        where: { ...base, statuses: { code: 'DRAFT' } },
+      }),
+      this.prisma.courses.count({
+        where: {
+          ...base,
+          assessment_type: {
+            in: [...assessmentValues('group'), ...assessmentValues('both')],
+          },
+        },
+      }),
     ]);
 
     return ServiceResponse.ok(
-      { items: rows.map(toCourseModel), total_count },
+      {
+        items: rows.map(toCourseModel),
+        total_count,
+        summary: {
+          total,
+          published: total - drafts,
+          group_mode: groupMode,
+          drafts,
+        },
+      },
       'Courses retrieved successfully',
     );
   }
@@ -136,15 +170,13 @@ export class CourseService {
       id,
     );
 
+    const before = await this.prisma.courses.findUnique({ where: { id } });
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.COURSE_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
-        changes: Object.entries(input).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, dto),
       },
       () =>
         this.prisma.courses.update({
@@ -281,5 +313,38 @@ export class CourseService {
         );
       }
     }
+  }
+}
+
+/** ค่า assessment_type ในฐานข้อมูลมีทั้งรหัสและชื่อภาษาไทย (ข้อมูลเก่า) */
+const ASSESSMENT_LABELS: Record<string, string> = {
+  individual: 'รายบุคคล',
+  group: 'เป็นกลุ่ม',
+  both: 'ได้ทั้งสองแบบ',
+};
+function assessmentValues(code: string): string[] {
+  return ASSESSMENT_LABELS[code] ? [code, ASSESSMENT_LABELS[code]] : [code];
+}
+
+/** ลำดับตามหัวคอลัมน์ที่กด — ไม่ระบุ = รหัสวิชา ก–ฮ */
+function courseOrderBy(
+  query: ListCoursesDto,
+): Prisma.coursesOrderByWithRelationInput[] {
+  const dir = query.sort_dir;
+  switch (query.sort_field) {
+    case 'name':
+      return [{ name: dir }];
+    case 'department':
+      return [{ departments: { name: dir } }, { course_code: 'asc' }];
+    case 'assessment_type':
+      return [{ assessment_type: dir }, { course_code: 'asc' }];
+    case 'description':
+      return [{ description: { sort: dir, nulls: 'last' } }];
+    case 'status':
+      return [{ statuses: { name: dir } }, { course_code: 'asc' }];
+    case 'course_code':
+      return [{ course_code: dir }];
+    default:
+      return [{ course_code: 'asc' }];
   }
 }

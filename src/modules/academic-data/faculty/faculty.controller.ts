@@ -33,6 +33,8 @@ import { FacultyWithDepartmentsModel } from './entity/faculty-with-departments.m
 import { FacultyModel } from './entity/faculty.model';
 import { OrganizationSummaryModel } from './entity/organization-summary.model';
 import { FacultyService } from './faculty.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('faculties')
 @ApiBearerAuth()
@@ -78,6 +80,7 @@ export class FacultyController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.FACULTY_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(FacultyModel)
   create(@Body() dto: CreateFacultyDto, @CurrentUser() actor: AuthUser) {
@@ -85,6 +88,7 @@ export class FacultyController {
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.FACULTY_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(FacultyModel)
   update(
@@ -96,6 +100,7 @@ export class FacultyController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.FACULTY_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Faculty deleted successfully' })
   remove(

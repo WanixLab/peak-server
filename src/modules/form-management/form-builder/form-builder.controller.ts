@@ -45,6 +45,8 @@ import {
   UpsertScoringDto,
 } from './dto/form-builder.dto';
 import { FormBuilderService } from './form-builder.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('form-builder')
 @ApiBearerAuth()
@@ -67,6 +69,7 @@ export class FormBuilderController {
   }
 
   @Post('categories')
+  @Audit(AUDIT_EVENT.FORM_CATEGORY_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.category, 201)
   createCategory(
     @Body() dto: CreateCategoryDto,
@@ -76,6 +79,7 @@ export class FormBuilderController {
   }
 
   @Put('categories/:id')
+  @Audit(AUDIT_EVENT.FORM_CATEGORY_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.category)
   updateCategory(
     @Param('id', ParseUUIDPipe) id: string,
@@ -86,6 +90,7 @@ export class FormBuilderController {
   }
 
   @Delete('categories/:id')
+  @Audit(AUDIT_EVENT.FORM_CATEGORY_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeCategory(
     @Param('id', ParseUUIDPipe) id: string,
@@ -101,12 +106,14 @@ export class FormBuilderController {
   }
 
   @Post('tags')
+  @Audit(AUDIT_EVENT.FORM_TAG_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.tag, 201)
   createTag(@Body() dto: CreateTagDto, @CurrentUser() actor: AuthUser) {
     return this.service.createTag(dto, actor);
   }
 
   @Put('tags/:id')
+  @Audit(AUDIT_EVENT.FORM_TAG_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.tag)
   updateTag(
     @Param('id', ParseUUIDPipe) id: string,
@@ -117,6 +124,7 @@ export class FormBuilderController {
   }
 
   @Delete('tags/:id')
+  @Audit(AUDIT_EVENT.FORM_TAG_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeTag(
     @Param('id', ParseUUIDPipe) id: string,
@@ -138,6 +146,7 @@ export class FormBuilderController {
   }
 
   @Post('forms')
+  @Audit(AUDIT_EVENT.FORM_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form, 201)
   create(@Body() dto: CreateFormDto, @CurrentUser() actor: AuthUser) {
     return this.service.create(dto, actor);
@@ -153,6 +162,7 @@ export class FormBuilderController {
   }
 
   @Put('forms/:id')
+  @Audit(AUDIT_EVENT.FORM_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -163,6 +173,7 @@ export class FormBuilderController {
   }
 
   @Delete('forms/:id')
+  @Audit(AUDIT_EVENT.FORM_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -172,6 +183,7 @@ export class FormBuilderController {
   }
 
   @Post('forms/:id/clone-as-template')
+  @Audit(AUDIT_EVENT.FORM_CLONED_AS_TEMPLATE)
   @ApiOperation({ summary: 'คัดลอก Form เป็น Template ใหม่โดยไม่แก้ต้นฉบับ' })
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form, 201)
   cloneAsTemplate(
@@ -183,6 +195,7 @@ export class FormBuilderController {
   }
 
   @Post('forms/:id/archive')
+  @Audit(AUDIT_EVENT.FORM_ARCHIVED)
   @ApiOperation({ summary: 'เก็บ form หรือ template ออกจากรายการใช้งาน' })
   archive(
     @Param('id', ParseUUIDPipe) id: string,
@@ -192,6 +205,7 @@ export class FormBuilderController {
   }
 
   @Post('forms/:id/restore')
+  @Audit(AUDIT_EVENT.FORM_RESTORED)
   @ApiOperation({ summary: 'นำ form หรือ template กลับจากคลังเก็บถาวร' })
   restore(
     @Param('id', ParseUUIDPipe) id: string,
@@ -201,6 +215,7 @@ export class FormBuilderController {
   }
 
   @Put('forms/:id/tags')
+  @Audit(AUDIT_EVENT.FORM_TAGS_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
   replaceTags(
     @Param('id', ParseUUIDPipe) id: string,
@@ -220,6 +235,7 @@ export class FormBuilderController {
   }
 
   @Post('forms/:formId/versions')
+  @Audit(AUDIT_EVENT.FORM_VERSION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version, 201)
   @ApiOperation({
     summary: 'สร้าง version เปล่าหรือ clone schema จาก source_version_id',
@@ -257,6 +273,7 @@ export class FormBuilderController {
   }
 
   @Put('versions/:id')
+  @Audit(AUDIT_EVENT.FORM_VERSION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version)
   updateVersion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -267,6 +284,7 @@ export class FormBuilderController {
   }
 
   @Put('versions/:id/schema')
+  @Audit(AUDIT_EVENT.FORM_VERSION_SCHEMA_SAVED)
   @ApiOperation({
     summary: 'แทนที่ schema ทั้งชุดของ version ที่ยังไม่เผยแพร่',
   })
@@ -279,6 +297,7 @@ export class FormBuilderController {
   }
 
   @Post('versions/:id/publish')
+  @Audit(AUDIT_EVENT.FORM_VERSION_PUBLISHED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version, 201)
   @ApiOperation({ summary: 'publish และล็อก schema ของ version' })
   publishVersion(
@@ -290,6 +309,7 @@ export class FormBuilderController {
   }
 
   @Post('versions/:id/deactivate')
+  @Audit(AUDIT_EVENT.FORM_VERSION_DEACTIVATED)
   @ApiOperation({ summary: 'หยุดใช้ version ที่เผยแพร่สำหรับงานใหม่' })
   deactivateVersion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -299,6 +319,7 @@ export class FormBuilderController {
   }
 
   @Post('versions/:id/reactivate')
+  @Audit(AUDIT_EVENT.FORM_VERSION_REACTIVATED)
   @ApiOperation({ summary: 'นำ version ที่เคยเผยแพร่กลับมาใช้สำหรับงานใหม่' })
   reactivateVersion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -308,6 +329,7 @@ export class FormBuilderController {
   }
 
   @Delete('versions/:id')
+  @Audit(AUDIT_EVENT.FORM_VERSION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeVersion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -317,6 +339,7 @@ export class FormBuilderController {
   }
 
   @Post('versions/:versionId/sections')
+  @Audit(AUDIT_EVENT.FORM_SECTION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.section, 201)
   createSection(
     @Param('versionId', ParseUUIDPipe) versionId: string,
@@ -327,6 +350,7 @@ export class FormBuilderController {
   }
 
   @Put('sections/:id')
+  @Audit(AUDIT_EVENT.FORM_SECTION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.section)
   updateSection(
     @Param('id', ParseUUIDPipe) id: string,
@@ -337,6 +361,7 @@ export class FormBuilderController {
   }
 
   @Delete('sections/:id')
+  @Audit(AUDIT_EVENT.FORM_SECTION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeSection(
     @Param('id', ParseUUIDPipe) id: string,
@@ -346,6 +371,7 @@ export class FormBuilderController {
   }
 
   @Post('sections/:sectionId/fields')
+  @Audit(AUDIT_EVENT.FORM_FIELD_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.field, 201)
   createField(
     @Param('sectionId', ParseUUIDPipe) sectionId: string,
@@ -356,6 +382,7 @@ export class FormBuilderController {
   }
 
   @Put('fields/:id')
+  @Audit(AUDIT_EVENT.FORM_FIELD_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.field)
   updateField(
     @Param('id', ParseUUIDPipe) id: string,
@@ -366,6 +393,7 @@ export class FormBuilderController {
   }
 
   @Delete('fields/:id')
+  @Audit(AUDIT_EVENT.FORM_FIELD_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeField(
     @Param('id', ParseUUIDPipe) id: string,
@@ -375,6 +403,7 @@ export class FormBuilderController {
   }
 
   @Post('fields/:fieldId/validations')
+  @Audit(AUDIT_EVENT.FORM_VALIDATION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.validation, 201)
   createValidation(
     @Param('fieldId', ParseUUIDPipe) fieldId: string,
@@ -385,6 +414,7 @@ export class FormBuilderController {
   }
 
   @Put('validations/:id')
+  @Audit(AUDIT_EVENT.FORM_VALIDATION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.validation)
   updateValidation(
     @Param('id', ParseUUIDPipe) id: string,
@@ -395,6 +425,7 @@ export class FormBuilderController {
   }
 
   @Delete('validations/:id')
+  @Audit(AUDIT_EVENT.FORM_VALIDATION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeValidation(
     @Param('id', ParseUUIDPipe) id: string,
@@ -404,6 +435,7 @@ export class FormBuilderController {
   }
 
   @Put('fields/:fieldId/scoring')
+  @Audit(AUDIT_EVENT.FORM_FIELD_SCORING_SAVED, { entityParam: 'fieldId' })
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.scoring)
   upsertScoring(
     @Param('fieldId', ParseUUIDPipe) fieldId: string,
@@ -414,6 +446,7 @@ export class FormBuilderController {
   }
 
   @Delete('fields/:fieldId/scoring')
+  @Audit(AUDIT_EVENT.FORM_FIELD_SCORING_DELETED, { entityParam: 'fieldId' })
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeScoring(
     @Param('fieldId', ParseUUIDPipe) fieldId: string,
@@ -423,6 +456,7 @@ export class FormBuilderController {
   }
 
   @Post('fields/:fieldId/options')
+  @Audit(AUDIT_EVENT.FORM_OPTION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.option, 201)
   createOption(
     @Param('fieldId', ParseUUIDPipe) fieldId: string,
@@ -433,6 +467,7 @@ export class FormBuilderController {
   }
 
   @Put('options/:id')
+  @Audit(AUDIT_EVENT.FORM_OPTION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.option)
   updateOption(
     @Param('id', ParseUUIDPipe) id: string,
@@ -443,6 +478,7 @@ export class FormBuilderController {
   }
 
   @Delete('options/:id')
+  @Audit(AUDIT_EVENT.FORM_OPTION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeOption(
     @Param('id', ParseUUIDPipe) id: string,
@@ -452,6 +488,7 @@ export class FormBuilderController {
   }
 
   @Post('fields/:sourceFieldId/conditions')
+  @Audit(AUDIT_EVENT.FORM_CONDITION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.condition, 201)
   createCondition(
     @Param('sourceFieldId', ParseUUIDPipe) sourceFieldId: string,
@@ -462,6 +499,7 @@ export class FormBuilderController {
   }
 
   @Put('conditions/:id')
+  @Audit(AUDIT_EVENT.FORM_CONDITION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.condition)
   updateCondition(
     @Param('id', ParseUUIDPipe) id: string,
@@ -472,6 +510,7 @@ export class FormBuilderController {
   }
 
   @Delete('conditions/:id')
+  @Audit(AUDIT_EVENT.FORM_CONDITION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeCondition(
     @Param('id', ParseUUIDPipe) id: string,

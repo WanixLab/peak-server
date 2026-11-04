@@ -45,6 +45,9 @@ export class GroupMemberUserModel {
 
   @ApiProperty()
   email!: string;
+
+  @ApiProperty({ nullable: true, description: 'URL รูปโปรไฟล์' })
+  profile_url!: string | null;
 }
 
 export class GroupMemberRefModel {
@@ -134,4 +137,19 @@ export class GroupWithMembersModel extends GroupModel {
 
   @ApiProperty({ type: [GroupCourseMemberModel] })
   members!: GroupCourseMemberModel[];
+}
+
+export class CourseGroupsSummaryModel {
+  @ApiProperty() total_groups!: number;
+  @ApiProperty({ description: 'จำนวนผู้ใช้ที่อยู่ในกลุ่ม (ไม่นับซ้ำ)' })
+  members_grouped!: number;
+  @ApiProperty({ description: 'ขนาดกลุ่มเฉลี่ย' }) avg_size!: number;
+}
+
+export class PagedCourseGroupsModel {
+  @ApiProperty({ type: GroupWithMembersModel, isArray: true })
+  items!: GroupWithMembersModel[];
+  @ApiProperty() total_count!: number;
+  @ApiProperty({ type: CourseGroupsSummaryModel })
+  summary!: CourseGroupsSummaryModel;
 }

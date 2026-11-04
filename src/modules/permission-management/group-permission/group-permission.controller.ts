@@ -31,6 +31,8 @@ import {
   UserPermissionModel,
 } from './entity/group-permission.model';
 import { GroupPermissionService } from './group-permission.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('group-permission')
 @ApiBearerAuth()
@@ -84,6 +86,7 @@ export class GroupPermissionController {
 
   /** สร้าง group permission */
   @Post()
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_CREATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   create(
     @Body() dto: CreateGroupPermissionDto,
@@ -94,6 +97,7 @@ export class GroupPermissionController {
 
   /** แก้ไข group permission */
   @Put(':id')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -105,6 +109,7 @@ export class GroupPermissionController {
 
   /** ลบ (soft delete) group permission */
   @Delete(':id')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_DELETED, { mode: 'errors' })
   @ApiOkResponse({ description: 'Group permission deleted successfully' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -117,6 +122,7 @@ export class GroupPermissionController {
 
   /** เพิ่มคนเข้ากลุ่ม (append) — รับ array user id */
   @Post(':id/users')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_USERS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   addUsers(
     @Param('id', ParseUUIDPipe) id: string,
@@ -128,6 +134,7 @@ export class GroupPermissionController {
 
   /** sync คนในกลุ่ม — ส่งมาเท่าไหร่ = คนในกลุ่มเท่านั้น (ที่ไม่ส่ง = เอาออก) */
   @Put(':id/users')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_USERS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   syncUsers(
     @Param('id', ParseUUIDPipe) id: string,
@@ -141,6 +148,7 @@ export class GroupPermissionController {
 
   /** เพิ่มเมนูเข้ากลุ่ม (append) — รับ array ของ { menu_id, menu_action_ids } */
   @Post(':id/menus')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_MENUS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   addMenus(
     @Param('id', ParseUUIDPipe) id: string,
@@ -152,6 +160,7 @@ export class GroupPermissionController {
 
   /** sync เมนูในกลุ่ม — ส่งมาเท่าไหร่ = สิทธิ์ในกลุ่มเท่านั้น (ที่ไม่ส่ง = เอาออก) */
   @Put(':id/menus')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_MENUS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   syncMenus(
     @Param('id', ParseUUIDPipe) id: string,
@@ -165,6 +174,7 @@ export class GroupPermissionController {
 
   /** เพิ่มขอบเขตข้อมูลเข้ากลุ่ม (append) — รับ array ของ { faculty_id, department_id } */
   @Post(':id/scopes')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   addScopes(
     @Param('id', ParseUUIDPipe) id: string,
@@ -176,6 +186,7 @@ export class GroupPermissionController {
 
   /** sync ขอบเขตข้อมูลในกลุ่ม — ส่งมาเท่าไหร่ = ขอบเขตในกลุ่มเท่านั้น (ที่ไม่ส่ง = เอาออก) */
   @Put(':id/scopes')
+  @Audit(AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
   syncScopes(
     @Param('id', ParseUUIDPipe) id: string,

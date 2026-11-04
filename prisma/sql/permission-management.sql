@@ -169,6 +169,7 @@ WHERE gu.is_active;
 -- ---------------------------------------------------------------------------
 
 DROP FUNCTION IF EXISTS get_group_permission_list(text, int, int);
+DROP FUNCTION IF EXISTS get_group_permission_list(text, text, text, int, int);
 DROP FUNCTION IF EXISTS get_group_permission_detail(uuid);
 DROP FUNCTION IF EXISTS get_user_permission_details(uuid);
 
@@ -179,6 +180,8 @@ DROP FUNCTION IF EXISTS get_user_permission_details(uuid);
 
 CREATE FUNCTION get_group_permission_list(
   search_keyword  text DEFAULT NULL,
+  sort_by         text DEFAULT 'created_at',
+  sort_direction  text DEFAULT 'desc',
   page_index      int  DEFAULT 0,
   page_size       int  DEFAULT 25
 )
@@ -211,7 +214,20 @@ LANGUAGE sql STABLE AS $$
     SELECT
       vg.*,
       count(*) OVER () AS row_total,
-      row_number() OVER (ORDER BY vg.created_at DESC NULLS LAST, vg.name ASC, vg.id) AS row_no
+      row_number() OVER (ORDER BY
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'name'        THEN vg.name END ASC,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'description' THEN vg.description END ASC NULLS LAST,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'members'     THEN vg.total_users END ASC,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'menus'       THEN vg.total_menus END ASC,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'status'      THEN vg.status_name END ASC,
+        CASE WHEN sort_direction = 'asc'  AND sort_by = 'created_at'  THEN vg.created_at END ASC NULLS FIRST,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'name'        THEN vg.name END DESC,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'description' THEN vg.description END DESC NULLS LAST,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'members'     THEN vg.total_users END DESC,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'menus'       THEN vg.total_menus END DESC,
+        CASE WHEN sort_direction <> 'asc' AND sort_by = 'status'      THEN vg.status_name END DESC,
+        vg.created_at DESC NULLS LAST, vg.name ASC, vg.id
+      ) AS row_no
     FROM v_group_permissions vg, keyword kw
     WHERE kw.pattern IS NULL OR vg.name ILIKE kw.pattern
   )

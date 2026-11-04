@@ -48,6 +48,8 @@ import { parseStudentImportFile } from './student-import-parser';
 import { buildStudentImportResultFile } from './student-import-result-file';
 import { StudentImportService } from './student-import.service';
 import { StudentService } from './student.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 /** ไฟล์นำเข้าไม่เกิน 5 MB — ตรงกับที่เขียนไว้ในเทมเพลต */
 const IMPORT_FILE_MAX_BYTES = 5 * 1024 * 1024;
@@ -89,6 +91,7 @@ export class StudentController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.STUDENT_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentModel)
   create(@Body() dto: CreateStudentDto, @CurrentUser() actor: AuthUser) {
@@ -96,6 +99,7 @@ export class StudentController {
   }
 
   @Post('with-account')
+  @Audit(AUDIT_EVENT.STUDENT_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentModel)
   createWithAccount(
@@ -186,6 +190,7 @@ export class StudentController {
   }
 
   @Post('import')
+  @Audit(AUDIT_EVENT.STUDENT_IMPORTED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentImportResultModel)
   import(@Body() dto: ImportStudentsDto, @CurrentUser() actor: AuthUser) {
@@ -193,6 +198,7 @@ export class StudentController {
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.STUDENT_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentModel)
   update(
@@ -204,6 +210,7 @@ export class StudentController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.STUDENT_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Student deleted successfully' })
   remove(

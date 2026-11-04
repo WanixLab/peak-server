@@ -44,4 +44,18 @@ export class AcademicTermModel {
   updated_at!: Date | null;
 }
 
-export class PagedAcademicTermModel extends PagedResult(AcademicTermModel) {}
+export class AcademicTermSummaryModel {
+  @ApiProperty() years!: number;
+  @ApiProperty() semesters!: number;
+  @ApiProperty({ description: 'ปีที่ยังไม่มีภาคเรียน' }) empty_years!: number;
+  @ApiProperty({
+    type: [Number],
+    description: 'ทุกปีการศึกษา (ใหม่สุดก่อน) สำหรับตัวกรอง',
+  })
+  all_years!: number[];
+}
+
+export class PagedAcademicTermModel extends PagedResult(AcademicTermModel) {
+  @ApiProperty({ type: AcademicTermSummaryModel })
+  summary!: AcademicTermSummaryModel;
+}

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { nowLocal } from '../../../common/time.util';
 import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
@@ -10,11 +11,13 @@ import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 import { FormBuilderService } from '../../form-management/form-builder/form-builder.service';
+import { ListMyTasksDto } from './dto/list-my-tasks.dto';
 import { ListEvaluationHistoryDto } from './dto/list-evaluation-history.dto';
 import { SaveMyEvaluationResponseDto } from './dto/save-my-evaluation-response.dto';
 import { EvaluationHistoryModel } from './entity/evaluation-history.model';
 import {
   MyEvaluationsModel,
+  PagedMyEvaluationsModel,
   MyEvaluationTaskModel,
 } from './entity/my-evaluation.model';
 import { toEvaluationHistoryItem } from './mapper/evaluation-history.mapper';
@@ -22,6 +25,7 @@ import { toMyEvaluationTask } from './mapper/my-evaluation.mapper';
 import { EvaluationScoringService } from './scoring/evaluation-scoring.service';
 import {
   historySummarySelect,
+  historyOrderBy,
   historyTaskSelect,
   historyWhere,
 } from './select/evaluation-history.select';
@@ -65,7 +69,7 @@ export class EvaluationService {
       this.prisma.evaluation_tasks.findMany({
         where,
         select: historyTaskSelect,
-        orderBy: [{ completed_at: 'desc' }, { created_at: 'desc' }],
+        orderBy: historyOrderBy(query),
         skip: query.page * query.page_size,
         take: query.page_size,
       }),
@@ -99,15 +103,152 @@ export class EvaluationService {
    * ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) เห็นงานของทุกคน แต่ประเมินได้เฉพาะงานของตัวเอง
    */
   async findMine(
+    query: ListMyTasksDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<PagedMyEvaluationsModel>> {
+    const seesAll = await this.seesAllTasks(actor.userId);
+    const base: Prisma.evaluation_tasksWhereInput = myTaskWhere(
+      seesAll ? undefined : actor.userId,
+    );
+    const and: Prisma.evaluation_tasksWhereInput[] = [base];
+    const assignment = (
+      where: Prisma.evaluation_assignmentsWhereInput,
+    ): Prisma.evaluation_tasksWhereInput => ({
+      assignment_matches: { evaluation_assignments: where },
+    });
+    if (query.evaluation_type) {
+      and.push(assignment({ evaluation_type: query.evaluation_type }));
+    }
+    if (query.course_id) and.push(assignment({ course_id: query.course_id }));
+    if (query.target_type) {
+      and.push({
+        assignment_matches: {
+          assignment_targets:
+            query.target_type === 'group'
+              ? { group_id: { not: null } }
+              : { student_id: { not: null } },
+        },
+      });
+    }
+    if (query.status) and.push(myStatusWhere(query.status));
+    const keyword = query.keyword?.trim();
+    if (keyword) {
+      const contains = { contains: keyword, mode: 'insensitive' as const };
+      and.push({
+        assignment_matches: {
+          OR: [
+            { evaluation_assignments: { title: contains } },
+            {
+              evaluation_assignments: {
+                courses: {
+                  OR: [{ course_code: contains }, { name: contains }],
+                },
+              },
+            },
+            {
+              evaluation_assignments: {
+                form_versions: { forms: { name: contains } },
+              },
+            },
+            {
+              assignment_targets: {
+                students: {
+                  OR: [{ name: contains }, { student_code: contains }],
+                },
+              },
+            },
+            { assignment_targets: { groups: { name: contains } } },
+          ],
+        },
+      });
+    }
+    const where: Prisma.evaluation_tasksWhereInput = { AND: and };
+
+    const [rows, total_count, all, pending, draft, submitted, types, courses] =
+      await Promise.all([
+        this.prisma.evaluation_tasks.findMany({
+          where,
+          select: myTaskSelect,
+          orderBy: myTaskOrderBy(query),
+          skip: query.page * query.page_size,
+          take: query.page_size,
+        }),
+        this.prisma.evaluation_tasks.count({ where }),
+        // การ์ดสรุปและตัวเลือกของตัวกรอง — นับจากทุกงานของผู้ใช้ ไม่ขึ้นกับตัวกรอง
+        this.prisma.evaluation_tasks.count({ where: base }),
+        this.prisma.evaluation_tasks.count({
+          where: { AND: [base, myStatusWhere('pending')] },
+        }),
+        this.prisma.evaluation_tasks.count({
+          where: { AND: [base, myStatusWhere('draft')] },
+        }),
+        this.prisma.evaluation_tasks.count({
+          where: { AND: [base, myStatusWhere('submitted')] },
+        }),
+        this.prisma.evaluation_assignments.findMany({
+          where: {
+            is_active: true,
+            assignment_matches: { some: { evaluation_tasks: base } },
+          },
+          distinct: ['evaluation_type'],
+          select: { evaluation_type: true },
+        }),
+        this.prisma.courses.findMany({
+          where: {
+            evaluation_assignments: {
+              some: {
+                is_active: true,
+                assignment_matches: { some: { evaluation_tasks: base } },
+              },
+            },
+          },
+          select: { id: true, course_code: true, name: true },
+          orderBy: { course_code: 'asc' },
+        }),
+      ]);
+
+    const payload = await this.toMyTasksPayload(rows, actor.userId);
+    return ServiceResponse.ok(
+      {
+        ...payload,
+        total_count,
+        summary: { all, pending, draft, submitted },
+        filter_options: {
+          evaluation_types: types.map((row) => row.evaluation_type),
+          courses: courses.map((course) => ({
+            id: course.id,
+            label: `${course.course_code} ${course.name}`,
+          })),
+        },
+      },
+      'My evaluations retrieved successfully',
+    );
+  }
+
+  /** งานเดียว (หน้าทำแบบประเมิน) — รูปแบบเดียวกับรายการ */
+  async findMineOne(
+    taskId: string,
     actor: AuthUser,
   ): Promise<ServiceResponse<MyEvaluationsModel>> {
     const seesAll = await this.seesAllTasks(actor.userId);
-    const rows = await this.prisma.evaluation_tasks.findMany({
-      where: myTaskWhere(seesAll ? undefined : actor.userId),
+    const row = await this.prisma.evaluation_tasks.findFirst({
+      where: {
+        id: taskId,
+        ...myTaskWhere(seesAll ? undefined : actor.userId),
+      },
       select: myTaskSelect,
-      orderBy: { created_at: 'desc' },
     });
+    if (!row) throw new NotFoundException('Evaluation task not found');
+    return ServiceResponse.ok(
+      await this.toMyTasksPayload([row], actor.userId),
+      'My evaluation retrieved successfully',
+    );
+  }
 
+  private async toMyTasksPayload(
+    rows: MyTaskRow[],
+    userId: string,
+  ): Promise<MyEvaluationsModel> {
     const hidden = await this.hiddenFieldsOf(rows);
     const levelCriteria = await this.levelCriteriaOf(rows);
     const versionIds = [
@@ -117,21 +258,17 @@ export class EvaluationService {
         ),
       ),
     ];
-
-    return ServiceResponse.ok(
-      {
-        tasks: rows.map((row) =>
-          toMyEvaluationTask(
-            row,
-            hidden.get(row.id) ?? [],
-            actor.userId,
-            levelCriteria.get(row.id) ?? [],
-          ),
+    return {
+      tasks: rows.map((row) =>
+        toMyEvaluationTask(
+          row,
+          hidden.get(row.id) ?? [],
+          userId,
+          levelCriteria.get(row.id) ?? [],
         ),
-        form_versions: await this.formVersionsOf(versionIds),
-      },
-      'My evaluations retrieved successfully',
-    );
+      ),
+      form_versions: await this.formVersionsOf(versionIds),
+    };
   }
 
   /**
@@ -538,5 +675,47 @@ export class EvaluationService {
       }
       return { ...value, option_ids: optionIds };
     });
+  }
+}
+
+/** สถานะในหน้า "งานประเมินของฉัน": ส่งแล้ว (เคยส่ง) / กำลังประเมิน (มีร่าง) / ยังไม่เริ่ม */
+function myStatusWhere(
+  status: 'pending' | 'draft' | 'submitted',
+): Prisma.evaluation_tasksWhereInput {
+  const submitted: Prisma.evaluation_tasksWhereInput = {
+    evaluation_responses: {
+      some: { is_active: true, submitted_at: { not: null } },
+    },
+  };
+  if (status === 'submitted') return submitted;
+  if (status === 'draft') {
+    return {
+      NOT: submitted,
+      evaluation_responses: { some: { is_active: true } },
+    };
+  }
+  return { evaluation_responses: { none: { is_active: true } } };
+}
+
+/** ลำดับงาน — ค่าเริ่มต้นกำหนดส่งใกล้สุดก่อน */
+function myTaskOrderBy(
+  query: ListMyTasksDto,
+): Prisma.evaluation_tasksOrderByWithRelationInput[] {
+  const dir = query.sort_dir;
+  const by = (
+    order: Prisma.evaluation_assignmentsOrderByWithRelationInput,
+  ): Prisma.evaluation_tasksOrderByWithRelationInput => ({
+    assignment_matches: { evaluation_assignments: order },
+  });
+  switch (query.sort_field) {
+    case 'title':
+    case 'name':
+      return [by({ title: dir }), { created_at: 'desc' }];
+    case 'category':
+      return [by({ evaluation_type: dir }), by({ due_at: 'asc' })];
+    case 'due':
+      return [by({ due_at: dir }), { created_at: 'desc' }];
+    default:
+      return [by({ due_at: 'asc' }), { created_at: 'desc' }];
   }
 }

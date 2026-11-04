@@ -21,6 +21,7 @@ import {
 } from './entity/academic-term.model';
 import { toAcademicTermModel } from './mapper/academic-term.mapper';
 import { academicTermSelect } from './select/academic-term.select';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 // ปีการศึกษา + ภาคเรียนจัดการเป็นชุดเดียว (หน้าบ้านบันทึกพร้อมกันในฟอร์มเดียว)
 // ทุก mutation จึงเขียนทั้ง academic_years และ semesters ในทรานแซกชันเดียว
@@ -39,20 +40,52 @@ export class AcademicTermService {
     if (query.year) {
       where.year = query.year;
     }
+    const keyword = query.keyword?.trim();
+    if (keyword && !query.year && /^\d+$/.test(keyword)) {
+      // ค้นหาปี: พิมพ์บางส่วนของปี เช่น "256" → ปีที่ขึ้นต้น/มีตัวเลขนั้น
+      const years = await this.prisma.$queryRaw<{ year: number }[]>`
+        SELECT year FROM academic_years WHERE is_active AND year::text LIKE ${'%' + keyword + '%'}`;
+      where.year = { in: years.map((row) => row.year) };
+    }
 
-    const [rows, total_count] = await Promise.all([
-      this.prisma.academic_years.findMany({
-        where,
-        select: academicTermSelect,
-        orderBy: { year: 'desc' },
-        skip: query.page * query.page_size,
-        take: query.page_size,
-      }),
-      this.prisma.academic_years.count({ where }),
-    ]);
+    const base: Prisma.academic_yearsWhereInput = { is_active: true };
+    const [rows, total_count, allYears, semesters, emptyYears] =
+      await Promise.all([
+        this.prisma.academic_years.findMany({
+          where,
+          select: academicTermSelect,
+          orderBy: {
+            year: query.sort_field === 'year' ? query.sort_dir : 'desc',
+          },
+          skip: query.page * query.page_size,
+          take: query.page_size,
+        }),
+        this.prisma.academic_years.count({ where }),
+        // ตัวเลขสรุปและตัวเลือกปี — นับจากทุกปี ไม่ขึ้นกับตัวกรอง
+        this.prisma.academic_years.findMany({
+          where: base,
+          select: { year: true },
+          orderBy: { year: 'desc' },
+        }),
+        this.prisma.semesters.count({
+          where: { is_active: true, academic_years: base },
+        }),
+        this.prisma.academic_years.count({
+          where: { ...base, semesters: { none: { is_active: true } } },
+        }),
+      ]);
 
     return ServiceResponse.ok(
-      { items: rows.map(toAcademicTermModel), total_count },
+      {
+        items: rows.map(toAcademicTermModel),
+        total_count,
+        summary: {
+          years: allYears.length,
+          semesters,
+          empty_years: emptyYears,
+          all_years: allYears.map((row) => row.year),
+        },
+      },
       'Academic terms retrieved successfully',
     );
   }
@@ -134,20 +167,36 @@ export class AcademicTermService {
       await this.ensureYearAvailable(year, id);
     }
 
+    const before = await this.prisma.academic_years.findUnique({
+      where: { id },
+    });
+    const beforeSemesters = semesters
+      ? await this.prisma.semesters.findMany({
+          where: { academic_year_id: id, is_active: true },
+          orderBy: { start_date: 'asc' },
+        })
+      : [];
+    const semesterText = (
+      rows: { name: string; start_date: Date; end_date: Date }[],
+    ) =>
+      rows
+        .map(
+          (r) =>
+            `${r.name}:${r.start_date.toISOString().slice(0, 10)}~${r.end_date.toISOString().slice(0, 10)}`,
+        )
+        .join(', ') || null;
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.ACADEMIC_TERM_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
         changes: [
-          ...Object.entries(yearData).map(([field, value]) => ({
-            field,
-            newValue: value == null ? null : String(value),
-          })),
+          ...auditChanges(before, yearData),
           ...(semesters
             ? [
                 {
                   field: 'semesters',
+                  oldValue: semesterText(beforeSemesters),
                   newValue: semesters
                     .map((s) => `${s.name}:${s.start_date}~${s.end_date}`)
                     .join(', '),

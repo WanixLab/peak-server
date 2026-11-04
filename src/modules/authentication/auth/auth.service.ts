@@ -28,6 +28,11 @@ import {
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
+import {
+  auditErrorMessage,
+  auditResultOf,
+  markAudited,
+} from '../../activity-logs/audit-log/utils/audit-result.util';
 import type { AuthUser } from './decorators/current-user.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LockAccountDto } from './dto/lock-account.dto';
@@ -35,6 +40,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { LockoutConfig, RequestMeta } from './interfaces/auth.interface';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 // จำนวนรอบ salt ของ bcrypt (มาตรฐาน 10)
 const BCRYPT_SALT_ROUNDS = 10;
@@ -373,6 +379,7 @@ export class AuthService {
       if (duplicate) throw new ConflictException('Email already exists');
     }
 
+    const before = await this.prisma.user.findUnique({ where: { id: userId } });
     const updated = await this.auditLog.track(
       {
         ...AUDIT_EVENT.USER_UPDATED,
@@ -383,10 +390,12 @@ export class AuthService {
           name: current.username,
           type: AUDIT_ACTOR_TYPE.USER,
         },
-        changes: Object.entries(dto).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, {
+          name,
+          email,
+          profile_url:
+            dto.profile_url === undefined ? undefined : profileUrl || null,
+        }),
       },
       () =>
         this.prisma.user.update({
@@ -541,12 +550,12 @@ export class AuthService {
       });
       return ServiceResponse.created(user, 'User registered successfully');
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
       await this.auditLog.record({
         ...base,
-        status: false,
-        description: `${base.description} — error: ${message}`,
+        result: auditResultOf(error),
+        description: `${base.description} — error: ${auditErrorMessage(error)}`,
       });
+      markAudited(error);
       throw error;
     }
   }

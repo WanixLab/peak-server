@@ -1,6 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsISO8601, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsISO8601,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { PaginationQueryDto } from '../../../../common/dto/pagination.dto';
 
 // query params สำหรับดึงรายการ audit log (ใช้ร่วมกันหลาย endpoint)
@@ -35,6 +41,14 @@ export class ListAuditLogsDto extends PaginationQueryDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   status?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'กรองตามผลลัพธ์',
+    enum: ['SUCCESS', 'WARNING', 'FAILED'],
+  })
+  @IsOptional()
+  @IsIn(['SUCCESS', 'WARNING', 'FAILED'])
+  result?: string;
 
   @ApiPropertyOptional({ description: 'ตั้งแต่วันที่ (ISO 8601)' })
   @IsOptional()
