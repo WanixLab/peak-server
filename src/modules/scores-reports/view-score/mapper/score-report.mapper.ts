@@ -159,6 +159,18 @@ function toTarget(
           .map((m) => m.user_id),
       ),
     ],
+    // ใครอยู่ในทีม — แสดงในหน้ารายละเอียดผลของกลุ่ม
+    members: (target.groups?.group_members ?? [])
+      .filter((m) => m.course_id === courseId)
+      .map((m) => ({
+        user_id: m.user_id,
+        name: m.users.name,
+        student_code: m.users.students?.is_active
+          ? m.users.students.student_code
+          : null,
+        role: m.user_types?.name ?? null,
+        position: m.position,
+      })),
   };
 }
 
@@ -253,6 +265,18 @@ export function toReportAssignment(
     can_resubmit: row.can_resubmit,
     max_attempts: row.max_attempts,
     term: termOf(row.start_at, options.semesters),
+    series:
+      row.evaluation_series?.is_active && row.round_no != null
+        ? {
+            id: row.evaluation_series.id,
+            code: row.evaluation_series.code,
+            name: row.evaluation_series.name,
+            score_method: row.evaluation_series.score_method,
+            total_rounds: row.evaluation_series.total_rounds,
+            round_no: row.round_no,
+            weight: row.weight == null ? null : Number(row.weight),
+          }
+        : null,
     course: {
       id: course.id,
       status_id: course.status_id,

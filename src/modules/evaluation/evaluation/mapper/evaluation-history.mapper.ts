@@ -12,7 +12,9 @@ type ResponseValue =
  * ช่องตัวเลือก: คะแนนของตัวเลือกที่เลือก เทียบกับตัวเลือกที่คะแนนสูงสุด
  * ช่องตัวเลข: ค่าที่ตอบ เทียบกับ max_score ของช่อง
  */
-function scoreOf(values: ResponseValue[]): EvaluationHistoryScoreModel | null {
+export function scoreOf(
+  values: ResponseValue[],
+): EvaluationHistoryScoreModel | null {
   let raw = 0;
   let max = 0;
   for (const value of values) {

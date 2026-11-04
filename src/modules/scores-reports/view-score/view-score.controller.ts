@@ -1,5 +1,21 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import { MENU_ACTION, MENU_PATH } from '../../../constants';
 import { ApiServiceResponse } from '../../../response';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
@@ -7,7 +23,26 @@ import type { AuthUser } from '../../authentication/auth/decorators/current-user
 import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
+import { ExportViewScoreDto } from './dto/export-view-score.dto';
+import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
+import {
+  ScoreExportModel,
+  ViewScoreDetailModel,
+  ViewScoreSummaryModel,
+  ViewScoresModel,
+} from './entity/view-score.model';
 import { ScoreReportModel } from './entity/score-report.model';
+import { EXPORT_COLUMN_GROUPS, EXPORT_SHEETS } from './view-score-export-file';
+import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
+import { ListEvaluationSeriesDto } from '../../evaluation/evaluation-series/dto/list-evaluation-series.dto';
+import { EvaluationSeriesModel } from '../../evaluation/evaluation-series/entity/evaluation-series.model';
+import { EvaluationSeriesService } from '../../evaluation/evaluation-series/evaluation-series.service';
+import { nowLocal } from '../../../common/time.util';
+import { ExportSeriesDto } from './dto/export-series.dto';
+import {
+  buildSeriesExportFile,
+  SERIES_EXPORT_COLUMNS,
+} from './series-export-file';
 import { ViewScoreService } from './view-score.service';
 
 @ApiTags('view-score')
@@ -15,7 +50,10 @@ import { ViewScoreService } from './view-score.service';
 @UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('view-score')
 export class ViewScoreController {
-  constructor(private readonly viewScoreService: ViewScoreService) {}
+  constructor(
+    private readonly viewScoreService: ViewScoreService,
+    private readonly seriesService: EvaluationSeriesService,
+  ) {}
 
   /** ผลการประเมินของผู้ใช้ที่ login (ตัวเอง + กลุ่มที่เป็นสมาชิก) — หน้า score/my-scores */
   @Get('my')
@@ -31,5 +69,136 @@ export class ViewScoreController {
   @ApiServiceResponse(ScoreReportModel)
   findAll(@CurrentUser() actor: AuthUser) {
     return this.viewScoreService.findAll(actor);
+  }
+
+  /** ผลการประเมินของผู้ถูกประเมินทุกรายการ — หน้า score/view-scores */
+  @Get()
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(ViewScoresModel)
+  findList() {
+    return this.viewScoreService.findList();
+  }
+
+  /** ตัวเลขสรุป + ข้อมูลกราฟ ตามตัวกรองของตาราง — หน้า score/view-scores (ต้องอยู่ก่อน :targetId) */
+  @Get('summary')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(ViewScoreSummaryModel)
+  findSummary(
+    @Query() query: ViewScoreSummaryQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findSummary(query, actor);
+  }
+
+  /** แถวรายผู้ประเมินพร้อมคะแนนจริงและคำตอบรายข้อ — หน้า score/export (ต้องอยู่ก่อน :targetId) */
+  @Get('export')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.SCORE_EXPORT, MENU_ACTION.VIEW)
+  @ApiServiceResponse(ScoreExportModel)
+  findExport() {
+    return this.viewScoreService.findExport();
+  }
+
+  /** ไฟล์ผลการประเมิน (.xlsx) ของแถวที่แสดงอยู่หลังกรอง — ปุ่ม "ส่งออก Excel" */
+  @Post('export')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @ApiOkResponse({ description: 'Evaluation results (.xlsx)' })
+  @Header(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="evaluation-results.xlsx"',
+  )
+  @Header('Cache-Control', 'no-store')
+  async exportFile(
+    @Body() dto: ExportViewScoreDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return new StreamableFile(
+      await this.viewScoreService.exportFile(dto.target_ids, actor, {
+        sheets: dto.sheets ?? [...EXPORT_SHEETS],
+        columns: dto.columns ?? [...EXPORT_COLUMN_GROUPS],
+        includeAnswers: dto.include_answers ?? true,
+      }),
+    );
+  }
+
+  /**
+   * ชุดวงรอบ (series) ทุกวิชา — แท็บ "ชุดวงรอบ" ของหน้า score/view-scores (ต้องอยู่ก่อน :targetId)
+   * ข้อมูลเดียวกับ GET /evaluation-series แต่ตรวจสิทธิ์เมนูดูผลคะแนน
+   * คะแนนรายวงรอบของแต่ละชุดใช้ GET /evaluation-series/:id/scores
+   */
+  @Get('series')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiPaginatedResponse(EvaluationSeriesModel)
+  findSeries(@Query() query: ListEvaluationSeriesDto) {
+    return this.seriesService.findAll(query);
+  }
+
+  /** ไฟล์คะแนนรายวงรอบของชุด (.xlsx) — ผู้ถูกประเมินและคอลัมน์ตามที่เลือก */
+  @Post('series/:id/export')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @ApiOkResponse({ description: 'Series round scores (.xlsx)' })
+  @Header(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  @Header('Content-Disposition', 'attachment; filename="series-scores.xlsx"')
+  @Header('Cache-Control', 'no-store')
+  async exportSeries(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ExportSeriesDto,
+  ) {
+    const [series, scores] = await Promise.all([
+      this.seriesService.findOne(id),
+      this.seriesService.findScores(id),
+    ]);
+    const wanted = dto.target_ids ? new Set(dto.target_ids) : null;
+    const targets = (scores.data ?? []).filter(
+      (t) => !wanted || wanted.has(t.target_id),
+    );
+    const detail = series.data!;
+    return new StreamableFile(
+      await buildSeriesExportFile(
+        {
+          name: detail.name,
+          course: `${detail.course.code ?? ''} ${detail.course.name}`.trim(),
+          score_method: detail.score_method,
+          total_rounds: detail.total_rounds,
+        },
+        targets,
+        dto.columns ?? [...SERIES_EXPORT_COLUMNS],
+        nowLocal(),
+      ),
+    );
+  }
+
+  /** คำตอบรายข้อของผู้ถูกประเมิน (assignment_targets.id) — dialog รายละเอียด */
+  @Get(':targetId')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(ViewScoreDetailModel)
+  findDetail(@Param('targetId', ParseUUIDPipe) targetId: string) {
+    return this.viewScoreService.findDetail(targetId);
   }
 }

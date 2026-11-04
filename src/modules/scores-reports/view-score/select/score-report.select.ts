@@ -16,6 +16,19 @@ export const scoreReportSelect = {
   max_attempts: true,
   form_version_id: true,
   course_id: true,
+  // วงรอบ (ถ้างานนี้อยู่ในชุดวงรอบ) — การ์ดความคืบหน้ารายวงรอบหน้า score/my-scores
+  round_no: true,
+  weight: true,
+  evaluation_series: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      score_method: true,
+      total_rounds: true,
+      is_active: true,
+    },
+  },
   courses: {
     select: {
       id: true,
@@ -84,7 +97,19 @@ export const scoreReportSelect = {
           name: true,
           group_members: {
             where: { is_active: true },
-            select: { user_id: true, course_id: true },
+            orderBy: { created_at: 'asc' },
+            select: {
+              user_id: true,
+              course_id: true,
+              position: true,
+              user_types: { select: { name: true } },
+              users: {
+                select: {
+                  name: true,
+                  students: { select: { student_code: true, is_active: true } },
+                },
+              },
+            },
           },
         },
       },
