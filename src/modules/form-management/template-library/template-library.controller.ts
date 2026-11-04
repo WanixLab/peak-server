@@ -19,6 +19,8 @@ import {
 import { ListFormsDto } from '../form-builder/dto/form-builder.dto';
 import { InstantiateTemplateDto } from './dto/instantiate-template.dto';
 import { TemplateLibraryService } from './template-library.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('template-library')
 @ApiBearerAuth()
@@ -49,6 +51,7 @@ export class TemplateLibraryController {
   }
 
   @Post(':id/instantiate')
+  @Audit(AUDIT_EVENT.FORM_TEMPLATE_INSTANTIATED, { entityParam: 'newId' })
   @ApiFormResponseExample(TEMPLATE_RESPONSE_EXAMPLES.instantiated, 201)
   @ApiOperation({ summary: 'สร้าง form จริงพร้อม draft version จาก template' })
   instantiate(

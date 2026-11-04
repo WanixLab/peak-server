@@ -29,6 +29,8 @@ import {
   UpdateRubricDto,
 } from './dto/scoring-rubric.dto';
 import { ScoringRubricService } from './scoring-rubric.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('scoring-rubric')
 @ApiBearerAuth()
@@ -53,6 +55,7 @@ export class ScoringRubricController {
   }
 
   @Post('versions/:versionId/rubrics')
+  @Audit(AUDIT_EVENT.RUBRIC_CREATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric, 201)
   create(
     @Param('versionId', ParseUUIDPipe) versionId: string,
@@ -72,6 +75,7 @@ export class ScoringRubricController {
   }
 
   @Put('rubrics/:id')
+  @Audit(AUDIT_EVENT.RUBRIC_UPDATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -82,6 +86,7 @@ export class ScoringRubricController {
   }
 
   @Delete('rubrics/:id')
+  @Audit(AUDIT_EVENT.RUBRIC_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -91,6 +96,7 @@ export class ScoringRubricController {
   }
 
   @Post('rubrics/:rubricId/criteria')
+  @Audit(AUDIT_EVENT.RUBRIC_CRITERION_CREATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.criterion, 201)
   createCriterion(
     @Param('rubricId', ParseUUIDPipe) rubricId: string,
@@ -101,6 +107,7 @@ export class ScoringRubricController {
   }
 
   @Post('rubrics/:rubricId/criteria/generate-from-fields')
+  @Audit(AUDIT_EVENT.RUBRIC_CRITERIA_GENERATED, { entityParam: 'rubricId' })
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric, 201)
   generateCriteriaFromFields(
     @Param('rubricId', ParseUUIDPipe) rubricId: string,
@@ -110,6 +117,7 @@ export class ScoringRubricController {
   }
 
   @Put('criteria/:id')
+  @Audit(AUDIT_EVENT.RUBRIC_CRITERION_UPDATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.criterion)
   updateCriterion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -120,6 +128,7 @@ export class ScoringRubricController {
   }
 
   @Put('criteria/:id/field-scoring')
+  @Audit(AUDIT_EVENT.RUBRIC_CRITERION_SCORING_UPDATED)
   updateCriterionFieldScoring(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCriterionFieldScoringDto,
@@ -129,6 +138,7 @@ export class ScoringRubricController {
   }
 
   @Delete('criteria/:id')
+  @Audit(AUDIT_EVENT.RUBRIC_CRITERION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeCriterion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -138,6 +148,7 @@ export class ScoringRubricController {
   }
 
   @Post('criteria/:criterionId/levels')
+  @Audit(AUDIT_EVENT.RUBRIC_LEVEL_CREATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.level, 201)
   createLevel(
     @Param('criterionId', ParseUUIDPipe) criterionId: string,
@@ -148,6 +159,9 @@ export class ScoringRubricController {
   }
 
   @Post('criteria/:criterionId/levels/apply-template')
+  @Audit(AUDIT_EVENT.RUBRIC_LEVEL_TEMPLATE_APPLIED, {
+    entityParam: 'criterionId',
+  })
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric, 201)
   applyLevelTemplate(
     @Param('criterionId', ParseUUIDPipe) criterionId: string,
@@ -158,6 +172,7 @@ export class ScoringRubricController {
   }
 
   @Put('levels/:id')
+  @Audit(AUDIT_EVENT.RUBRIC_LEVEL_UPDATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.level)
   updateLevel(
     @Param('id', ParseUUIDPipe) id: string,
@@ -168,6 +183,7 @@ export class ScoringRubricController {
   }
 
   @Delete('levels/:id')
+  @Audit(AUDIT_EVENT.RUBRIC_LEVEL_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
   removeLevel(
     @Param('id', ParseUUIDPipe) id: string,
