@@ -1,6 +1,6 @@
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["partialIndexes"]
+  previewFeatures = ["partialIndexes", "relationJoins"]
 }
 
 datasource db {
@@ -388,6 +388,7 @@ model rubrics {
   name            String            @db.VarChar(500)
   description     String?
   formula_type    String            @db.VarChar(100)
+  scoring_mode    String            @default("LEVEL") @db.VarChar(20)
   pass_threshold  Decimal?          @db.Decimal(10, 2)
   is_active       Boolean           @default(true)
   created_by      String            @db.VarChar(255)

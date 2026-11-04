@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   CriterionScore,
@@ -23,9 +23,17 @@ const criterionSelect = {
   field_id: true,
   weight: true,
   rubrics: {
-    select: { id: true, formula_type: true, pass_threshold: true },
+    select: {
+      id: true,
+      formula_type: true,
+      scoring_mode: true,
+      pass_threshold: true,
+    },
   },
-  rubric_levels: { where: { is_active: true }, select: { score: true } },
+  rubric_levels: {
+    where: { is_active: true },
+    select: { id: true, score: true },
+  },
   form_fields: {
     select: {
       form_section_id: true,
@@ -55,6 +63,19 @@ type ValueRow = Prisma.evaluation_response_valuesGetPayload<{
 
 const NUMERIC_TEXT = /^-?\d+(\.\d+)?$/;
 
+/** ระดับที่ผู้ประเมินเลือกให้เกณฑ์แบบ LEVEL */
+export interface LevelScoreInput {
+  rubric_criteria_id: string;
+  rubric_level_id: string;
+}
+
+export interface ScoreResponseOptions {
+  /** ไม่ส่ง = ใช้ระดับที่บันทึกไว้กับคำตอบนี้ครั้งก่อน */
+  levelScores?: LevelScoreInput[];
+  /** ส่งการประเมิน = ทุกเกณฑ์แบบ LEVEL ต้องเลือกระดับแล้ว */
+  requireAllLevels?: boolean;
+}
+
 /**
  * คิดคะแนนการประเมิน
  *  1) scoreResponse  — คะแนนราย criteria ของผู้ประเมิน 1 คน -> evaluation_response_scores
@@ -67,15 +88,17 @@ const NUMERIC_TEXT = /^-?\d+(\.\d+)?$/;
 export class EvaluationScoringService {
   /**
    * คะแนนของคำตอบ 1 ชุด — คิดเฉพาะ criteria ที่ผู้ประเมินคนนี้ได้รับ
-   * (assignment_evaluator_criteria) และผูกกับ field ที่ให้คะแนนได้
-   *  - ข้อที่ไม่ได้ตอบ (หรือคำตอบไม่ใช่ตัวเลข) นับเป็น 0 คะแนนเต็มจึงเท่ากันทุกคน
-   *  - criteria แบบเลือกระดับ (ไม่มี field) ยังไม่มีช่องให้ส่งระดับมา จึงข้ามไป
+   * (assignment_evaluator_criteria) ตาม scoring_mode ของ rubric
+   *  - FIELD: คะแนนจากคำตอบของ field ที่ผูกไว้ ไม่เกินคะแนนเต็มของ field
+   *  - LEVEL: คะแนนของระดับที่ผู้ประเมินเลือก
+   *  - ข้อที่ไม่ได้ตอบ / ไม่ได้เลือกระดับ นับเป็น 0 คะแนนเต็มจึงเท่ากันทุกคน
    */
   async scoreResponse(
     tx: Tx,
     taskId: string,
     responseId: string,
     actor: ScoringActor,
+    options: ScoreResponseOptions = {},
   ): Promise<void> {
     const criteria = await this.criteriaOfTask(tx, taskId);
     const values = await tx.evaluation_response_values.findMany({
@@ -83,14 +106,28 @@ export class EvaluationScoringService {
       select: valueSelect,
     });
     const valueOf = new Map(values.map((v) => [v.field_id, v]));
+    const levelOf = await this.levelPicksOf(tx, responseId, criteria, options);
 
     const scores = criteria.flatMap((criterion) => {
       const max = this.maxScoreOf(criterion);
-      if (!criterion.field_id || max == null) return [];
-      const value = valueOf.get(criterion.field_id);
-      const raw = (value && this.rawScoreOf(value)) ?? new Decimal(0);
+      if (max == null) return [];
+      let raw: Decimal;
+      let levelId: string | null = null;
+      if (criterion.rubrics.scoring_mode === 'LEVEL') {
+        const level = levelOf.get(criterion.id);
+        raw = level?.score ?? new Decimal(0);
+        levelId = level?.id ?? null;
+      } else {
+        if (!criterion.field_id) return [];
+        const value = valueOf.get(criterion.field_id);
+        // checkbox รวมคะแนนหลายตัวเลือก -> ไม่ให้เกินคะแนนเต็ม ร้อยละจึงไม่เกิน 100
+        raw = Decimal.min(
+          (value && this.rawScoreOf(value)) ?? new Decimal(0),
+          max,
+        );
+      }
       const item = { raw, max, weight: criterion.weight };
-      return [{ criterion, item }];
+      return [{ criterion, item, levelId }];
     });
 
     await tx.evaluation_response_scores.updateMany({
@@ -103,10 +140,11 @@ export class EvaluationScoringService {
     });
     if (scores.length) {
       await tx.evaluation_response_scores.createMany({
-        data: scores.map(({ criterion, item }) => ({
+        data: scores.map(({ criterion, item, levelId }) => ({
           evaluation_response_id: responseId,
           field_id: criterion.field_id,
           rubric_criteria_id: criterion.id,
+          rubric_level_id: levelId,
           raw_score: round2(item.raw),
           max_score: round2(item.max),
           weight: item.weight,
@@ -349,6 +387,69 @@ export class EvaluationScoringService {
   }
 
   /**
+   * ระดับที่เลือกของแต่ละเกณฑ์แบบ LEVEL (criteria id -> level)
+   * ตรวจว่าเกณฑ์อยู่ในชุดของผู้ประเมินคนนี้ และระดับเป็นของเกณฑ์นั้น
+   */
+  private async levelPicksOf(
+    tx: Tx,
+    responseId: string,
+    criteria: CriterionRow[],
+    options: ScoreResponseOptions,
+  ): Promise<Map<string, { id: string; score: Decimal }>> {
+    const levelCriteria = new Map(
+      criteria
+        .filter((c) => c.rubrics.scoring_mode === 'LEVEL')
+        .map((c) => [c.id, c]),
+    );
+    const picks =
+      options.levelScores ??
+      (
+        await tx.evaluation_response_scores.findMany({
+          where: {
+            evaluation_response_id: responseId,
+            is_active: true,
+            rubric_level_id: { not: null },
+          },
+          select: { rubric_criteria_id: true, rubric_level_id: true },
+        })
+      ).flatMap((s) =>
+        s.rubric_criteria_id && s.rubric_level_id
+          ? [
+              {
+                rubric_criteria_id: s.rubric_criteria_id,
+                rubric_level_id: s.rubric_level_id,
+              },
+            ]
+          : [],
+      );
+
+    const levelOf = new Map<string, { id: string; score: Decimal }>();
+    for (const pick of picks) {
+      const criterion = levelCriteria.get(pick.rubric_criteria_id);
+      const level = criterion?.rubric_levels.find(
+        (l) => l.id === pick.rubric_level_id,
+      );
+      if (!criterion || !level) {
+        throw new BadRequestException(
+          'Level score contains a criterion or level that is not part of this evaluation',
+        );
+      }
+      if (levelOf.has(criterion.id)) {
+        throw new BadRequestException(
+          'Each criterion can have only one selected level',
+        );
+      }
+      levelOf.set(criterion.id, level);
+    }
+    if (options.requireAllLevels && levelOf.size < levelCriteria.size) {
+      throw new BadRequestException(
+        'Select a level for every rubric criterion before submitting',
+      );
+    }
+    return levelOf;
+  }
+
+  /**
    * คะแนนดิบจากคำตอบ: ผลรวม score ของตัวเลือกที่เลือก -> value_number -> value_text ที่เป็นตัวเลข
    * (rating / scale ฝั่ง client ส่งมาเป็น value_text เช่น "3")
    */
@@ -368,14 +469,16 @@ export class EvaluationScoringService {
     return null;
   }
 
-  /** คะแนนเต็ม: max_score ของ field ที่ผูกไว้ -> score สูงสุดของระดับในเกณฑ์ */
+  /** คะแนนเต็ม: FIELD = max_score ของ field ที่ผูกไว้, LEVEL = score สูงสุดของระดับในเกณฑ์ */
   private maxScoreOf(criterion: CriterionRow): Decimal | null {
-    const scoring = criterion.form_fields?.form_field_scoring;
-    if (scoring?.is_active && scoring.max_score != null) {
-      return scoring.max_score;
+    if (criterion.rubrics.scoring_mode === 'LEVEL') {
+      const levels = criterion.rubric_levels.map((l) => l.score);
+      return levels.length ? Decimal.max(...levels) : null;
     }
-    const levels = criterion.rubric_levels.map((l) => l.score);
-    return levels.length ? Decimal.max(...levels) : null;
+    const scoring = criterion.form_fields?.form_field_scoring;
+    return scoring?.is_active && scoring.max_score != null
+      ? scoring.max_score
+      : null;
   }
 
   private average(values: Decimal[]): Decimal {

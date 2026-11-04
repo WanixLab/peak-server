@@ -49,6 +49,7 @@ export const assignmentFormOptionSelect = {
           id: true,
           name: true,
           formula_type: true,
+          scoring_mode: true,
           pass_threshold: true,
           rubric_criteria: {
             where: { is_active: true },
@@ -103,6 +104,7 @@ export const evaluatorAssignmentSelect = {
                   id: true,
                   name: true,
                   formula_type: true,
+                  scoring_mode: true,
                   pass_threshold: true,
                   _count: {
                     select: { rubric_criteria: { where: { is_active: true } } },

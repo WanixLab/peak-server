@@ -386,6 +386,7 @@ export const RUBRIC_RESPONSE_EXAMPLES = {
   metadata: success(
     {
       formula_types: ['sum', 'average', 'weighted_sum', 'weighted_average'],
+      scoring_modes: ['FIELD', 'LEVEL'],
     },
     'Success',
   ),
@@ -397,6 +398,7 @@ export const RUBRIC_RESPONSE_EXAMPLES = {
         form_version_id: '9882ca0d-1533-4693-8f13-423cc36f32ab',
         name: 'เกณฑ์ประเมินคุณภาพการสอน',
         formula_type: 'weighted_average',
+        scoring_mode: 'FIELD',
         pass_threshold: '60.00',
         rubric_criteria: [],
         ...auditFields,

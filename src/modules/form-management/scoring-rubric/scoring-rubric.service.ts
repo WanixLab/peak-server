@@ -17,6 +17,8 @@ import {
   CreateLevelDto,
   CreateRubricDto,
   RUBRIC_FORMULA_TYPES,
+  RUBRIC_SCORING_MODES,
+  RubricScoringMode,
   UpdateCriterionDto,
   UpdateCriterionFieldScoringDto,
   UpdateLevelDto,
@@ -96,6 +98,7 @@ interface RubricListRow {
   rubric_name: string;
   rubric_description: string | null;
   formula_type: string;
+  scoring_mode: RubricScoringMode;
   pass_threshold: Prisma.Decimal | null;
   rubric_status_id: string;
   rubric_status_code: string;
@@ -148,6 +151,7 @@ function groupRubricRows(rows: RubricListRow[]) {
         name: row.rubric_name,
         description: row.rubric_description,
         formula_type: row.formula_type,
+        scoring_mode: row.scoring_mode,
         pass_threshold: row.pass_threshold,
         is_active: true,
         created_by: row.rubric_created_by,
@@ -220,6 +224,7 @@ export class ScoringRubricService {
   metadata() {
     return ServiceResponse.ok({
       formula_types: RUBRIC_FORMULA_TYPES,
+      scoring_modes: RUBRIC_SCORING_MODES,
       level_templates: [
         { code: 'five_level', name: 'มาตรฐาน 5 ระดับ', level_count: 5 },
         { code: 'three_level', name: 'แบบย่อ 3 ระดับ', level_count: 3 },
@@ -274,6 +279,16 @@ export class ScoringRubricService {
     const rubric = await this.requireRubric(id);
     await this.ensureVersionMutable(rubric.form_version_id, actor);
     if (dto.status_id) await this.requireStatus(dto.status_id);
+    if (dto.scoring_mode && dto.scoring_mode !== rubric.scoring_mode) {
+      const criteria = await this.prisma.rubric_criteria.count({
+        where: { rubric_id: id, is_active: true },
+      });
+      if (criteria) {
+        throw new BadRequestException(
+          'Rubric scoring mode is locked; remove all criteria before changing mode',
+        );
+      }
+    }
     await this.prisma.rubrics.update({
       where: { id },
       data: { ...dto, updated_by: actor.username, updated_at: nowLocal() },
@@ -320,13 +335,12 @@ export class ScoringRubricService {
   ) {
     const rubric = await this.requireRubric(rubricId);
     await this.ensureVersionMutable(rubric.form_version_id, actor);
-    const mode = dto.field_id ? 'field' : 'rubric';
-    if (mode === 'field' && dto.level_template_code) {
+    this.ensureCriterionMatchesMode(rubric.scoring_mode, dto.field_id);
+    if (rubric.scoring_mode === 'FIELD' && dto.level_template_code) {
       throw new BadRequestException(
         'Level templates can only be used with rubric-level criteria',
       );
     }
-    await this.ensureRubricMode(rubricId, mode);
     if (dto.field_id) {
       await this.requireFieldInVersion(dto.field_id, rubric.form_version_id);
       await this.ensureCriterionFieldUnique(rubricId, dto.field_id);
@@ -369,7 +383,7 @@ export class ScoringRubricService {
   async generateCriteriaFromFields(rubricId: string, actor: AuthUser) {
     const rubric = await this.requireRubric(rubricId);
     await this.ensureVersionMutable(rubric.form_version_id, actor);
-    await this.ensureRubricMode(rubricId, 'field');
+    this.ensureRubricMode(rubric.scoring_mode, 'FIELD');
     const sections = await this.prisma.form_sections.findMany({
       where: {
         form_version_id: rubric.form_version_id,
@@ -456,16 +470,7 @@ export class ScoringRubricService {
     await this.ensureVersionMutable(rubric.form_version_id, actor);
     const nextFieldId =
       dto.field_id === undefined ? criterion.field_id : dto.field_id;
-    if (
-      dto.field_id !== undefined &&
-      Boolean(dto.field_id) !== Boolean(criterion.field_id)
-    ) {
-      throw new BadRequestException(
-        'Rubric scoring mode is locked; remove all criteria before changing mode',
-      );
-    }
-    const mode = nextFieldId ? 'field' : 'rubric';
-    await this.ensureRubricMode(rubric.id, mode, id);
+    this.ensureCriterionMatchesMode(rubric.scoring_mode, nextFieldId);
     if (nextFieldId) {
       await this.requireFieldInVersion(nextFieldId, rubric.form_version_id);
       await this.ensureCriterionFieldUnique(rubric.id, nextFieldId, id);
@@ -587,12 +592,7 @@ export class ScoringRubricService {
     const criterion = await this.requireCriterion(criterionId);
     const rubric = await this.requireRubric(criterion.rubric_id);
     await this.ensureVersionMutable(rubric.form_version_id, actor);
-    if (criterion.field_id) {
-      throw new BadRequestException(
-        'A criterion linked to a scored field cannot also have rubric levels; unlink the field first',
-      );
-    }
-    await this.ensureRubricMode(rubric.id, 'rubric');
+    this.ensureRubricMode(rubric.scoring_mode, 'LEVEL');
     const row = await this.write(() =>
       this.prisma.rubric_levels.create({
         data: {
@@ -616,12 +616,7 @@ export class ScoringRubricService {
     const criterion = await this.requireCriterion(criterionId);
     const rubric = await this.requireRubric(criterion.rubric_id);
     await this.ensureVersionMutable(rubric.form_version_id, actor);
-    if (criterion.field_id) {
-      throw new BadRequestException(
-        'Level templates can only be applied to rubric-level criteria',
-      );
-    }
-    await this.ensureRubricMode(rubric.id, 'rubric');
+    this.ensureRubricMode(rubric.scoring_mode, 'LEVEL');
     const existingLevelCount = await this.prisma.rubric_levels.count({
       where: { rubric_criteria_id: criterionId, is_active: true },
     });
@@ -687,10 +682,10 @@ export class ScoringRubricService {
   private async requireRubric(id: string) {
     const row = await this.prisma.rubrics.findFirst({
       where: { id, is_active: true },
-      select: { id: true, form_version_id: true },
+      select: { id: true, form_version_id: true, scoring_mode: true },
     });
     if (!row) throw new NotFoundException('Rubric not found');
-    return row;
+    return { ...row, scoring_mode: row.scoring_mode as RubricScoringMode };
   }
 
   private async requireCriterion(id: string) {
@@ -763,27 +758,30 @@ export class ScoringRubricService {
     return row;
   }
 
-  private async ensureRubricMode(
-    rubricId: string,
-    mode: 'field' | 'rubric',
-    excludeId?: string,
+  private ensureRubricMode(
+    current: RubricScoringMode,
+    required: RubricScoringMode,
   ) {
-    const criteria = await this.prisma.rubric_criteria.findMany({
-      where: {
-        rubric_id: rubricId,
-        is_active: true,
-        id: excludeId ? { not: excludeId } : undefined,
-      },
-      select: { field_id: true },
-    });
-    const hasFieldMode = criteria.some((item) => Boolean(item.field_id));
-    const hasRubricMode = criteria.some((item) => !item.field_id);
-    if (
-      (mode === 'field' && hasRubricMode) ||
-      (mode === 'rubric' && hasFieldMode)
-    ) {
+    if (current !== required) {
       throw new BadRequestException(
-        'All criteria in a rubric must use the same scoring mode',
+        `This action requires a ${required} scoring rubric; this rubric uses ${current}`,
+      );
+    }
+  }
+
+  /** FIELD criteria must map a scored field; LEVEL criteria must not. */
+  private ensureCriterionMatchesMode(
+    mode: RubricScoringMode,
+    fieldId: string | null | undefined,
+  ) {
+    if (mode === 'FIELD' && !fieldId) {
+      throw new BadRequestException(
+        'Criteria of a FIELD scoring rubric must be linked to a scored field',
+      );
+    }
+    if (mode === 'LEVEL' && fieldId) {
+      throw new BadRequestException(
+        'Criteria of a LEVEL scoring rubric cannot be linked to a field',
       );
     }
   }

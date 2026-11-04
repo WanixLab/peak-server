@@ -218,6 +218,20 @@ interface FormVersionListRow {
   updated_at: Date | null;
 }
 
+/**
+ * error blocks publish / reactivate; warning is shown but does not block.
+ * target = the page where the issue is fixed.
+ */
+export interface ReadinessIssue {
+  code: string;
+  path: string;
+  message: string;
+  severity: 'error' | 'warning';
+  target: 'builder' | 'rubric';
+}
+
+const isBlockingIssue = (issue: ReadinessIssue) => issue.severity === 'error';
+
 @Injectable()
 export class FormBuilderService {
   constructor(
@@ -744,11 +758,11 @@ export class FormBuilderService {
     return ServiceResponse.ok(
       {
         form_version_id: id,
-        is_ready: issues.length === 0,
+        is_ready: !issues.some(isBlockingIssue),
         published_at: version.published_at,
         issues,
       },
-      issues.length
+      issues.some(isBlockingIssue)
         ? 'Form version is not ready for publish or assignment'
         : 'Form version is ready for publish and assignment',
     );
@@ -1050,7 +1064,9 @@ export class FormBuilderService {
     if (publishStatus.code !== 'ACTIVE') {
       throw new BadRequestException('Published version status must be ACTIVE');
     }
-    const issues = this.collectReadinessIssues(await this.getVersionRow(id));
+    const issues = this.collectReadinessIssues(
+      await this.getVersionRow(id),
+    ).filter(isBlockingIssue);
     if (issues.length) {
       throw new BadRequestException({
         message: 'Form version is not ready to publish',
@@ -1147,7 +1163,9 @@ export class FormBuilderService {
         'Only inactive versions can be reactivated',
       );
     }
-    const issues = this.collectReadinessIssues(await this.getVersionRow(id));
+    const issues = this.collectReadinessIssues(
+      await this.getVersionRow(id),
+    ).filter(isBlockingIssue);
     if (issues.length) {
       throw new BadRequestException({
         message: 'Form version is not ready to reactivate',
@@ -1668,6 +1686,7 @@ export class FormBuilderService {
           name: rubric.name,
           description: rubric.description,
           formula_type: rubric.formula_type,
+          scoring_mode: rubric.scoring_mode,
           pass_threshold: rubric.pass_threshold,
           created_by: username,
           created_at: nowLocal(),
@@ -1726,6 +1745,8 @@ export class FormBuilderService {
 
   private async getVersionRow(id: string): Promise<FullVersionRow> {
     const row = await this.prisma.form_versions.findFirst({
+      // One SQL query instead of one per nested relation (~10 round trips).
+      relationLoadStrategy: 'join',
       where: { id, is_active: true, forms: { is_active: true } },
       include: fullVersionInclude,
     });
@@ -1741,12 +1762,12 @@ export class FormBuilderService {
   }
 
   private collectReadinessIssues(version: FullVersionRow) {
-    const issues: Array<{ code: string; path: string; message: string }> = [];
-    const scoredFieldIds = new Set(
+    const issues: ReadinessIssue[] = [];
+    const scoredFields = new Map(
       version.form_sections.flatMap((section) =>
         section.form_fields
           .filter((field) => Boolean(field.form_field_scoring?.is_active))
-          .map((field) => field.id),
+          .map((field) => [field.id, field] as const),
       ),
     );
     if (!version.form_sections.length) {
@@ -1754,6 +1775,8 @@ export class FormBuilderService {
         code: 'NO_SECTIONS',
         path: 'sections',
         message: 'Version must contain at least one section',
+        severity: 'error',
+        target: 'builder',
       });
     }
     const fields = version.form_sections.flatMap(
@@ -1764,6 +1787,8 @@ export class FormBuilderService {
         code: 'NO_FIELDS',
         path: 'sections.fields',
         message: 'Version must contain at least one field',
+        severity: 'error',
+        target: 'builder',
       });
     }
     const optionTypes = new Set(OPTION_FIELD_TYPES);
@@ -1777,6 +1802,8 @@ export class FormBuilderService {
           code: 'OPTIONS_REQUIRED',
           path: `${path}.options`,
           message: `Field ${field.field_code} requires at least one option`,
+          severity: 'error',
+          target: 'builder',
         });
       }
       if (
@@ -1787,22 +1814,49 @@ export class FormBuilderService {
           code: 'OPTION_SCORE_REQUIRED',
           path: `${path}.options`,
           message: `Every option of scored field ${field.field_code} must have a score`,
+          severity: 'error',
+          target: 'rubric',
+        });
+      }
+    }
+    if (!version.rubrics.length) {
+      issues.push({
+        code: 'RUBRIC_REQUIRED',
+        path: 'rubrics',
+        message:
+          'Version has no rubric; it cannot be scored or used by an assignment',
+        severity: 'warning',
+        target: 'rubric',
+      });
+    }
+    const mappedFieldIds = new Set(
+      version.rubrics.flatMap((rubric) =>
+        rubric.rubric_criteria.flatMap((criterion) =>
+          criterion.field_id ? [criterion.field_id] : [],
+        ),
+      ),
+    );
+    for (const field of scoredFields.values()) {
+      if (!mappedFieldIds.has(field.id)) {
+        issues.push({
+          code: 'SCORED_FIELD_NOT_MAPPED',
+          path: `fields.${field.id}.scoring`,
+          message: `Scored field ${field.field_code} is not linked to any rubric criterion, so its score is not counted`,
+          severity: 'warning',
+          target: 'rubric',
         });
       }
     }
     for (const rubric of version.rubrics) {
       const path = `rubrics.${rubric.id}`;
-      const hasFieldScoreCriteria = rubric.rubric_criteria.some((criterion) =>
-        Boolean(criterion.field_id),
-      );
-      const hasRubricLevelCriteria = rubric.rubric_criteria.some(
-        (criterion) => !criterion.field_id,
-      );
-      if (hasFieldScoreCriteria && hasRubricLevelCriteria) {
+      const fieldMode = rubric.scoring_mode === 'FIELD';
+      if (rubric.statuses.code !== 'ACTIVE') {
         issues.push({
-          code: 'RUBRIC_SCORING_MODE_CONFLICT',
-          path: `${path}.criteria`,
-          message: `Rubric ${rubric.name} must use one scoring mode for all criteria`,
+          code: 'RUBRIC_NOT_ACTIVE',
+          path: `${path}.status`,
+          message: `Rubric ${rubric.name} is not ACTIVE, so assignments cannot use it after publishing`,
+          severity: 'warning',
+          target: 'rubric',
         });
       }
       if (!rubric.rubric_criteria.length) {
@@ -1810,6 +1864,8 @@ export class FormBuilderService {
           code: 'RUBRIC_CRITERIA_REQUIRED',
           path: `${path}.criteria`,
           message: `Rubric ${rubric.name} requires at least one criterion`,
+          severity: 'error',
+          target: 'rubric',
         });
       }
       if (rubric.formula_type.startsWith('weighted')) {
@@ -1822,26 +1878,57 @@ export class FormBuilderService {
             code: 'RUBRIC_WEIGHT_NOT_100',
             path: `${path}.criteria.weight`,
             message: `Weighted rubric ${rubric.name} must have a total weight of 100`,
+            severity: 'error',
+            target: 'rubric',
           });
         }
       }
       for (const criterion of rubric.rubric_criteria) {
-        const usesFieldScore = Boolean(
-          criterion.field_id && scoredFieldIds.has(criterion.field_id),
-        );
-        const usesRubricLevels = criterion.rubric_levels.length > 0;
-        if (!usesFieldScore && !usesRubricLevels) {
+        const criterionPath = `${path}.criteria.${criterion.id}`;
+        const field = criterion.field_id
+          ? scoredFields.get(criterion.field_id)
+          : undefined;
+        if (fieldMode && !field) {
           issues.push({
-            code: 'RUBRIC_SCORE_SOURCE_REQUIRED',
-            path: `${path}.criteria.${criterion.id}`,
-            message: `Criterion ${criterion.label} requires a scored field or at least one rubric level`,
+            code: 'RUBRIC_FIELD_REQUIRED',
+            path: criterionPath,
+            message: `Criterion ${criterion.label} must be linked to a scored field`,
+            severity: 'error',
+            target: 'rubric',
           });
         }
-        if (usesFieldScore && usesRubricLevels) {
+        if (
+          fieldMode &&
+          field &&
+          !(Number(field.form_field_scoring?.max_score ?? 0) > 0)
+        ) {
+          issues.push({
+            code: 'FIELD_MAX_SCORE_REQUIRED',
+            path: criterionPath,
+            message: `Scored field ${field.field_code} of criterion ${criterion.label} needs a max score above 0`,
+            severity: 'error',
+            target: 'rubric',
+          });
+        }
+        if (!fieldMode && !criterion.rubric_levels.length) {
+          issues.push({
+            code: 'RUBRIC_LEVELS_REQUIRED',
+            path: criterionPath,
+            message: `Criterion ${criterion.label} requires at least one rubric level`,
+            severity: 'error',
+            target: 'rubric',
+          });
+        }
+        if (
+          (fieldMode && criterion.rubric_levels.length) ||
+          (!fieldMode && criterion.field_id)
+        ) {
           issues.push({
             code: 'RUBRIC_SCORE_SOURCE_CONFLICT',
-            path: `${path}.criteria.${criterion.id}`,
-            message: `Criterion ${criterion.label} cannot use both a field score and rubric levels`,
+            path: criterionPath,
+            message: `Criterion ${criterion.label} does not match the ${rubric.scoring_mode} scoring mode of rubric ${rubric.name}`,
+            severity: 'error',
+            target: 'rubric',
           });
         }
       }

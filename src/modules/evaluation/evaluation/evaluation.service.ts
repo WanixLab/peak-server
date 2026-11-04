@@ -109,6 +109,7 @@ export class EvaluationService {
     });
 
     const hidden = await this.hiddenFieldsOf(rows);
+    const levelCriteria = await this.levelCriteriaOf(rows);
     const versionIds = [
       ...new Set(
         rows.map(
@@ -120,7 +121,12 @@ export class EvaluationService {
     return ServiceResponse.ok(
       {
         tasks: rows.map((row) =>
-          toMyEvaluationTask(row, hidden.get(row.id) ?? [], actor.userId),
+          toMyEvaluationTask(
+            row,
+            hidden.get(row.id) ?? [],
+            actor.userId,
+            levelCriteria.get(row.id) ?? [],
+          ),
         ),
         form_versions: await this.formVersionsOf(versionIds),
       },
@@ -257,15 +263,20 @@ export class EvaluationService {
           select: { id: true },
         });
 
-        // ส่งแล้ว -> คิดคะแนนของผู้ประเมินคนนี้ แล้วสรุปผลของเป้าหมายใหม่
+        // คิดคะแนนทุกครั้งเพื่อเก็บระดับที่เลือกไว้กับร่างด้วย
+        // ส่งแล้ว -> สรุปผลของเป้าหมายใหม่
+        const scoringActor = { username: actor.username, now };
+        await this.scoring.scoreResponse(
+          tx,
+          task.id,
+          response.id,
+          scoringActor,
+          {
+            levelScores: dto.level_scores,
+            requireAllLevels: dto.submit,
+          },
+        );
         if (dto.submit) {
-          const scoringActor = { username: actor.username, now };
-          await this.scoring.scoreResponse(
-            tx,
-            task.id,
-            response.id,
-            scoringActor,
-          );
           await this.scoring.recalculateResult(
             tx,
             assignment.id,
@@ -295,6 +306,7 @@ export class EvaluationService {
         saved,
         (await this.hiddenFieldsOf([saved])).get(saved.id) ?? [],
         actor.userId,
+        (await this.levelCriteriaOf([saved])).get(saved.id) ?? [],
       ),
       dto.submit
         ? 'Evaluation submitted successfully'
@@ -393,6 +405,62 @@ export class EvaluationService {
           )
           .map((c) => c.field_id as string);
         return [row.id, hidden];
+      }),
+    );
+  }
+
+  /**
+   * เกณฑ์แบบ LEVEL ที่ผู้ประเมินของแต่ละงานต้องเลือกระดับ — ใช้ชุดเดียวกับการคิดคะแนน
+   * (หัวข้อที่ได้รับ ถ้าไม่ได้แบ่งหัวข้อ = ทุกเกณฑ์ของ rubric แรกบน form version)
+   */
+  private async levelCriteriaOf(
+    rows: MyTaskRow[],
+  ): Promise<Map<string, string[]>> {
+    const versionIds = [
+      ...new Set(
+        rows.map(
+          (r) => r.assignment_matches.evaluation_assignments.form_version_id,
+        ),
+      ),
+    ];
+    const rubrics = await this.prisma.rubrics.findMany({
+      where: { form_version_id: { in: versionIds }, is_active: true },
+      orderBy: { created_at: 'asc' },
+      select: {
+        form_version_id: true,
+        scoring_mode: true,
+        rubric_criteria: { where: { is_active: true }, select: { id: true } },
+      },
+    });
+    const firstRubricOf = new Map<string, (typeof rubrics)[number]>();
+    for (const rubric of rubrics) {
+      if (!firstRubricOf.has(rubric.form_version_id)) {
+        firstRubricOf.set(rubric.form_version_id, rubric);
+      }
+    }
+    return new Map(
+      rows.map((row) => {
+        const own =
+          row.assignment_matches.assignment_evaluators.assignment_evaluator_criteria.map(
+            (c) => c.rubric_criteria,
+          );
+        if (own.length) {
+          return [
+            row.id,
+            own
+              .filter((c) => c.rubrics.scoring_mode === 'LEVEL')
+              .map((c) => c.id),
+          ];
+        }
+        const rubric = firstRubricOf.get(
+          row.assignment_matches.evaluation_assignments.form_version_id,
+        );
+        return [
+          row.id,
+          rubric?.scoring_mode === 'LEVEL'
+            ? rubric.rubric_criteria.map((c) => c.id)
+            : [],
+        ];
       }),
     );
   }

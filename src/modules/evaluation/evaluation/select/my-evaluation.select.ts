@@ -31,7 +31,14 @@ export const myTaskSelect = {
           assignment_evaluator_criteria: {
             where: { is_active: true },
             select: {
-              rubric_criteria: { select: { rubric_id: true, field_id: true } },
+              rubric_criteria: {
+                select: {
+                  id: true,
+                  rubric_id: true,
+                  field_id: true,
+                  rubrics: { select: { scoring_mode: true } },
+                },
+              },
             },
           },
         },
@@ -101,6 +108,11 @@ export const myTaskSelect = {
             select: { option_id: true },
           },
         },
+      },
+      // ระดับที่เลือกไว้ของเกณฑ์แบบ LEVEL
+      evaluation_response_scores: {
+        where: { is_active: true, rubric_level_id: { not: null } },
+        select: { rubric_criteria_id: true, rubric_level_id: true },
       },
     },
   },

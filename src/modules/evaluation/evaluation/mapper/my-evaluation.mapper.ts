@@ -42,6 +42,7 @@ export function toMyEvaluationTask(
   row: MyTaskRow,
   hiddenFieldIds: string[],
   userId: string,
+  levelCriteriaIds: string[],
 ): MyEvaluationTaskModel {
   const match = row.assignment_matches;
   const evaluator = match.assignment_evaluators;
@@ -79,6 +80,7 @@ export function toMyEvaluationTask(
     submitted_count: row._count.evaluation_responses,
     is_mine: evaluator.user_id === userId,
     hidden_field_ids: hiddenFieldIds,
+    level_criteria_ids: levelCriteriaIds,
     response: response && {
       attempt_no: response.attempt_no,
       submitted_at: response.submitted_at,
@@ -91,6 +93,16 @@ export function toMyEvaluationTask(
         value_boolean: value.value_boolean,
         option_ids: value.evaluation_response_options.map((o) => o.option_id),
       })),
+      level_scores: response.evaluation_response_scores.flatMap((score) =>
+        score.rubric_criteria_id && score.rubric_level_id
+          ? [
+              {
+                rubric_criteria_id: score.rubric_criteria_id,
+                rubric_level_id: score.rubric_level_id,
+              },
+            ]
+          : [],
+      ),
     },
   };
 }

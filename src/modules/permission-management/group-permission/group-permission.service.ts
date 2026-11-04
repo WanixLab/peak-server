@@ -38,6 +38,9 @@ import {
   UserPermissionDetailRow,
 } from './select/group-permission.select';
 
+/** อายุของ cache เมนูทั้งระบบ (ms) */
+const MENU_CACHE_TTL_MS = 60_000;
+
 @Injectable()
 export class GroupPermissionService {
   constructor(
@@ -91,12 +94,15 @@ export class GroupPermissionService {
   async findByUserId(
     userId: string,
   ): Promise<ServiceResponse<UserPermissionModel>> {
-    const user = await this.ensureUserExists(userId);
-
     // เมนูของผู้ใช้ต้องมาจาก membership ที่ active และกลุ่มที่เปิดใช้งาน
     // พร้อมสถานะ ACTIVE เท่านั้น กลุ่ม DRAFT/สถานะอื่นต้องไม่รั่วเข้า menu tree
-    const rows = await this.prisma.$queryRaw<UserPermissionDetailRow[]>`
-      SELECT * FROM get_user_permission_details(${userId}::uuid)`;
+    // ทุกหน้าต้องรอ endpoint นี้ จึงยิง 3 query พร้อมกันแทนการรอทีละตัว
+    const [user, rows, menus] = await Promise.all([
+      this.ensureUserExists(userId),
+      this.prisma.$queryRaw<UserPermissionDetailRow[]>`
+        SELECT * FROM get_user_permission_details(${userId}::uuid)`,
+      this.loadMenus(),
+    ]);
 
     const groups = [
       ...new Map(
@@ -129,7 +135,6 @@ export class GroupPermissionService {
         : [],
     );
 
-    const menus = await this.loadMenus();
     return ServiceResponse.ok(
       toUserPermissionModel(user.id, user.username, groups, details, menus),
       'User permissions retrieved successfully',
@@ -597,12 +602,26 @@ export class GroupPermissionService {
 
   // ดึงเมนู active ทั้งหมด (id, parent_id, name, path, icon, sort_order)
   // ใช้สร้าง tree + หา ancestor ของเมนูที่ถูก grant
+  // เมนูเปลี่ยนเฉพาะตอนรัน master-data.sql จึงเก็บไว้ในหน่วยความจำสั้น ๆ
   private loadMenus(): Promise<MenuTreeRow[]> {
-    return this.prisma.menus.findMany({
-      where: { is_active: true },
-      select: menuTreeSelect,
-    });
+    const now = Date.now();
+    if (!this.menuCache || this.menuCache.expiresAt <= now) {
+      const rows = this.prisma.menus.findMany({
+        where: { is_active: true },
+        select: menuTreeSelect,
+      });
+      this.menuCache = { rows, expiresAt: now + MENU_CACHE_TTL_MS };
+      // query พัง = ไม่เก็บไว้ ให้ครั้งถัดไปลองใหม่
+      rows.catch(() => {
+        this.menuCache = null;
+      });
+    }
+    return this.menuCache.rows;
   }
+  private menuCache: {
+    rows: Promise<MenuTreeRow[]>;
+    expiresAt: number;
+  } | null = null;
 
   // ดึง group + map เป็น model เต็ม (ใช้ทั้ง findOne และหลัง mutation)
   private async getFullModel(id: string): Promise<GroupPermissionModel> {
