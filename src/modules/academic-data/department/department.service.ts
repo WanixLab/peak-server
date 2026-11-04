@@ -19,6 +19,7 @@ import {
 } from './entity/department.model';
 import { toDepartmentModel } from './mapper/department.mapper';
 import { departmentSelect } from './select/department.select';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 @Injectable()
 export class DepartmentService {
@@ -125,15 +126,13 @@ export class DepartmentService {
       id,
     );
 
+    const before = await this.prisma.departments.findUnique({ where: { id } });
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.DEPARTMENT_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
-        changes: Object.entries(dto).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, dto),
       },
       () =>
         this.prisma.departments.update({

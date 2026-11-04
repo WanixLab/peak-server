@@ -58,4 +58,15 @@ export class CourseModel {
   updated_at!: Date | null;
 }
 
-export class PagedCourseModel extends PagedResult(CourseModel) {}
+export class CourseSummaryModel {
+  @ApiProperty() total!: number;
+  @ApiProperty() published!: number;
+  @ApiProperty({ description: 'ประเมินเป็นกลุ่มได้ (group หรือ both)' })
+  group_mode!: number;
+  @ApiProperty() drafts!: number;
+}
+
+export class PagedCourseModel extends PagedResult(CourseModel) {
+  @ApiProperty({ type: CourseSummaryModel })
+  summary!: CourseSummaryModel;
+}

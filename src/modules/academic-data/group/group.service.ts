@@ -14,6 +14,7 @@ import { AuthUser } from '../../authentication/auth/decorators/current-user.deco
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CourseScopeDto } from './dto/course-scope.dto';
 import { ListGroupMembersDto } from './dto/list-group-members.dto';
+import { ListCourseGroupsDto } from './dto/list-course-groups.dto';
 import {
   CreateGroupDto,
   GroupMemberInputDto,
@@ -24,6 +25,7 @@ import {
   GroupModel,
   GroupWithMembersModel,
   PagedGroupMemberModel,
+  PagedCourseGroupsModel,
   PagedGroupModel,
 } from './entity/group.model';
 import {
@@ -36,6 +38,7 @@ import {
   groupMemberSelect,
   groupSelect,
 } from './select/group.select';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 // กลุ่มไม่ผูกรายวิชาโดยตรง — ผูกผ่าน group_members.course_id
 // การเพิ่ม/แก้ไข/ลบ จึงทำในบริบทของรายวิชาหนึ่งเสมอ
@@ -157,6 +160,99 @@ export class GroupService {
     );
   }
 
+  /**
+   * หน้ากลุ่ม/ทีม: คู่ (กลุ่ม, รายวิชา) ทีละหน้า + ตัวเลขสรุปของขอบเขตเดียวกัน (ไม่ขึ้นกับคำค้น)
+   * ไม่ระบุรายวิชา = ทุกรายวิชาที่ประเมินเป็นกลุ่มได้
+   */
+  async findCourseGroups(
+    query: ListCourseGroupsDto,
+  ): Promise<ServiceResponse<PagedCourseGroupsModel>> {
+    const courseFilter = query.course_id
+      ? Prisma.sql`c.id = ${query.course_id}::uuid`
+      : Prisma.sql`c.assessment_type IN ('group', 'both', 'เป็นกลุ่ม', 'ได้ทั้งสองแบบ')`;
+    const keyword = query.keyword?.trim();
+    const nameFilter = keyword
+      ? Prisma.sql`AND g.name ILIKE ${'%' + keyword.replace(/[\\%_]/g, (m) => `\\${m}`) + '%'}`
+      : Prisma.empty;
+    const scope = Prisma.sql`
+      FROM group_members gm
+      JOIN groups g  ON g.id = gm.group_id AND g.is_active
+      JOIN courses c ON c.id = gm.course_id AND c.is_active
+      JOIN users u   ON u.id = gm.user_id AND u.is_active
+      WHERE gm.is_active AND ${courseFilter}`;
+
+    const [pairs, [counts], [summary]] = await Promise.all([
+      this.prisma.$queryRaw<{ group_id: string; course_id: string }[]>`
+        SELECT gm.group_id, gm.course_id ${scope} ${nameFilter}
+        GROUP BY gm.group_id, gm.course_id, c.course_code, g.created_at
+        ORDER BY c.course_code ASC, g.created_at ASC
+        OFFSET ${query.page * query.page_size} LIMIT ${query.page_size}`,
+      this.prisma.$queryRaw<{ total: bigint }[]>`
+        SELECT count(DISTINCT (gm.group_id, gm.course_id)) AS total ${scope} ${nameFilter}`,
+      this.prisma.$queryRaw<
+        { total_groups: bigint; members: bigint; avg_size: number | null }[]
+      >`
+        SELECT count(*) AS total_groups,
+               (SELECT count(DISTINCT gm.user_id) ${scope}) AS members,
+               avg(size)::float AS avg_size
+        FROM (SELECT count(*) AS size ${scope} GROUP BY gm.group_id, gm.course_id) sizes`,
+    ]);
+
+    // รายละเอียดของคู่ในหน้านี้ — ดึงตามรายวิชา (หน้าหนึ่งมีไม่กี่วิชา)
+    const items: GroupWithMembersModel[] = [];
+    for (const courseId of [...new Set(pairs.map((pair) => pair.course_id))]) {
+      const course = await this.getCourseRef(courseId);
+      const memberWhere = {
+        course_id: courseId,
+        is_active: true,
+        users: { is_active: true },
+      };
+      const groupIds = pairs
+        .filter((pair) => pair.course_id === courseId)
+        .map((pair) => pair.group_id);
+      const rows = await this.prisma.groups.findMany({
+        where: { id: { in: groupIds } },
+        select: {
+          ...groupSelect,
+          group_members: {
+            where: memberWhere,
+            select: groupCourseMemberSelect,
+            orderBy: { created_at: 'asc' },
+          },
+        },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      for (const groupId of groupIds) {
+        const row = byId.get(groupId);
+        if (!row) continue;
+        const { group_members, ...group } = row;
+        items.push(toGroupWithMembersModel(group, course, group_members));
+      }
+    }
+    // คงลำดับเดียวกับ SQL
+    const order = new Map(
+      pairs.map((pair, index) => [`${pair.group_id}|${pair.course_id}`, index]),
+    );
+    items.sort(
+      (a, b) =>
+        (order.get(`${a.id}|${a.course.id}`) ?? 0) -
+        (order.get(`${b.id}|${b.course.id}`) ?? 0),
+    );
+
+    return ServiceResponse.ok(
+      {
+        items,
+        total_count: Number(counts?.total ?? 0),
+        summary: {
+          total_groups: Number(summary?.total_groups ?? 0),
+          members_grouped: Number(summary?.members ?? 0),
+          avg_size: Math.round((summary?.avg_size ?? 0) * 10) / 10,
+        },
+      },
+      'Groups retrieved successfully',
+    );
+  }
+
   async create(
     input: CreateGroupDto,
     actor: AuthUser,
@@ -165,7 +261,6 @@ export class GroupService {
     const course = await this.getCourseRef(input.course_id);
     await this.ensureNameUnique(input.course_id, name);
     const members = await this.resolveMembers(input.members);
-    await this.ensureStudentsInCourseDepartment(input.course_id, members);
 
     const created = await this.auditLog.track(
       {
@@ -213,9 +308,14 @@ export class GroupService {
       ? await this.resolveMembers(input.members)
       : undefined;
     if (members) {
-      await this.ensureStudentsInCourseDepartment(input.course_id, members);
     }
 
+    const before = await this.prisma.groups.findUnique({ where: { id } });
+    const beforeMembers = members
+      ? await this.prisma.group_members.count({
+          where: { group_id: id, course_id: input.course_id, is_active: true },
+        })
+      : 0;
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_UPDATED,
@@ -223,12 +323,21 @@ export class GroupService {
         actor: this.actorOf(actor),
         changes: [
           { field: 'course_id', newValue: input.course_id },
-          ...(name !== undefined ? [{ field: 'name', newValue: name }] : []),
-          ...(input.description !== undefined
-            ? [{ field: 'description', newValue: input.description }]
-            : []),
+          ...auditChanges(before, {
+            name,
+            description:
+              input.description === undefined
+                ? undefined
+                : input.description.trim() || null,
+          }),
           ...(members
-            ? [{ field: 'members', newValue: String(members.length) }]
+            ? [
+                {
+                  field: 'members',
+                  oldValue: String(beforeMembers),
+                  newValue: String(members.length),
+                },
+              ]
             : []),
         ],
       },
@@ -431,39 +540,6 @@ export class GroupService {
       created_by: actor.username,
       created_at: now,
     }));
-  }
-
-  /**
-   * สมาชิกที่เป็นนักศึกษาต้องอยู่สาขาเดียวกับรายวิชา (courses.department_id)
-   * บัญชีที่ไม่ใช่นักศึกษา (เช่น อาจารย์ที่ปรึกษา) ไม่ถูกตรวจ
-   */
-  private async ensureStudentsInCourseDepartment(
-    courseId: string,
-    members: { user_id: string }[],
-  ): Promise<void> {
-    const course = await this.prisma.courses.findUnique({
-      where: { id: courseId },
-      select: { department_id: true },
-    });
-    if (!course) {
-      throw new NotFoundException('Course not found');
-    }
-    const outside = await this.prisma.students.findMany({
-      where: {
-        is_active: true,
-        user_id: { in: members.map((member) => member.user_id) },
-        department_id: { not: course.department_id },
-      },
-      select: { student_code: true },
-      orderBy: { student_code: 'asc' },
-    });
-    if (outside.length) {
-      throw new BadRequestException(
-        `Students not in the course department: ${outside
-          .map((row) => row.student_code)
-          .join(', ')}`,
-      );
-    }
   }
 
   private async ensureExists(id: string): Promise<void> {

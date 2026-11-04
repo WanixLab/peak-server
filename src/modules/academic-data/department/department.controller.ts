@@ -26,6 +26,8 @@ import { DepartmentService } from './department.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
 import { DepartmentModel } from './entity/department.model';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('departments')
 @ApiBearerAuth()
@@ -47,6 +49,7 @@ export class DepartmentController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.DEPARTMENT_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(DepartmentModel)
   create(@Body() dto: CreateDepartmentDto, @CurrentUser() actor: AuthUser) {
@@ -54,6 +57,7 @@ export class DepartmentController {
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.DEPARTMENT_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(DepartmentModel)
   update(
@@ -65,6 +69,7 @@ export class DepartmentController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.DEPARTMENT_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Department deleted successfully' })
   remove(

@@ -29,6 +29,8 @@ import { CreateAcademicTermDto } from './dto/create-academic-term.dto';
 import { ListAcademicTermsDto } from './dto/list-academic-terms.dto';
 import { UpdateAcademicTermDto } from './dto/update-academic-term.dto';
 import { AcademicTermModel } from './entity/academic-term.model';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('academic-terms')
 @ApiBearerAuth()
@@ -50,6 +52,7 @@ export class AcademicTermController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.ACADEMIC_TERM_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
   @ApiOperation({
     summary: '/academic-terms',
@@ -61,6 +64,7 @@ export class AcademicTermController {
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.ACADEMIC_TERM_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
   @ApiOperation({
     summary: '/academic-terms/{id}',
@@ -77,6 +81,7 @@ export class AcademicTermController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.ACADEMIC_TERM_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
   @ApiOperation({
     summary: '/academic-terms/{id}',
