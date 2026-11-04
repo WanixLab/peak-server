@@ -341,7 +341,7 @@ export class ReportSeriesModel {
   @ApiProperty()
   name!: string;
 
-  @ApiProperty({ enum: ['SUM', 'AVERAGE', 'WEIGHTED'] })
+  @ApiProperty({ enum: ['SUM', 'AVERAGE', 'WEIGHTED_SUM', 'WEIGHTED'] })
   score_method!: string;
 
   @ApiProperty({
@@ -445,4 +445,23 @@ export class ScoreReportModel {
 
   @ApiProperty({ type: [ReportAssignmentModel] })
   assignments!: ReportAssignmentModel[];
+}
+
+export class ViewScoreRowKeyModel {
+  @ApiProperty() assignment_id!: string;
+  @ApiProperty({ description: 'assignment_targets.id' }) target_id!: string;
+}
+
+export class ViewScoreFilterOptionsModel {
+  @ApiProperty() faculties!: { id: string; name: string }[];
+  @ApiProperty() courses!: { id: string; course_code: string; name: string }[];
+  @ApiProperty({ type: [String] }) evaluation_types!: string[];
+}
+
+/** หน้าหนึ่งของตาราง score/view-scores — รายงานเฉพาะผู้ถูกประเมินในหน้านี้ + ลำดับแถว */
+export class ViewScoreResultsModel extends ScoreReportModel {
+  @ApiProperty({ type: [ViewScoreRowKeyModel] }) rows!: ViewScoreRowKeyModel[];
+  @ApiProperty() total_count!: number;
+  @ApiProperty({ type: ViewScoreFilterOptionsModel })
+  filter_options!: ViewScoreFilterOptionsModel;
 }

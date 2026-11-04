@@ -7,6 +7,7 @@ import { AuthUser } from '../../authentication/auth/decorators/current-user.deco
 import {
   ReportAssignmentModel,
   ScoreReportModel,
+  ViewScoreResultsModel,
 } from './entity/score-report.model';
 import { toReportAssignment } from './mapper/score-report.mapper';
 import {
@@ -14,14 +15,17 @@ import {
   semesterSelect,
 } from './select/score-report.select';
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
+import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
 import {
   ScoreExportModel,
   ViewScoreDetailModel,
+  ViewScoreItemModel,
   ViewScoreSummaryModel,
   ViewScoresModel,
 } from './entity/view-score.model';
 import {
   filterViewScoreItems,
+  resultStateOf,
   toViewScoreSummary,
 } from './mapper/view-score-summary.mapper';
 import {
@@ -258,32 +262,164 @@ export class ViewScoreService {
     query: ViewScoreSummaryQueryDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<ViewScoreSummaryModel>> {
-    // คิดเฉพาะสิ่งที่ผู้ใช้เห็นใน /view-score/all — ตัวเลขตรงกับตาราง
+    const items = filterViewScoreItems(await this.visibleItems(actor), query);
+    return ServiceResponse.ok(
+      toViewScoreSummary(items),
+      'Score summary retrieved successfully',
+    );
+  }
+
+  /**
+   * แถวของตารางที่ผู้ใช้เห็นใน /view-score/all (ยังไม่กรอง) — ผู้ประเมินทั่วไปเห็นเฉพาะคู่ของตัวเอง
+   * และไม่เห็นผลสรุป ใช้ร่วมกันระหว่างตัวเลขสรุป ตาราง และการส่งออก
+   */
+  private async visibleItems(actor: AuthUser): Promise<ViewScoreItemModel[]> {
     const visible = await this.visibleTargets(actor);
     const rows = await this.prisma.assignment_targets.findMany({
       where: { ...viewTargetWhere, id: { in: [...visible.keys()] } },
       select: viewTargetSelect,
     });
-
     const now = nowLocal();
-    const items = filterViewScoreItems(
-      rows.map((row) => {
-        const item = toViewScoreItem(row, now);
-        const scope = visible.get(item.target.id)!;
-        return {
-          ...item,
-          evaluators: item.evaluators.filter((e) =>
-            scope.matchIds.has(e.match_id),
-          ),
-          result: scope.withResult ? item.result : null,
-        };
-      }),
-      query,
+    return rows.map((row) => {
+      const item = toViewScoreItem(row, now);
+      const scope = visible.get(item.target.id)!;
+      return {
+        ...item,
+        evaluators: item.evaluators.filter((e) =>
+          scope.matchIds.has(e.match_id),
+        ),
+        result: scope.withResult ? item.result : null,
+      };
+    });
+  }
+
+  /**
+   * ตารางหน้า score/view-scores ทีละหน้า — กรองและเรียงที่ server
+   * ส่งรายงาน (รูปแบบเดียวกับ /view-score/all) เฉพาะผู้ถูกประเมินในหน้านี้ + ลำดับแถว
+   */
+  async findResults(
+    query: ViewScoreResultsQueryDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<ViewScoreResultsModel>> {
+    const all = await this.visibleItems(actor);
+    const items = filterViewScoreItems(all, query);
+    const dir = query.sort_dir === 'asc' ? 1 : -1;
+    const key = sortKeyOf(query.sort_field ?? 'score');
+    const sorted = [...items].sort((a, b) => {
+      const x = key(a);
+      const y = key(b);
+      // ค่าว่างอยู่ท้ายเสมอ
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+      return (
+        (typeof x === 'number' && typeof y === 'number'
+          ? x - y
+          : String(x).localeCompare(String(y), 'th')) * dir
+      );
+    });
+    const page = sorted.slice(
+      query.page * query.page_size,
+      (query.page + 1) * query.page_size,
     );
+    const pageTargets = new Set(page.map((item) => item.target.id));
+
+    const report = (await this.findAll(actor)).data?.assignments ?? [];
+    const assignments = report
+      .filter((assignment) =>
+        assignment.targets.some((t) => pageTargets.has(t.id)),
+      )
+      .map((assignment) => ({
+        ...assignment,
+        targets: assignment.targets.filter((t) => pageTargets.has(t.id)),
+        matches: assignment.matches.filter((m) =>
+          pageTargets.has(m.assignment_target_id),
+        ),
+        results: assignment.results.filter((r) =>
+          pageTargets.has(r.assignment_target_id),
+        ),
+      }));
+
+    const faculties = new Map<string, { id: string; name: string }>();
+    const courses = new Map<
+      string,
+      { id: string; course_code: string; name: string }
+    >();
+    const types = new Set<string>();
+    for (const item of all) {
+      const course = item.assignment.course;
+      faculties.set(course.faculty.id, {
+        id: course.faculty.id,
+        name: course.faculty.name,
+      });
+      courses.set(course.id, {
+        id: course.id,
+        course_code: course.course_code,
+        name: course.name,
+      });
+      types.add(item.assignment.evaluation_type);
+    }
+
     return ServiceResponse.ok(
-      toViewScoreSummary(items),
-      'Score summary retrieved successfully',
+      {
+        generated_at: nowLocal(),
+        assignments,
+        rows: page.map((item) => ({
+          assignment_id: item.assignment.id,
+          target_id: item.target.id,
+        })),
+        total_count: items.length,
+        filter_options: {
+          faculties: [...faculties.values()].sort((a, b) =>
+            a.name.localeCompare(b.name, 'th'),
+          ),
+          courses: [...courses.values()].sort((a, b) =>
+            a.course_code.localeCompare(b.course_code),
+          ),
+          evaluation_types: [...types],
+        },
+      },
+      'Score results retrieved successfully',
     );
+  }
+
+  /** รายงานของผู้ถูกประเมินรายการเดียว — หน้ารายละเอียด score/view-scores/view/:id (สิทธิ์เดียวกับ /all) */
+  async findReportOf(
+    targetId: string,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<ScoreReportModel>> {
+    const report = (await this.findAll(actor)).data?.assignments ?? [];
+    const assignment = report.find((a) =>
+      a.targets.some((t) => t.id === targetId),
+    );
+    if (!assignment) throw new NotFoundException('Score result not found');
+    return this.ok([
+      {
+        ...assignment,
+        targets: assignment.targets.filter((t) => t.id === targetId),
+        matches: assignment.matches.filter(
+          (m) => m.assignment_target_id === targetId,
+        ),
+        results: assignment.results.filter(
+          (r) => r.assignment_target_id === targetId,
+        ),
+      },
+    ]);
+  }
+
+  /** ผู้ถูกประเมินตามตัวกรองของหน้าต่างส่งออก (ไม่ส่ง target_ids มา) */
+  async targetIdsFor(
+    filters: {
+      course_id?: string;
+      evaluation_type?: string;
+      result_state?: string;
+    },
+    actor: AuthUser,
+  ): Promise<string[]> {
+    return filterViewScoreItems(await this.visibleItems(actor), {
+      course_id: filters.course_id,
+      evaluation_type: filters.evaluation_type,
+      result_state:
+        filters.result_state as ViewScoreSummaryQueryDto['result_state'],
+    }).map((item) => item.target.id);
   }
 
   /** คำตอบรายข้อของผู้ถูกประเมิน 1 รายการ (assignment_targets.id) */
@@ -393,5 +529,30 @@ export class ViewScoreService {
     });
 
     return buildViewScoreExportFile(items, evaluatorRows, now, options);
+  }
+}
+
+/** ค่าที่ใช้เรียงตารางตามหัวคอลัมน์ */
+function sortKeyOf(
+  field: string,
+): (item: ViewScoreItemModel) => string | number | null {
+  switch (field) {
+    case 'target':
+      return (item) => item.target.name;
+    case 'course':
+      return (item) =>
+        `${item.assignment.course.course_code} ${item.assignment.title}`;
+    case 'evaluationType':
+      return (item) => item.assignment.evaluation_type;
+    case 'progress':
+      return (item) =>
+        item.evaluators.length
+          ? item.evaluators.filter((e) => e.submitted_at).length /
+            item.evaluators.length
+          : 0;
+    case 'resultState':
+      return (item) => resultStateOf(item);
+    default:
+      return (item) => item.result?.score_percent ?? null;
   }
 }
