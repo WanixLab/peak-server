@@ -57,7 +57,7 @@ export function toMyEvaluationTask(
       id: assignment.id,
       title: assignment.title,
       evaluation_type: assignment.evaluation_type,
-      course: `${assignment.courses.course_code} · ${assignment.courses.name}`,
+      course: `${assignment.courses.course_code} ${assignment.courses.name}`,
       start_at: assignment.start_at,
       due_at: assignment.due_at,
       can_resubmit: assignment.can_resubmit,

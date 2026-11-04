@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
 import {
   EVALUATION_TYPES,
@@ -81,6 +81,17 @@ export class AssignmentEvaluatorCandidateModel {
 
   @ApiProperty()
   name!: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'URL รูปโปรไฟล์ (null = ไม่มีรูป)',
+  })
+  profile_url?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'จำนวนงานที่ผู้ประเมินคนนี้ส่งแล้ว',
+  })
+  submitted_count?: number;
 }
 
 export class AssignmentTargetCandidateModel {
@@ -98,6 +109,12 @@ export class AssignmentTargetCandidateModel {
     description: 'รหัสนิสิต (เฉพาะ type=student)',
   })
   code!: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'จำนวนงานที่ส่งแล้วของผู้ถูกประเมินนี้ (เฉพาะในรายละเอียดการมอบหมาย)',
+  })
+  submitted_count?: number;
 }
 
 export class AssignmentCandidatesModel {
@@ -197,6 +214,18 @@ export class AssignmentSeriesRefModel {
 
   @ApiProperty()
   name!: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'จำนวนวงรอบที่วางแผนไว้',
+  })
+  total_rounds?: number | null;
+
+  @ApiPropertyOptional({ description: 'จำนวนวงรอบที่สร้างแล้ว' })
+  round_count?: number;
+
+  @ApiPropertyOptional({ description: 'จำนวนวงรอบที่มีผลคะแนนแล้ว' })
+  scored_round_count?: number;
 }
 
 export class EvaluatorAssignmentModel {
@@ -277,8 +306,77 @@ export class EvaluatorAssignmentModel {
 
   @ApiProperty({ description: 'จำนวนงานที่ส่งแล้ว' })
   submitted_count!: number;
+
+  @ApiProperty({ description: 'จำนวนผู้ถูกประเมินที่มีผลคะแนนแล้ว' })
+  scored_target_count!: number;
+}
+
+export class AssignmentResultDetailModel {
+  @ApiProperty({ format: 'uuid' })
+  rubric_criteria_id!: string;
+
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty({ nullable: true })
+  score!: number | null;
+
+  @ApiProperty({ nullable: true })
+  max_score!: number | null;
+
+  @ApiProperty({ nullable: true })
+  weight!: number | null;
+}
+
+export class AssignmentResultScoreModel {
+  @ApiProperty({ nullable: true })
+  final_score!: number | null;
+
+  @ApiProperty({ nullable: true })
+  max_score!: number | null;
+
+  @ApiProperty({ nullable: true })
+  score_percent!: number | null;
+
+  @ApiProperty({ nullable: true })
+  is_passed!: boolean | null;
+
+  @ApiProperty()
+  evaluator_count!: number;
+
+  @ApiProperty({ nullable: true })
+  calculated_at!: Date | null;
+
+  @ApiProperty({ type: [AssignmentResultDetailModel] })
+  details!: AssignmentResultDetailModel[];
+}
+
+export class AssignmentResultRowModel {
+  @ApiProperty({ type: AssignmentTargetCandidateModel })
+  target!: AssignmentTargetCandidateModel;
+
+  @ApiProperty({
+    description: 'จำนวนงานของผู้ถูกประเมินนี้ (ผู้ประเมินทั้งหมด)',
+  })
+  task_count!: number;
+
+  @ApiProperty({ description: 'จำนวนงานที่ส่งแล้ว' })
+  submitted_count!: number;
+
+  @ApiProperty({ type: AssignmentResultScoreModel, nullable: true })
+  result!: AssignmentResultScoreModel | null;
+}
+
+export class EvaluatorAssignmentSummaryModel {
+  @ApiProperty() total!: number;
+  @ApiProperty({ description: 'กำลังเปิดประเมิน' }) active!: number;
+  @ApiProperty() total_tasks!: number;
+  @ApiProperty() submitted!: number;
 }
 
 export class PagedEvaluatorAssignmentModel extends PagedResult(
   EvaluatorAssignmentModel,
-) {}
+) {
+  @ApiProperty({ type: EvaluatorAssignmentSummaryModel })
+  summary!: EvaluatorAssignmentSummaryModel;
+}

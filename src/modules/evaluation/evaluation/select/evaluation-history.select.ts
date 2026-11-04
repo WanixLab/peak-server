@@ -2,6 +2,30 @@ import { Prisma } from '@prisma/client';
 import { toLocalTime } from '../../../../common/time.util';
 import { ListEvaluationHistoryDto } from '../dto/list-evaluation-history.dto';
 
+/** ลำดับของตารางประวัติตามคอลัมน์ที่ผู้ใช้กดเรียง — ผูก created_at ไว้ท้ายให้ลำดับคงที่ข้ามหน้า */
+export function historyOrderBy(
+  query: ListEvaluationHistoryDto,
+): Prisma.evaluation_tasksOrderByWithRelationInput[] {
+  const dir = query.sort_order ?? 'desc';
+  const primary: Prisma.evaluation_tasksOrderByWithRelationInput =
+    query.sort_by === 'assignment_title'
+      ? { assignment_matches: { evaluation_assignments: { title: dir } } }
+      : query.sort_by === 'evaluator'
+        ? {
+            assignment_matches: {
+              assignment_evaluators: { users: { name: dir } },
+            },
+          }
+        : query.sort_by === 'evaluation_type'
+          ? {
+              assignment_matches: {
+                evaluation_assignments: { evaluation_type: dir },
+              },
+            }
+          : { completed_at: dir };
+  return [primary, { created_at: 'desc' }];
+}
+
 /**
  * งานประเมินที่ส่งแล้ว — ส่ง userId เพื่อเอาเฉพาะงานที่ผู้ใช้คนนั้นเป็นผู้ประเมิน
  * (ไม่ส่ง = ทุกงาน สำหรับผู้ดูแลระบบ) + ตัวกรองของหน้าประวัติ

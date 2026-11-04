@@ -26,10 +26,13 @@ import { UpdateEvaluatorAssignmentDto } from './dto/update-evaluator-assignment.
 import {
   AssignmentCandidatesModel,
   AssignmentFormOptionModel,
+  AssignmentResultRowModel,
   CreatedEvaluatorAssignmentModel,
   EvaluatorAssignmentModel,
 } from './entity/evaluator-assignment.model';
 import { EvaluatorAssignmentService } from './evaluator-assignment.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('evaluator-assignment')
 @ApiBearerAuth()
@@ -71,7 +74,15 @@ export class EvaluatorAssignmentController {
     return this.evaluatorAssignmentService.findOne(id);
   }
 
+  @Get(':id/results')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiServiceResponse(AssignmentResultRowModel, { isArray: true })
+  findResults(@Param('id', ParseUUIDPipe) id: string) {
+    return this.evaluatorAssignmentService.findResults(id);
+  }
+
   @Post()
+  @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(CreatedEvaluatorAssignmentModel)
   create(
@@ -82,6 +93,7 @@ export class EvaluatorAssignmentController {
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluatorAssignmentModel)
   update(
@@ -93,6 +105,7 @@ export class EvaluatorAssignmentController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Evaluation assignment deleted successfully' })
   remove(

@@ -100,7 +100,10 @@ export class EvaluationScoringService {
     actor: ScoringActor,
     options: ScoreResponseOptions = {},
   ): Promise<void> {
-    const criteria = await this.criteriaOfTask(tx, taskId);
+    const assigned = await this.criteriaOfTask(tx, taskId);
+    // คะแนนรวมใช้สูตรของเกณฑ์เดียว — ตัดหัวข้อของเกณฑ์อื่นที่ปนมา
+    const mainRubric = this.mainRubricId(assigned);
+    const criteria = assigned.filter((c) => c.rubrics.id === mainRubric);
     const values = await tx.evaluation_response_values.findMany({
       where: { evaluation_response_id: responseId, is_active: true },
       select: valueSelect,
@@ -208,6 +211,22 @@ export class EvaluationScoringService {
       orderBy: { attempt_no: 'desc' },
       select: {
         evaluation_task_id: true,
+        evaluation_tasks: {
+          select: {
+            assignment_matches: {
+              select: {
+                assignment_evaluators: {
+                  select: {
+                    assignment_evaluator_criteria: {
+                      where: { is_active: true },
+                      select: { rubric_criteria_id: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
         evaluation_response_scores: {
           where: { is_active: true },
           select: {
@@ -226,10 +245,29 @@ export class EvaluationScoringService {
       ).values(),
     ];
 
+    // ไม่มีคำตอบที่ส่งแล้วเหลืออยู่ (เช่น ผู้ประเมินถูกนำออกหมด) -> ปิดผลสรุปเดิม
+    if (!latest.length) {
+      await this.deactivateResults(
+        tx,
+        { assignmentId, assignmentTargetId },
+        actor,
+      );
+      return;
+    }
+
+    // นับเฉพาะหัวข้อที่ผู้ประเมินยังได้รับอยู่ตอนนี้ — คะแนนของหัวข้อที่ถูกย้ายออก
+    // หรือของเกณฑ์เดิมก่อนเปลี่ยนเกณฑ์ ไม่ถูกนำมารวม
+    const fallback = await this.defaultCriteriaIds(tx, assignmentId);
     const byCriterion = new Map<string, CriterionScore[]>();
     for (const response of latest) {
+      const own =
+        response.evaluation_tasks.assignment_matches.assignment_evaluators.assignment_evaluator_criteria.map(
+          (c) => c.rubric_criteria_id,
+        );
+      const allowed = own.length ? new Set(own) : fallback;
       for (const score of response.evaluation_response_scores) {
         if (!score.rubric_criteria_id) continue;
+        if (!allowed.has(score.rubric_criteria_id)) continue;
         const list = byCriterion.get(score.rubric_criteria_id) ?? [];
         list.push({
           raw: score.raw_score,
@@ -240,11 +278,14 @@ export class EvaluationScoringService {
       }
     }
 
-    const criteria = await tx.rubric_criteria.findMany({
+    const found = await tx.rubric_criteria.findMany({
       where: { id: { in: [...byCriterion.keys()] } },
       orderBy: { sort_order: 'asc' },
       select: criterionSelect,
     });
+    // งานประเมิน 1 งานใช้เกณฑ์เดียว — สูตร / เกณฑ์ผ่านต้องมาจากเกณฑ์เดียวกับหัวข้อทั้งหมด
+    const rubricId = this.mainRubricId(found);
+    const criteria = found.filter((c) => c.rubrics.id === rubricId);
     const details = criteria.map((criterion) => {
       const list = byCriterion.get(criterion.id)!;
       const item: CriterionScore = {
@@ -326,9 +367,97 @@ export class EvaluationScoringService {
     }
   }
 
+  /**
+   * สรุปผลใหม่ทั้งงานประเมิน — เรียกหลังแก้การมอบหมาย (เปลี่ยนผู้ประเมิน /
+   * ผู้ถูกประเมิน / หัวข้อ / เกณฑ์) เพราะผลเดิมคิดจากชุดข้อมูลก่อนแก้
+   *  - เป้าหมายที่ถูกนำออก -> ปิดผลสรุป
+   *  - เป้าหมายที่ยังอยู่ -> คิดใหม่จากคำตอบที่ส่งแล้ว
+   */
+  async recalculateAssignment(
+    tx: Tx,
+    assignmentId: string,
+    actor: ScoringActor,
+  ): Promise<void> {
+    const targets = await tx.assignment_targets.findMany({
+      where: { assignment_id: assignmentId, is_active: true },
+      select: { id: true },
+    });
+    await this.deactivateResults(
+      tx,
+      {
+        assignmentId,
+        excludeTargetIds: targets.map((t) => t.id),
+      },
+      actor,
+    );
+    for (const target of targets) {
+      await this.recalculateResult(tx, assignmentId, target.id, actor);
+    }
+  }
+
+  /** ปิดผลสรุป (และรายละเอียด) ของงานประเมิน — ทั้งงาน หรือเฉพาะบางเป้าหมาย */
+  async deactivateResults(
+    tx: Tx,
+    scope: {
+      assignmentId: string;
+      assignmentTargetId?: string;
+      excludeTargetIds?: string[];
+    },
+    actor: ScoringActor,
+  ): Promise<void> {
+    const where: Prisma.evaluation_resultsWhereInput = {
+      assignment_id: scope.assignmentId,
+      is_active: true,
+      ...(scope.assignmentTargetId
+        ? { assignment_target_id: scope.assignmentTargetId }
+        : {}),
+      ...(scope.excludeTargetIds
+        ? { assignment_target_id: { notIn: scope.excludeTargetIds } }
+        : {}),
+    };
+    const off = {
+      is_active: false,
+      updated_by: actor.username,
+      updated_at: actor.now,
+    };
+    await tx.evaluation_result_details.updateMany({
+      where: { is_active: true, evaluation_results: where },
+      data: off,
+    });
+    await tx.evaluation_results.updateMany({ where, data: off });
+  }
+
   // ==========================================================================
   // helpers
   // ==========================================================================
+
+  /** เกณฑ์ที่หัวข้อส่วนใหญ่สังกัด (ปกติมีเกณฑ์เดียว — กันข้อมูลเก่าที่ปนกัน) */
+  private mainRubricId(criteria: CriterionRow[]): string | undefined {
+    const count = new Map<string, number>();
+    for (const c of criteria) {
+      count.set(c.rubrics.id, (count.get(c.rubrics.id) ?? 0) + 1);
+    }
+    return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  }
+
+  /** หัวข้อของเกณฑ์แรกบน form version — ใช้เมื่อผู้ประเมินไม่ได้ถูกแบ่งหัวข้อ */
+  private async defaultCriteriaIds(
+    tx: Tx,
+    assignmentId: string,
+  ): Promise<Set<string>> {
+    const assignment = await tx.evaluation_assignments.findUniqueOrThrow({
+      where: { id: assignmentId },
+      select: { form_version_id: true },
+    });
+    const rubric = await tx.rubrics.findFirst({
+      where: { form_version_id: assignment.form_version_id, is_active: true },
+      orderBy: { created_at: 'asc' },
+      select: {
+        rubric_criteria: { where: { is_active: true }, select: { id: true } },
+      },
+    });
+    return new Set(rubric?.rubric_criteria.map((c) => c.id) ?? []);
+  }
 
   /**
    * criteria ที่ผู้ประเมินของงานนี้ต้องให้คะแนน — ถ้าไม่ได้แบ่งหัวข้อไว้

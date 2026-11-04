@@ -14,7 +14,7 @@ ALTER TABLE evaluation_series
   DROP CONSTRAINT IF EXISTS ck_evaluation_series_total_rounds;
 ALTER TABLE evaluation_series
   ADD CONSTRAINT ck_evaluation_series_score_method
-    CHECK (score_method IN ('SUM', 'AVERAGE', 'WEIGHTED')),
+    CHECK (score_method IN ('SUM', 'AVERAGE', 'WEIGHTED_SUM', 'WEIGHTED')),
   ADD CONSTRAINT ck_evaluation_series_total_rounds
     CHECK (total_rounds IS NULL OR total_rounds >= 1);
 
@@ -220,6 +220,11 @@ LANGUAGE sql STABLE AS $$
       count(c.score_percent) AS graded_rounds,
       sum(c.score)          FILTER (WHERE c.score_percent IS NOT NULL) AS sum_score,
       sum(c.max_score)      FILTER (WHERE c.score_percent IS NOT NULL) AS sum_max,
+      -- WEIGHTED_SUM: คะแนนแต่ละครั้งคูณน้ำหนักแล้วรวม (เหมือน weighted_sum ของเกณฑ์)
+      sum(c.score * coalesce(c.weight, 1))
+        FILTER (WHERE c.score_percent IS NOT NULL) AS wsum_score,
+      sum(c.max_score * coalesce(c.weight, 1))
+        FILTER (WHERE c.score_percent IS NOT NULL) AS wsum_max,
       avg(c.score_percent)  AS avg_percent,
       sum(c.score_percent * coalesce(c.weight, 1))
         / nullif(sum(coalesce(c.weight, 1)) FILTER (WHERE c.score_percent IS NOT NULL), 0)
@@ -244,13 +249,15 @@ LANGUAGE sql STABLE AS $$
     series.score_method,
     coalesce(series.total_rounds, (SELECT count(*) FROM rounds)::int) AS total_rounds,
     tt.graded_rounds,
-    tt.sum_score AS total_score,
-    tt.sum_max   AS total_max_score,
+    CASE WHEN series.score_method = 'WEIGHTED_SUM' THEN tt.wsum_score ELSE tt.sum_score END AS total_score,
+    CASE WHEN series.score_method = 'WEIGHTED_SUM' THEN tt.wsum_max   ELSE tt.sum_max   END AS total_max_score,
     round(
       CASE series.score_method
         WHEN 'SUM'     THEN CASE WHEN tt.sum_max > 0
                                  THEN tt.sum_score / tt.sum_max * 100 END
         WHEN 'AVERAGE' THEN tt.avg_percent
+        WHEN 'WEIGHTED_SUM' THEN CASE WHEN tt.wsum_max > 0
+                                      THEN tt.wsum_score / tt.wsum_max * 100 END
         ELSE tt.weighted_percent
       END, 2) AS total_percent
   FROM cells c

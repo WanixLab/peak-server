@@ -57,7 +57,7 @@ export function toEvaluationHistoryItem(
     assignment_id: match.assignment_id,
     assignment_title: assignment.title,
     evaluation_type: assignment.evaluation_type,
-    course: `${assignment.courses.course_code} · ${assignment.courses.name}`,
+    course: `${assignment.courses.course_code} ${assignment.courses.name}`,
     form_name: assignment.form_versions.forms.name,
     form_version_no: assignment.form_versions.version_no,
     evaluator: { id: evaluator.user_id, name: evaluator.users.name },
