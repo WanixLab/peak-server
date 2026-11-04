@@ -603,12 +603,14 @@ model audit_logs {
   actor_name        String?             @db.VarChar(255)
   source_type       String              @db.VarChar(100)
   status            Boolean             @default(true)
+  result            String              @default("SUCCESS") @db.VarChar(20)
   created_at        DateTime            @default(now()) @db.Timestamp(6)
   audit_log_details audit_log_details[]
 
   @@index([actor_id], map: "idx_audit_logs_actor_id")
   @@index([created_at], map: "idx_audit_logs_created_at")
   @@index([entity_type, entity_id], map: "idx_audit_logs_entity")
+  @@index([result], map: "idx_audit_logs_result")
 }
 
 model audit_log_details {

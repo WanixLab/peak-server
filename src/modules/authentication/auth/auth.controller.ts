@@ -23,6 +23,8 @@ import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -30,6 +32,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
+  @Audit(AUDIT_EVENT.LOGIN_FAILED, { mode: 'errors' })
   @HttpCode(HttpStatus.OK)
   login(
     @Body() dto: LoginDto,
@@ -48,6 +51,7 @@ export class AuthController {
   }
 
   @Patch('me')
+  @Audit(AUDIT_EVENT.USER_UPDATED, { mode: 'errors' })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   updateProfile(
@@ -82,6 +86,7 @@ export class AuthController {
   // โหมด public/test (ไม่ต้อง token): คอมเมนต์ 2 บรรทัดนั้นออก
   //   → actor = undefined → service ใช้ user ที่สร้างเป็น actor แทน
   @Post('register')
+  @Audit(AUDIT_EVENT.USER_CREATED, { mode: 'errors' })
   @ApiBearerAuth() // ← คอมเมนต์เพื่อทดสอบแบบ public
   @UseGuards(JwtAuthGuard) // ← คอมเมนต์เพื่อทดสอบแบบ public
   register(@Body() dto: RegisterDto, @CurrentUser() actor?: AuthUser) {
@@ -90,6 +95,7 @@ export class AuthController {
 
   // เปลี่ยนรหัสผ่านของผู้ใช้ที่ล็อกอินอยู่ (ต้องยืนยันรหัสผ่านปัจจุบัน)
   @Post('change-password')
+  @Audit(AUDIT_EVENT.PASSWORD_CHANGED)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
@@ -114,6 +120,7 @@ export class AuthController {
 
   // ล็อกบัญชีตาม id — ระบุเวลาได้ (until / minutes)
   @Patch(':id/lock')
+  @Audit(AUDIT_EVENT.ACCOUNT_LOCKED)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   lockAccount(@Param('id') id: string, @Body() dto: LockAccountDto) {
@@ -122,6 +129,7 @@ export class AuthController {
 
   // ปลดล็อกบัญชีตาม id (เคลียร์ locked_until + ตัวนับใส่รหัสผิด)
   @Patch(':id/unlock')
+  @Audit(AUDIT_EVENT.ACCOUNT_UNLOCKED)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   unlockAccount(@Param('id') id: string) {

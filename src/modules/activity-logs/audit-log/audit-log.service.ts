@@ -11,13 +11,20 @@ import {
   AUDIT_ACTOR_TYPE,
   AUDIT_EVENT,
   AUDIT_MODULE,
+  AUDIT_RESULT,
   AUDIT_SOURCE_TYPE,
 } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
 import { toAuditLogModel } from './mapper/audit-log.mapper';
+import type { AuditActorUserModel } from './entity/audit-log.model';
 import { RecordAuditLogInput } from './interfaces/record-audit-log.interface';
+import {
+  auditErrorMessage,
+  auditResultOf,
+  markAudited,
+} from './utils/audit-result.util';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 
 const AUDIT_ALL_USER_TYPES = new Set(['ADMIN', 'SYSTEM_MANAGER']);
@@ -39,6 +46,9 @@ export class AuditLogService {
    * จะแค่ warn ไม่ throw ต่อ
    */
   async record(input: RecordAuditLogInput): Promise<void> {
+    const result =
+      input.result ??
+      (input.status === false ? AUDIT_RESULT.FAILED : AUDIT_RESULT.SUCCESS);
     try {
       await this.prisma.audit_logs.create({
         data: {
@@ -54,7 +64,8 @@ export class AuditLogService {
           actor_id: input.actor?.id,
           actor_name: input.actor?.name,
           source_type: input.sourceType ?? AUDIT_SOURCE_TYPE.WEB,
-          status: input.status ?? true,
+          status: result === AUDIT_RESULT.SUCCESS,
+          result,
           created_at: nowLocal(),
           audit_log_details: input.changes?.length
             ? {
@@ -92,7 +103,7 @@ export class AuditLogService {
    * );
    */
   async track<T>(
-    input: Omit<RecordAuditLogInput, 'status'>,
+    input: Omit<RecordAuditLogInput, 'status' | 'result'>,
     action: () => Promise<T>,
     resolveEntityId?: (result: T) => string | undefined,
   ): Promise<T> {
@@ -100,19 +111,20 @@ export class AuditLogService {
       const result = await action();
       await this.record({
         ...input,
-        status: true,
+        result: AUDIT_RESULT.SUCCESS,
         entityId: resolveEntityId ? resolveEntityId(result) : input.entityId,
       });
       return result;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = auditErrorMessage(error);
       await this.record({
         ...input,
-        status: false,
+        result: auditResultOf(error),
         description: input.description
           ? `${input.description} — error: ${message}`
           : `error: ${message}`,
       });
+      markAudited(error);
       throw error;
     }
   }
@@ -153,8 +165,9 @@ export class AuditLogService {
     if (!log) {
       throw new NotFoundException('Audit log not found');
     }
+    const actors = await this.actorUsers([log.actor_id]);
     return ServiceResponse.ok(
-      toAuditLogModel(log),
+      toAuditLogModel(log, actors.get(log.actor_id ?? '') ?? null),
       'Audit log retrieved successfully',
     );
   }
@@ -200,6 +213,7 @@ export class AuditLogService {
     if (query.entity_type) where.entity_type = query.entity_type;
     if (query.actor_id) where.actor_id = query.actor_id;
     if (query.status !== undefined) where.status = query.status;
+    if (query.result) where.result = query.result;
 
     if (query.from || query.to) {
       // created_at เก็บเป็นเวลาไทย (shifted) → แปลง input ให้อยู่ frame เดียวกัน
@@ -251,32 +265,66 @@ export class AuditLogService {
     where: Prisma.audit_logsWhereInput,
     query: ListAuditLogsDto,
   ) {
-    const [rows, total, success, failed, modules] = await Promise.all([
+    const [rows, total, success, warning, failed] = await Promise.all([
       this.prisma.audit_logs.findMany({
         where,
-        orderBy: { created_at: 'desc' },
+        orderBy: auditOrderBy(query),
         skip: query.page * query.page_size,
         take: query.page_size,
       }),
       this.prisma.audit_logs.count({ where }),
       this.prisma.audit_logs.count({
-        where: { AND: [where, { status: true }] },
+        where: { AND: [where, { result: AUDIT_RESULT.SUCCESS }] },
       }),
       this.prisma.audit_logs.count({
-        where: { AND: [where, { status: false }] },
+        where: { AND: [where, { result: AUDIT_RESULT.WARNING }] },
       }),
-      this.prisma.audit_logs.groupBy({ by: ['module_code'], where }),
+      this.prisma.audit_logs.count({
+        where: { AND: [where, { result: AUDIT_RESULT.FAILED }] },
+      }),
     ]);
+    const actors = await this.actorUsers(rows.map((row) => row.actor_id));
     return {
-      items: rows.map(toAuditLogModel),
+      items: rows.map((row) =>
+        toAuditLogModel(row, actors.get(row.actor_id ?? '') ?? null),
+      ),
       total_count: total,
       summary: {
         total,
         success,
+        warning,
         failed,
-        module_count: modules.length,
       },
     };
+  }
+
+  /** ประเภทผู้ใช้/รูปของผู้ดำเนินการ (actor_id อาจไม่ใช่ uuid เช่น log ของระบบ) */
+  private async actorUsers(ids: (string | null)[]) {
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const unique = [
+      ...new Set(ids.filter((id): id is string => !!id && uuid.test(id))),
+    ];
+    const map = new Map<string, AuditActorUserModel>();
+    if (!unique.length) return map;
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: unique } },
+      select: {
+        id: true,
+        email: true,
+        profile_url: true,
+        user_types: { select: { code: true, name: true } },
+      },
+    });
+    for (const user of users) {
+      map.set(user.id, {
+        email: user.email,
+        profile_url: user.profile_url,
+        user_type_code: user.user_types?.code ?? null,
+        user_type_name: user.user_types?.name ?? null,
+      });
+    }
+    return map;
   }
 
   // แปลง id (string) → BigInt สำหรับ query (audit_logs.id เป็น BigInt)
@@ -286,4 +334,23 @@ export class AuditLogService {
     }
     return BigInt(id);
   }
+}
+
+const AUDIT_SORT_FIELDS = new Set([
+  'created_at',
+  'event_name',
+  'action_type',
+  'actor_name',
+  'source_type',
+  'status',
+  'result',
+]);
+
+/** ลำดับ log ตามหัวคอลัมน์ที่กด — ไม่ระบุ = ใหม่สุดก่อน */
+function auditOrderBy(
+  query: ListAuditLogsDto,
+): Prisma.audit_logsOrderByWithRelationInput[] {
+  if (!query.sort_field || !AUDIT_SORT_FIELDS.has(query.sort_field))
+    return [{ created_at: 'desc' }];
+  return [{ [query.sort_field]: query.sort_dir }, { created_at: 'desc' }];
 }

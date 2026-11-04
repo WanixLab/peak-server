@@ -1,5 +1,9 @@
 import { audit_log_details, audit_logs } from '@prisma/client';
-import { AuditLogDetailModel, AuditLogModel } from '../entity/audit-log.model';
+import {
+  AuditActorUserModel,
+  AuditLogDetailModel,
+  AuditLogModel,
+} from '../entity/audit-log.model';
 
 function toDetailModel(row: audit_log_details): AuditLogDetailModel {
   return {
@@ -13,6 +17,7 @@ function toDetailModel(row: audit_log_details): AuditLogDetailModel {
 // รับ row จาก prisma (มีหรือไม่มี details ก็ได้) → แปลงเป็น AuditLogModel
 export function toAuditLogModel(
   row: audit_logs & { audit_log_details?: audit_log_details[] },
+  actorUser: AuditActorUserModel | null = null,
 ): AuditLogModel {
   return {
     id: row.id.toString(), // BigInt → string
@@ -29,6 +34,8 @@ export function toAuditLogModel(
     actor_name: row.actor_name,
     source_type: row.source_type,
     status: row.status,
+    result: row.result,
+    actor_user: actorUser,
     created_at: row.created_at,
     details: row.audit_log_details?.map(toDetailModel),
   };
