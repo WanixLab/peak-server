@@ -37,6 +37,7 @@ import {
   MenuTreeRow,
   UserPermissionDetailRow,
 } from './select/group-permission.select';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 /** อายุของ cache เมนูทั้งระบบ (ms) */
 const MENU_CACHE_TTL_MS = 60_000;
@@ -61,6 +62,8 @@ export class GroupPermissionService {
     const rows = await this.prisma.$queryRaw<GroupPermissionListRow[]>`
       SELECT * FROM get_group_permission_list(
         ${filters},
+        sort_by        => ${query.sort_field ?? 'created_at'}::text,
+        sort_direction => ${query.sort_field ? query.sort_dir : 'desc'}::text,
         page_index => ${query.page}::int,
         page_size  => ${query.page_size}::int
       )`;
@@ -288,15 +291,15 @@ export class GroupPermissionService {
     if (scopes) validations.push(this.ensureScopePairsValid(scopes));
     await Promise.all(validations);
 
+    const before = await this.prisma.group_permissions.findUnique({
+      where: { id },
+    });
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
-        changes: Object.entries(fields).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, fields),
       },
       async () => {
         await this.ensureExists(id);

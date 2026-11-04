@@ -20,6 +20,8 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UserListQueryDto } from './dto/user-list-query.dto';
 import { RefModel, UserModel } from './entity/user.model';
 import { UserService } from './user.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('user')
 @ApiBearerAuth()
@@ -47,12 +49,14 @@ export class UserController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.USER_CREATED, { mode: 'errors' })
   @ApiServiceResponse(UserModel)
   create(@Body() dto: CreateUserDto, @CurrentUser() actor: AuthUser) {
     return this.userService.create(dto, actor);
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.USER_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(UserModel)
   update(
     @Param('id') id: string,
@@ -63,11 +67,13 @@ export class UserController {
   }
 
   @Post(':id/reset-password')
+  @Audit(AUDIT_EVENT.USER_UPDATED, { mode: 'errors' })
   resetPassword(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
     return this.userService.resetPassword(id, actor);
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.USER_DELETED, { mode: 'errors' })
   @ApiServiceResponse(UserModel)
   remove(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
     return this.userService.remove(id, actor);
