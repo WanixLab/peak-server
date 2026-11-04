@@ -21,6 +21,7 @@ import { PagedUserModel, RefModel, UserModel } from './entity/user.model';
 import { toUserModel } from './mapper/user.mapper';
 import { userSelect } from './select/user.select';
 import { deactivateStudentOfUser } from '../../academic-data/student/student-cascade';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 const BCRYPT_SALT_ROUNDS = 10;
 
@@ -121,7 +122,7 @@ export class UserService {
     const [users, total_count] = await Promise.all([
       this.prisma.user.findMany({
         where,
-        orderBy: [{ created_at: query.sort_dir }, { username: 'asc' }],
+        orderBy: [...userOrderBy(query), { username: 'asc' }],
         select: userSelect,
         skip: query.page * query.page_size,
         take: query.page_size,
@@ -207,6 +208,7 @@ export class UserService {
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
     const dto = await resolveStatusCodes(this.prisma, input);
+    const before = await this.prisma.user.findUnique({ where: { id } });
     const user = await this.auditLog.track(
       {
         ...AUDIT_EVENT.USER_UPDATED,
@@ -216,10 +218,7 @@ export class UserService {
           name: actor.username,
           type: AUDIT_ACTOR_TYPE.USER,
         },
-        changes: Object.entries(dto).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, dto),
       },
       async () => {
         await this.ensureExists(id);
@@ -318,5 +317,26 @@ export class UserService {
       { temporary_password: temporaryPassword },
       'Password reset successfully',
     );
+  }
+}
+
+/** ลำดับรายการผู้ใช้ตามหัวคอลัมน์ที่กด — ไม่ระบุ = ใหม่สุดก่อน */
+function userOrderBy(
+  query: UserListQueryDto,
+): Prisma.UserOrderByWithRelationInput[] {
+  const dir = query.sort_dir;
+  switch (query.sort_field) {
+    case 'name':
+      return [{ name: dir }];
+    case 'username':
+      return [{ username: dir }];
+    case 'user_type':
+      return [{ user_types: { name: dir } }];
+    case 'status':
+      return [{ statuses: { name: dir } }];
+    case 'last_login_at':
+      return [{ last_login_at: { sort: dir, nulls: 'last' } }];
+    default:
+      return [{ created_at: query.sort_field ? dir : 'desc' }];
   }
 }
