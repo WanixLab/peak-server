@@ -81,7 +81,26 @@ export const evaluatorAssignmentSelect = {
   max_attempts: true,
   round_no: true,
   weight: true,
-  evaluation_series: { select: { id: true, code: true, name: true } },
+  evaluation_series: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      total_rounds: true,
+      // วงรอบที่มีผลคะแนนแล้ว -> เปิดปุ่มดูคะแนนรวมของชุด
+      evaluation_assignments: {
+        where: { is_active: true },
+        select: {
+          _count: {
+            select: { evaluation_results: { where: { is_active: true } } },
+          },
+        },
+      },
+    },
+  },
+  _count: {
+    select: { evaluation_results: { where: { is_active: true } } },
+  },
   courses: { select: { id: true, course_code: true, name: true } },
   form_versions: {
     select: { forms: { select: { id: true, name: true } } },
@@ -90,8 +109,9 @@ export const evaluatorAssignmentSelect = {
     where: { is_active: true },
     orderBy: { created_at: 'asc' },
     select: {
+      id: true,
       user_id: true,
-      users: { select: { name: true } },
+      users: { select: { name: true, profile_url: true } },
       assignment_evaluator_criteria: {
         where: { is_active: true },
         select: {
@@ -121,6 +141,7 @@ export const evaluatorAssignmentSelect = {
     where: { is_active: true },
     orderBy: { created_at: 'asc' },
     select: {
+      id: true,
       target_type: true,
       students: { select: { id: true, name: true, student_code: true } },
       groups: { select: { id: true, name: true } },
@@ -129,6 +150,8 @@ export const evaluatorAssignmentSelect = {
   assignment_matches: {
     where: { is_active: true },
     select: {
+      assignment_evaluator_id: true,
+      assignment_target_id: true,
       evaluation_tasks: {
         select: { is_active: true, statuses: { select: { code: true } } },
       },
@@ -139,3 +162,42 @@ export const evaluatorAssignmentSelect = {
 export type EvaluatorAssignmentRow = Prisma.evaluation_assignmentsGetPayload<{
   select: typeof evaluatorAssignmentSelect;
 }>;
+
+/** ผลคะแนนรายผู้ถูกประเมินของการมอบหมาย 1 งาน */
+export const assignmentResultTargetSelect = {
+  id: true,
+  target_type: true,
+  students: { select: { id: true, name: true, student_code: true } },
+  groups: { select: { id: true, name: true } },
+  assignment_matches: {
+    where: { is_active: true, assignment_evaluators: { is_active: true } },
+    select: {
+      evaluation_tasks: {
+        select: { is_active: true, statuses: { select: { code: true } } },
+      },
+    },
+  },
+  evaluation_results: {
+    where: { is_active: true },
+    take: 1,
+    select: {
+      final_score: true,
+      max_score: true,
+      score_percent: true,
+      is_passed: true,
+      evaluator_count: true,
+      calculated_at: true,
+      evaluation_result_details: {
+        where: { is_active: true },
+        select: {
+          score: true,
+          max_score: true,
+          weight: true,
+          rubric_criteria: {
+            select: { id: true, label: true, sort_order: true },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.assignment_targetsSelect;

@@ -198,3 +198,25 @@ export class MyEvaluationsModel {
   })
   form_versions!: object[];
 }
+
+export class MyEvaluationsSummaryModel {
+  @ApiProperty() all!: number;
+  @ApiProperty() pending!: number;
+  @ApiProperty() draft!: number;
+  @ApiProperty() submitted!: number;
+}
+
+export class MyEvaluationsFilterOptionsModel {
+  @ApiProperty({ type: [String] }) evaluation_types!: string[];
+  @ApiProperty({ description: '[{ id, label }]' })
+  courses!: { id: string; label: string }[];
+}
+
+/** หน้าหนึ่งของ "งานประเมินของฉัน" */
+export class PagedMyEvaluationsModel extends MyEvaluationsModel {
+  @ApiProperty() total_count!: number;
+  @ApiProperty({ type: MyEvaluationsSummaryModel })
+  summary!: MyEvaluationsSummaryModel;
+  @ApiProperty({ type: MyEvaluationsFilterOptionsModel })
+  filter_options!: MyEvaluationsFilterOptionsModel;
+}

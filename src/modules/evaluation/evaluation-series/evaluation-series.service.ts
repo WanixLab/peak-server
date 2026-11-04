@@ -28,6 +28,7 @@ import {
   PagedEvaluationSeriesModel,
   SeriesTargetScoreModel,
 } from './entity/evaluation-series.model';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 const DEFAULT_STATUS_CODE = 'ACTIVE';
 
@@ -191,15 +192,26 @@ export class EvaluationSeriesService {
       ? await this.requireStatusId(dto.status_code)
       : undefined;
 
+    const before = await this.prisma.evaluation_series.findUnique({
+      where: { id },
+    });
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.EVALUATION_SERIES_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
-        changes: Object.entries(dto).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, {
+          status_id: statusId,
+          semester_id: dto.semester_id,
+          code,
+          name: dto.name?.trim(),
+          description:
+            dto.description === undefined
+              ? undefined
+              : dto.description.trim() || null,
+          total_rounds: dto.total_rounds,
+          score_method: dto.score_method,
+        }),
       },
       () =>
         this.prisma.evaluation_series.update({

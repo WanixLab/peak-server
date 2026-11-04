@@ -30,6 +30,8 @@ import {
   SeriesTargetScoreModel,
 } from './entity/evaluation-series.model';
 import { EvaluationSeriesService } from './evaluation-series.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 // ชุดการประเมินหลายวงรอบ — จัดการผ่านสิทธิ์เมนูมอบหมายการประเมิน, ดูคะแนนผ่านสิทธิ์เมนูดูคะแนน
 @ApiTags('evaluation-series')
@@ -73,6 +75,7 @@ export class EvaluationSeriesController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.EVALUATION_SERIES_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluationSeriesDetailModel)
   create(
@@ -84,6 +87,7 @@ export class EvaluationSeriesController {
 
   /** สร้างงานประเมินรอบถัดไป โดยคัดลอกผู้ประเมิน/ผู้ถูกประเมินจากรอบล่าสุด */
   @Post(':id/next-round')
+  @Audit(AUDIT_EVENT.EVALUATION_SERIES_NEXT_ROUND)
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(CreatedEvaluatorAssignmentModel)
   createNextRound(
@@ -95,6 +99,7 @@ export class EvaluationSeriesController {
   }
 
   @Patch(':id')
+  @Audit(AUDIT_EVENT.EVALUATION_SERIES_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluationSeriesDetailModel)
   update(
@@ -106,6 +111,7 @@ export class EvaluationSeriesController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.EVALUATION_SERIES_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Evaluation series deleted successfully' })
   remove(

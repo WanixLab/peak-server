@@ -13,11 +13,18 @@ import {
 
 /**
  * วิธีรวมคะแนนทุกวงรอบของชุดการประเมิน
- * - SUM: รวมคะแนนดิบ
- * - AVERAGE: เฉลี่ยเปอร์เซ็นต์ของแต่ละรอบ
- * - WEIGHTED: เฉลี่ยเปอร์เซ็นต์ถ่วงน้ำหนักด้วย evaluation_assignments.weight (ไม่ระบุ = 1)
+ * วิธีเดียวกับสูตรของเกณฑ์ให้คะแนน (rubric)
+ * - SUM: ผลรวมคะแนน
+ * - AVERAGE: ค่าเฉลี่ยเปอร์เซ็นต์ของแต่ละครั้ง
+ * - WEIGHTED_SUM: ผลรวมคะแนนที่คูณน้ำหนักของแต่ละครั้ง
+ * - WEIGHTED: ค่าเฉลี่ยเปอร์เซ็นต์ถ่วงน้ำหนักด้วย evaluation_assignments.weight (ไม่ระบุ = 1)
  */
-export const SERIES_SCORE_METHODS = ['SUM', 'AVERAGE', 'WEIGHTED'] as const;
+export const SERIES_SCORE_METHODS = [
+  'SUM',
+  'AVERAGE',
+  'WEIGHTED_SUM',
+  'WEIGHTED',
+] as const;
 export type SeriesScoreMethod = (typeof SERIES_SCORE_METHODS)[number];
 
 export class CreateEvaluationSeriesDto {
