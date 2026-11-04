@@ -15,6 +15,21 @@ export class AuditLogDetailModel {
   new_value!: string | null;
 }
 
+// ข้อมูลผู้ดำเนินการ (ดึงจากตาราง user ตาม actor_id) — ไว้แสดงประเภท/รูป
+export class AuditActorUserModel {
+  @ApiProperty({ nullable: true })
+  profile_url!: string | null;
+
+  @ApiProperty({ nullable: true })
+  email!: string | null;
+
+  @ApiProperty({ nullable: true })
+  user_type_code!: string | null;
+
+  @ApiProperty({ nullable: true })
+  user_type_name!: string | null;
+}
+
 // 1 รายการ audit log
 export class AuditLogModel {
   @ApiProperty({ description: 'id (BigInt → string)' })
@@ -59,8 +74,14 @@ export class AuditLogModel {
   @ApiProperty()
   status!: boolean;
 
+  @ApiProperty({ enum: ['SUCCESS', 'WARNING', 'FAILED'] })
+  result!: string;
+
   @ApiProperty({ type: String, format: 'date-time' })
   created_at!: Date;
+
+  @ApiProperty({ type: AuditActorUserModel, nullable: true })
+  actor_user!: AuditActorUserModel | null;
 
   @ApiProperty({
     type: AuditLogDetailModel,

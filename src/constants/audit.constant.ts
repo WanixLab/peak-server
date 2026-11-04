@@ -16,6 +16,8 @@ export const AUDIT_ACTION_TYPE = {
   RESTORE: 'RESTORE',
   /** เข้าดู/ดึงข้อมูล (ใช้เมื่อจำเป็นต้อง audit การอ่าน) */
   READ: 'READ',
+  /** ส่งออกข้อมูล/ไฟล์ */
+  EXPORT: 'EXPORT',
 } as const;
 export type AuditActionType =
   (typeof AUDIT_ACTION_TYPE)[keyof typeof AUDIT_ACTION_TYPE];
@@ -41,3 +43,17 @@ export const AUDIT_SOURCE_TYPE = {
 } as const;
 export type AuditSourceType =
   (typeof AUDIT_SOURCE_TYPE)[keyof typeof AUDIT_SOURCE_TYPE];
+
+/**
+ * ผลลัพธ์ของเหตุการณ์ (audit_logs.result)
+ *
+ * - SUCCESS  ทำสำเร็จ
+ * - WARNING  ถูกปฏิเสธจากฝั่งผู้ใช้ เช่น ข้อมูลไม่ถูกต้อง ซ้ำ ไม่พบ ไม่มีสิทธิ์ (HTTP 4xx)
+ * - FAILED   ระบบผิดพลาด (HTTP 5xx / error ที่ไม่คาดคิด)
+ */
+export const AUDIT_RESULT = {
+  SUCCESS: 'SUCCESS',
+  WARNING: 'WARNING',
+  FAILED: 'FAILED',
+} as const;
+export type AuditResult = (typeof AUDIT_RESULT)[keyof typeof AUDIT_RESULT];
