@@ -25,6 +25,7 @@ import {
   facultySelect,
   facultyWithDepartmentsSelect,
 } from './select/faculty.select';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 @Injectable()
 export class FacultyService {
@@ -187,15 +188,13 @@ export class FacultyService {
       id,
     );
 
+    const before = await this.prisma.faculties.findUnique({ where: { id } });
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.FACULTY_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
-        changes: Object.entries(dto).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, dto),
       },
       () =>
         this.prisma.faculties.update({

@@ -26,6 +26,7 @@ import {
 import { toStudentModel } from './mapper/student.mapper';
 import { deactivateStudentOfUser } from './student-cascade';
 import { studentSelect, userRefSelect } from './select/student.select';
+import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 /** สถานะเริ่มต้นของนักศึกษาที่เพิ่มใหม่ เมื่อไม่ได้ระบุ status_code */
 const DEFAULT_STATUS_CODE = 'ACTIVE';
@@ -64,19 +65,66 @@ export class StudentService {
       ];
     }
 
-    const [rows, total_count] = await Promise.all([
-      this.prisma.students.findMany({
-        where,
-        select: studentSelect,
-        orderBy: { created_at: 'desc' },
-        skip: query.page * query.page_size,
-        take: query.page_size,
-      }),
-      this.prisma.students.count({ where }),
-    ]);
+    // ตัวเลขสรุปและตัวเลือกของตัวกรอง — นับจากนักศึกษาทุกคน ไม่ขึ้นกับตัวกรอง
+    const base: Prisma.studentsWhereInput = {
+      is_active: true,
+      users: { is_active: true },
+    };
+    const inGroup: Prisma.studentsWhereInput = {
+      users: {
+        is_active: true,
+        group_members: {
+          some: {
+            is_active: true,
+            groups: { is_active: true },
+            courses: { is_active: true },
+          },
+        },
+      },
+    };
+    const [rows, total_count, total, grouped, depts, years] = await Promise.all(
+      [
+        this.prisma.students.findMany({
+          where,
+          select: studentSelect,
+          orderBy: studentOrderBy(query),
+          skip: query.page * query.page_size,
+          take: query.page_size,
+        }),
+        this.prisma.students.count({ where }),
+        this.prisma.students.count({ where: base }),
+        this.prisma.students.count({ where: { AND: [base, inGroup] } }),
+        this.prisma.students.findMany({
+          where: base,
+          distinct: ['department_id'],
+          select: { departments: { select: { id: true, name: true } } },
+        }),
+        this.prisma.students.findMany({
+          where: base,
+          distinct: ['admission_year'],
+          select: { admission_year: true },
+          orderBy: { admission_year: 'desc' },
+        }),
+      ],
+    );
 
     return ServiceResponse.ok(
-      { items: rows.map(toStudentModel), total_count },
+      {
+        items: rows.map(toStudentModel),
+        total_count,
+        summary: {
+          total,
+          departments: depts.length,
+          grouped,
+          ungrouped: total - grouped,
+        },
+        filter_options: {
+          departments: depts
+            .map((row) => row.departments)
+            .sort((a, b) => a.name.localeCompare(b.name, 'th')),
+          admission_years: years.map((row) => row.admission_year),
+        },
+      },
       'Students retrieved successfully',
     );
   }
@@ -277,15 +325,13 @@ export class StudentService {
       id,
     );
 
+    const before = await this.prisma.students.findUnique({ where: { id } });
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.STUDENT_UPDATED,
         entityId: id,
         actor: this.actorOf(actor),
-        changes: Object.entries(input).map(([field, value]) => ({
-          field,
-          newValue: value == null ? null : String(value),
-        })),
+        changes: auditChanges(before, dto),
       },
       () =>
         this.prisma.students.update({
@@ -458,5 +504,26 @@ export class StudentService {
       });
       if (existing) throw new ConflictException('Student code already exists');
     }
+  }
+}
+
+/** ลำดับตามหัวคอลัมน์ที่กด — ไม่ระบุ = ชื่อ ก–ฮ */
+function studentOrderBy(
+  query: ListStudentsDto,
+): Prisma.studentsOrderByWithRelationInput[] {
+  const dir = query.sort_dir;
+  switch (query.sort_field) {
+    case 'student_code':
+      return [{ student_code: dir }];
+    case 'department':
+      return [{ departments: { name: dir } }, { name: 'asc' }];
+    case 'admission_year':
+      return [{ admission_year: dir }, { name: 'asc' }];
+    case 'groups':
+      return [{ users: { group_members: { _count: dir } } }, { name: 'asc' }];
+    case 'name':
+      return [{ name: dir }];
+    default:
+      return [{ name: 'asc' }];
   }
 }

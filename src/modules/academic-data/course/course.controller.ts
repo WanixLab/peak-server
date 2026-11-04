@@ -24,6 +24,8 @@ import { CreateCourseDto } from './dto/create-course.dto';
 import { ListCoursesDto } from './dto/list-courses.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 import { CourseModel } from './entity/course.model';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('courses')
 @ApiBearerAuth()
@@ -45,6 +47,7 @@ export class CourseController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.COURSE_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.MANAGE)
   @ApiServiceResponse(CourseModel)
   create(@Body() dto: CreateCourseDto, @CurrentUser() actor: AuthUser) {
@@ -52,6 +55,7 @@ export class CourseController {
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.COURSE_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.MANAGE)
   @ApiServiceResponse(CourseModel)
   update(
@@ -63,6 +67,7 @@ export class CourseController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.COURSE_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Course deleted successfully' })
   remove(

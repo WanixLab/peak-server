@@ -29,8 +29,12 @@ import {
   GroupMemberModel,
   GroupModel,
   GroupWithMembersModel,
+  PagedCourseGroupsModel,
 } from './entity/group.model';
 import { GroupService } from './group.service';
+import { ListCourseGroupsDto } from './dto/list-course-groups.dto';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('groups')
 @ApiBearerAuth()
@@ -43,6 +47,13 @@ export class GroupController {
   @ApiPaginatedResponse(GroupModel)
   findAll(@Query() query: PaginationQueryDto) {
     return this.groupService.findAll(query);
+  }
+
+  /** หน้ากลุ่ม/ทีม — ดึงทีละหน้า */
+  @Get('course-groups')
+  @ApiServiceResponse(PagedCourseGroupsModel)
+  findCourseGroups(@Query() query: ListCourseGroupsDto) {
+    return this.groupService.findCourseGroups(query);
   }
 
   // ต้องอยู่ก่อน :id ไม่งั้น "by-course" จะถูกจับเป็น id
@@ -70,6 +81,7 @@ export class GroupController {
   }
 
   @Post()
+  @Audit(AUDIT_EVENT.GROUP_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
   @ApiServiceResponse(GroupWithMembersModel)
   create(@Body() dto: CreateGroupDto, @CurrentUser() actor: AuthUser) {
@@ -77,6 +89,7 @@ export class GroupController {
   }
 
   @Put(':id')
+  @Audit(AUDIT_EVENT.GROUP_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
   @ApiServiceResponse(GroupWithMembersModel)
   update(
@@ -88,6 +101,7 @@ export class GroupController {
   }
 
   @Delete(':id')
+  @Audit(AUDIT_EVENT.GROUP_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Group deleted successfully' })
   remove(
