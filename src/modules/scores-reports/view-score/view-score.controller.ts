@@ -24,6 +24,7 @@ import { RequireMenuPermission } from '../../authentication/auth/decorators/requ
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { ExportViewScoreDto } from './dto/export-view-score.dto';
+import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
 import {
   ScoreExportModel,
@@ -31,7 +32,10 @@ import {
   ViewScoreSummaryModel,
   ViewScoresModel,
 } from './entity/view-score.model';
-import { ScoreReportModel } from './entity/score-report.model';
+import {
+  ScoreReportModel,
+  ViewScoreResultsModel,
+} from './entity/score-report.model';
 import { EXPORT_COLUMN_GROUPS, EXPORT_SHEETS } from './view-score-export-file';
 import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
 import { ListEvaluationSeriesDto } from '../../evaluation/evaluation-series/dto/list-evaluation-series.dto';
@@ -44,6 +48,8 @@ import {
   SERIES_EXPORT_COLUMNS,
 } from './series-export-file';
 import { ViewScoreService } from './view-score.service';
+import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
+import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('view-score')
 @ApiBearerAuth()
@@ -81,6 +87,32 @@ export class ViewScoreController {
     return this.viewScoreService.findList();
   }
 
+  /** รายงานของผู้ถูกประเมินรายการเดียว — หน้ารายละเอียดผลการประเมิน (ต้องอยู่ก่อน :targetId) */
+  @Get('report/:targetId')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(ScoreReportModel)
+  findReportOf(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findReportOf(targetId, actor);
+  }
+
+  /** ตารางผลการประเมินทีละหน้า ตามตัวกรอง/การเรียง — หน้า score/view-scores (ต้องอยู่ก่อน :targetId) */
+  @Get('results')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(ViewScoreResultsModel)
+  findResults(
+    @Query() query: ViewScoreResultsQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findResults(query, actor);
+  }
+
   /** ตัวเลขสรุป + ข้อมูลกราฟ ตามตัวกรองของตาราง — หน้า score/view-scores (ต้องอยู่ก่อน :targetId) */
   @Get('summary')
   @ApiBearerAuth()
@@ -106,6 +138,7 @@ export class ViewScoreController {
 
   /** ไฟล์ผลการประเมิน (.xlsx) ของแถวที่แสดงอยู่หลังกรอง — ปุ่ม "ส่งออก Excel" */
   @Post('export')
+  @Audit(AUDIT_EVENT.SCORE_EXPORTED)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
@@ -127,11 +160,16 @@ export class ViewScoreController {
     @CurrentUser() actor: AuthUser,
   ) {
     return new StreamableFile(
-      await this.viewScoreService.exportFile(dto.target_ids, actor, {
-        sheets: dto.sheets ?? [...EXPORT_SHEETS],
-        columns: dto.columns ?? [...EXPORT_COLUMN_GROUPS],
-        includeAnswers: dto.include_answers ?? true,
-      }),
+      await this.viewScoreService.exportFile(
+        dto.target_ids ??
+          (await this.viewScoreService.targetIdsFor(dto, actor)),
+        actor,
+        {
+          sheets: dto.sheets ?? [...EXPORT_SHEETS],
+          columns: dto.columns ?? [...EXPORT_COLUMN_GROUPS],
+          includeAnswers: dto.include_answers ?? true,
+        },
+      ),
     );
   }
 
@@ -151,6 +189,7 @@ export class ViewScoreController {
 
   /** ไฟล์คะแนนรายวงรอบของชุด (.xlsx) — ผู้ถูกประเมินและคอลัมน์ตามที่เลือก */
   @Post('series/:id/export')
+  @Audit(AUDIT_EVENT.SERIES_SCORE_EXPORTED)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)

@@ -34,9 +34,10 @@ export const SERIES_EXPORT_COLUMNS = [
 export type SeriesExportColumn = (typeof SERIES_EXPORT_COLUMNS)[number];
 
 const METHOD_LABEL: Record<string, string> = {
-  WEIGHTED: 'เฉลี่ยถ่วงน้ำหนัก (%)',
-  AVERAGE: 'เฉลี่ย (%)',
-  SUM: 'รวมคะแนนดิบ',
+  SUM: 'ผลรวมคะแนน',
+  AVERAGE: 'ค่าเฉลี่ยคะแนน (%)',
+  WEIGHTED_SUM: 'ผลรวมถ่วงน้ำหนัก',
+  WEIGHTED: 'ค่าเฉลี่ยถ่วงน้ำหนัก (%)',
 };
 
 /**
