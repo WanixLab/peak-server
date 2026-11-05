@@ -1,5 +1,4 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { nowLocal } from '../../../common/time.util';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
@@ -11,8 +10,10 @@ import {
 } from './entity/score-report.model';
 import { toReportAssignment } from './mapper/score-report.mapper';
 import {
-  scoreReportSelect,
-  semesterSelect,
+  ReportAssignmentFnRow,
+  ReportMatchFnRow,
+  ReportTargetFnRow,
+  scoreReportExtraSelect,
 } from './select/score-report.select';
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
 import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
@@ -62,24 +63,7 @@ export class ViewScoreService {
    */
   async findMine(actor: AuthUser): Promise<ServiceResponse<ScoreReportModel>> {
     const userId = actor.userId;
-    const assignments = await this.load(
-      {
-        assignment_targets: {
-          some: {
-            is_active: true,
-            OR: [
-              { students: { user_id: userId } },
-              {
-                groups: {
-                  group_members: { some: { user_id: userId, is_active: true } },
-                },
-              },
-            ],
-          },
-        },
-      },
-      true,
-    );
+    const assignments = await this.load({ targetUserId: userId }, true);
 
     const mine = assignments.flatMap((assignment) => {
       const targets = assignment.targets.filter(
@@ -118,16 +102,7 @@ export class ViewScoreService {
 
     const [assignments, created] = await Promise.all([
       this.load(
-        {
-          OR: [
-            { created_by: actor.username },
-            {
-              assignment_evaluators: {
-                some: { user_id: actor.userId, is_active: true },
-              },
-            },
-          ],
-        },
+        { evaluatorUserId: actor.userId, createdBy: actor.username },
         false,
       ),
       this.prisma.evaluation_assignments.findMany({
@@ -161,28 +136,55 @@ export class ViewScoreService {
   // helpers
   // ==========================================================================
 
+  /**
+   * รายงานของงานประเมินตามตัวกรอง — ใช้ function ใน DB:
+   * get_score_report_assignment_list / _target_list / _match_list
+   * ส่วนที่ function ไม่มี (วงรอบ, ช่องในแบบฟอร์ม, ผลสรุป, สมาชิกทีม) ดึงด้วย Prisma
+   */
   private async load(
-    where: Prisma.evaluation_assignmentsWhereInput,
+    filter: {
+      /** งานที่ผู้ใช้นี้เป็นเป้าหมาย (ตัวเอง หรือกลุ่มที่เป็นสมาชิก) */
+      targetUserId?: string;
+      /** งานที่ผู้ใช้นี้เป็นผู้ประเมิน — รวมกับ createdBy แบบ "หรือ" */
+      evaluatorUserId?: string;
+      /** งานที่ผู้ใช้นี้สร้าง (username) */
+      createdBy?: string;
+    },
     hideAnonymousEvaluators: boolean,
   ): Promise<ReportAssignmentModel[]> {
-    const [rows, semesters] = await Promise.all([
+    const rows = await this.prisma.$queryRaw<ReportAssignmentFnRow[]>`
+      SELECT * FROM get_score_report_assignment_list(
+        filter_target_user_id    => ${filter.targetUserId ?? null}::uuid,
+        filter_evaluator_user_id => ${filter.evaluatorUserId ?? null}::uuid,
+        filter_created_by        => ${filter.createdBy ?? null}::varchar
+      )`;
+    if (!rows.length) return [];
+
+    const ids = rows.map((row) => row.id);
+    const [targets, matches, extras] = await Promise.all([
+      this.prisma.$queryRaw<ReportTargetFnRow[]>`
+        SELECT * FROM get_score_report_target_list(${ids}::uuid[])`,
+      this.prisma.$queryRaw<ReportMatchFnRow[]>`
+        SELECT * FROM get_score_report_match_list(${ids}::uuid[])`,
       this.prisma.evaluation_assignments.findMany({
-        where: {
-          is_active: true,
-          courses: { is_active: true },
-          ...where,
-        },
-        orderBy: [{ due_at: 'desc' }, { created_at: 'desc' }],
-        select: scoreReportSelect,
-      }),
-      this.prisma.semesters.findMany({
-        where: { is_active: true, academic_years: { is_active: true } },
-        orderBy: { start_date: 'asc' },
-        select: semesterSelect,
+        where: { id: { in: ids } },
+        select: scoreReportExtraSelect,
       }),
     ]);
-    return rows.map((row) =>
-      toReportAssignment(row, { hideAnonymousEvaluators, semesters }),
+
+    const extraOf = new Map(extras.map((extra) => [extra.id, extra]));
+    const targetsOf = groupBy(targets, (t) => t.assignment_id);
+    const matchesOf = groupBy(matches, (m) => m.assignment_id);
+    return rows.map((assignment) =>
+      toReportAssignment(
+        {
+          assignment,
+          extra: extraOf.get(assignment.id),
+          targets: targetsOf.get(assignment.id) ?? [],
+          matches: matchesOf.get(assignment.id) ?? [],
+        },
+        hideAnonymousEvaluators,
+      ),
     );
   }
 
@@ -555,4 +557,16 @@ function sortKeyOf(
     default:
       return (item) => item.result?.score_percent ?? null;
   }
+}
+
+/** จัดกลุ่มแถวตาม key โดยคงลำดับเดิม */
+function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const list = map.get(key);
+    if (list) list.push(row);
+    else map.set(key, [row]);
+  }
+  return map;
 }

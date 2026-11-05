@@ -60,3 +60,26 @@ export const studentSelect = {
 export type StudentRow = Prisma.studentsGetPayload<{
   select: typeof studentSelect;
 }>;
+
+/** 1 แถวจาก get_student_detail() / get_student_list() ใน DB */
+export interface StudentFnRow {
+  id: string;
+  user_id: string;
+  department_id: string;
+  department_code: string;
+  department_name: string;
+  status_id: string;
+  status_code: string;
+  status_name: string;
+  student_code: string;
+  name: string;
+  admission_year: number;
+  is_active: boolean;
+  users: StudentRow['users'];
+  created_by: string;
+  created_at: Date | null;
+  updated_by: string | null;
+  updated_at: Date | null;
+  /** มีเฉพาะ get_student_list() — จำนวนทั้งหมดตามตัวกรอง */
+  total_count?: bigint;
+}

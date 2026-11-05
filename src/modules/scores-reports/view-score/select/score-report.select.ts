@@ -1,21 +1,99 @@
 import { Prisma } from '@prisma/client';
 
-/**
- * งานประเมินพร้อมทุกอย่างที่หน้ารายงานคะแนนใช้:
- * วิชา/คณะ, ช่องในแบบฟอร์ม, เป้าหมาย, คู่ผู้ประเมิน–เป้าหมาย + คำตอบล่าสุด, ผลสรุป
- */
-export const scoreReportSelect = {
+// ข้อมูลหลักของรายงานคะแนนมาจาก function ใน DB:
+//   get_score_report_assignment_list() — งานประเมิน + วิชา/สาขา/คณะ + เทอม + สถานะ
+//   get_score_report_target_list()     — เป้าหมายของแต่ละงาน
+//   get_score_report_match_list()      — คู่ผู้ประเมิน–เป้าหมาย + คำตอบล่าสุด
+// ส่วนที่ function ไม่มี ดึงด้วย Prisma (scoreReportExtraSelect)
+
+/** 1 แถวจาก get_score_report_assignment_list() */
+export interface ReportAssignmentFnRow {
+  id: string;
+  title: string;
+  description: string | null;
+  evaluation_type: string;
+  status_code: string;
+  start_at: Date;
+  due_at: Date;
+  is_anonymous: boolean;
+  can_resubmit: boolean;
+  max_attempts: number;
+  form_version_id: string;
+  has_scoring: boolean;
+  course_id: string;
+  course_code: string;
+  course_name: string;
+  course_status_id: string;
+  assessment_type: string;
+  department_id: string;
+  department_code: string;
+  department_name: string;
+  faculty_id: string;
+  faculty_code: string;
+  faculty_name: string;
+  academic_year: number | null;
+  semester_name: string | null;
+  is_term_estimated: boolean | null;
+  created_by: string;
+  created_at: Date | null;
+}
+
+/** 1 แถวจาก get_score_report_target_list() */
+export interface ReportTargetFnRow {
+  id: string;
+  assignment_id: string;
+  target_type: string;
+  student_id: string | null;
+  group_id: string | null;
+  entity_id: string;
+  name: string;
+  code: string;
+  user_id: string | null;
+  member_user_ids: string[];
+}
+
+/** คำตอบดิบ 1 ข้อใน answers (jsonb) ของ get_score_report_match_list() */
+export interface ReportAnswerFnRow {
+  field_id: string;
+  option_id: string | null;
+  value_text: string | null;
+  value_number: number | string | null;
+  value_boolean: boolean | null;
+  /** 'YYYY-MM-DD' */
+  value_date: string | null;
+  /** ISO 8601 */
+  value_datetime: string | null;
+  option_ids: string[];
+}
+
+/** 1 แถวจาก get_score_report_match_list() */
+export interface ReportMatchFnRow {
+  id: string;
+  assignment_id: string;
+  assignment_evaluator_id: string;
+  assignment_target_id: string;
+  evaluator_user_id: string;
+  evaluator_username: string;
+  evaluator_name: string;
+  evaluator_profile_url: string | null;
+  task_id: string | null;
+  task_status_code: string;
+  task_started_at: Date | null;
+  task_completed_at: Date | null;
+  response_id: string | null;
+  attempt_no: number | null;
+  response_started_at: Date | null;
+  submitted_at: Date | null;
+  total_score: Prisma.Decimal | null;
+  max_score: Prisma.Decimal | null;
+  score_percent: Prisma.Decimal | null;
+  is_passed: boolean | null;
+  answers: ReportAnswerFnRow[] | null;
+}
+
+/** ส่วนที่ function ใน DB ไม่มี: วงรอบ, ช่องในแบบฟอร์ม, ผลสรุป, รายชื่อสมาชิกทีม */
+export const scoreReportExtraSelect = {
   id: true,
-  title: true,
-  description: true,
-  evaluation_type: true,
-  start_at: true,
-  due_at: true,
-  is_anonymous: true,
-  can_resubmit: true,
-  max_attempts: true,
-  form_version_id: true,
-  course_id: true,
   // วงรอบ (ถ้างานนี้อยู่ในชุดวงรอบ) — การ์ดความคืบหน้ารายวงรอบหน้า score/my-scores
   round_no: true,
   weight: true,
@@ -29,35 +107,8 @@ export const scoreReportSelect = {
       is_active: true,
     },
   },
-  courses: {
-    select: {
-      id: true,
-      status_id: true,
-      department_id: true,
-      course_code: true,
-      name: true,
-      assessment_type: true,
-      departments: {
-        select: {
-          id: true,
-          faculty_id: true,
-          code: true,
-          name: true,
-          faculties: { select: { id: true, code: true, name: true } },
-        },
-      },
-    },
-  },
   form_versions: {
     select: {
-      rubrics: {
-        where: {
-          is_active: true,
-          rubric_criteria: { some: { is_active: true } },
-        },
-        select: { id: true },
-        take: 1,
-      },
       form_sections: {
         where: { is_active: true },
         orderBy: { sort_order: 'asc' },
@@ -81,20 +132,11 @@ export const scoreReportSelect = {
     },
   },
   assignment_targets: {
-    where: { is_active: true },
-    orderBy: { created_at: 'asc' },
+    where: { is_active: true, group_id: { not: null } },
     select: {
       id: true,
-      assignment_id: true,
-      target_type: true,
-      student_id: true,
-      group_id: true,
-      students: {
-        select: { student_code: true, name: true, user_id: true },
-      },
       groups: {
         select: {
-          name: true,
           group_members: {
             where: { is_active: true },
             orderBy: { created_at: 'asc' },
@@ -107,71 +149,6 @@ export const scoreReportSelect = {
                 select: {
                   name: true,
                   students: { select: { student_code: true, is_active: true } },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  },
-  assignment_matches: {
-    where: {
-      is_active: true,
-      assignment_evaluators: { is_active: true },
-      assignment_targets: { is_active: true },
-    },
-    orderBy: { created_at: 'asc' },
-    select: {
-      id: true,
-      assignment_id: true,
-      assignment_evaluator_id: true,
-      assignment_target_id: true,
-      assignment_evaluators: {
-        select: {
-          id: true,
-          assignment_id: true,
-          user_id: true,
-          users: {
-            select: { id: true, username: true, name: true, profile_url: true },
-          },
-        },
-      },
-      evaluation_tasks: {
-        select: {
-          id: true,
-          is_active: true,
-          assignment_match_id: true,
-          started_at: true,
-          completed_at: true,
-          evaluation_responses: {
-            where: { is_active: true, submitted_at: { not: null } },
-            orderBy: { attempt_no: 'desc' },
-            take: 1,
-            select: {
-              id: true,
-              evaluation_task_id: true,
-              attempt_no: true,
-              started_at: true,
-              submitted_at: true,
-              total_score: true,
-              max_score: true,
-              score_percent: true,
-              is_passed: true,
-              evaluation_response_values: {
-                where: { is_active: true },
-                select: {
-                  field_id: true,
-                  option_id: true,
-                  value_text: true,
-                  value_number: true,
-                  value_boolean: true,
-                  value_date: true,
-                  value_datetime: true,
-                  evaluation_response_options: {
-                    where: { is_active: true },
-                    select: { option_id: true },
-                  },
                 },
               },
             },
@@ -196,18 +173,6 @@ export const scoreReportSelect = {
   },
 } satisfies Prisma.evaluation_assignmentsSelect;
 
-export type ScoreReportRow = Prisma.evaluation_assignmentsGetPayload<{
-  select: typeof scoreReportSelect;
-}>;
-
-/** ภาคการศึกษาที่ใช้ติดป้ายให้งานประเมินตามวันเริ่ม */
-export const semesterSelect = {
-  name: true,
-  start_date: true,
-  end_date: true,
-  academic_years: { select: { year: true } },
-} satisfies Prisma.semestersSelect;
-
-export type SemesterRow = Prisma.semestersGetPayload<{
-  select: typeof semesterSelect;
+export type ScoreReportExtraRow = Prisma.evaluation_assignmentsGetPayload<{
+  select: typeof scoreReportExtraSelect;
 }>;

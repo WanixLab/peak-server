@@ -64,3 +64,36 @@ export const groupCourseMemberSelect = {
 export type GroupCourseMemberRow = Prisma.group_membersGetPayload<{
   select: typeof groupCourseMemberSelect;
 }>;
+
+/** สมาชิก 1 คนใน members (jsonb) ของ get_group_list_by_course() / get_group_member_detail() — ไม่มี profile_url */
+type GroupFnMember = Omit<GroupCourseMemberRow, 'users'> & {
+  users: Omit<GroupCourseMemberRow['users'], 'profile_url'>;
+};
+
+/** 1 แถวจาก get_group_list_by_course() / get_group_member_detail() ใน DB */
+export interface GroupFnRow extends GroupRow {
+  members: GroupFnMember[];
+}
+
+/** 1 แถวจาก get_group_member_list() ใน DB */
+export interface GroupMemberFnRow {
+  id: string;
+  group_id: string;
+  course_id: string;
+  course_code: string;
+  course_name: string;
+  position: string | null;
+  is_active: boolean;
+  user_id: string;
+  username: string;
+  user_name: string;
+  user_email: string;
+  user_type_id: string;
+  user_type_code: string;
+  user_type_name: string;
+  created_by: string;
+  created_at: Date | null;
+  updated_by: string | null;
+  updated_at: Date | null;
+  total_count: bigint;
+}
