@@ -29,13 +29,14 @@ import {
   PagedGroupModel,
 } from './entity/group.model';
 import {
-  toGroupMemberModel,
+  ProfileUrlMap,
+  toGroupMemberModelFromFn,
   toGroupModel,
-  toGroupWithMembersModel,
+  toGroupWithMembersModelFromFn,
 } from './mapper/group.mapper';
 import {
-  groupCourseMemberSelect,
-  groupMemberSelect,
+  GroupFnRow,
+  GroupMemberFnRow,
   groupSelect,
 } from './select/group.select';
 import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
@@ -90,71 +91,59 @@ export class GroupService {
     );
   }
 
-  /** สมาชิกของกลุ่มในรายวิชาหนึ่ง — ต้องระบุ course_id เสมอ (ดู ListGroupMembersDto) */
+  /**
+   * สมาชิกของกลุ่มในรายวิชาหนึ่ง — ต้องระบุ course_id เสมอ (ดู ListGroupMembersDto)
+   * ใช้ get_group_member_list() ใน DB
+   */
   async findMembers(
     id: string,
     query: ListGroupMembersDto,
   ): Promise<ServiceResponse<PagedGroupMemberModel>> {
     await this.ensureExists(id);
 
-    const where: Prisma.group_membersWhereInput = {
-      group_id: id,
-      course_id: query.course_id,
-      is_active: true,
-    };
-    if (query.keyword) {
-      where.users = {
-        OR: [
-          { username: { contains: query.keyword, mode: 'insensitive' } },
-          { name: { contains: query.keyword, mode: 'insensitive' } },
-        ],
-      };
+    const filters = Prisma.sql`
+      ${id}::uuid,
+      ${query.course_id}::uuid,
+      search_keyword => ${query.keyword ?? null}::text`;
+    const rows = await this.prisma.$queryRaw<GroupMemberFnRow[]>`
+      SELECT * FROM get_group_member_list(
+        ${filters},
+        page_index => ${query.page}::int,
+        page_size  => ${query.page_size}::int
+      )`;
+    let total_count = Number(rows[0]?.total_count ?? 0);
+    if (!rows.length && query.page > 0) {
+      // เลยหน้าสุดท้าย: ยังต้องตอบจำนวนจริงกลับไป
+      const [first] = await this.prisma.$queryRaw<{ total_count: bigint }[]>`
+        SELECT total_count FROM get_group_member_list(${filters}, page_size => 1)`;
+      total_count = Number(first?.total_count ?? 0);
     }
-
-    const [rows, total_count] = await Promise.all([
-      this.prisma.group_members.findMany({
-        where,
-        select: groupMemberSelect,
-        orderBy: { created_at: 'desc' },
-        skip: query.page * query.page_size,
-        take: query.page_size,
-      }),
-      this.prisma.group_members.count({ where }),
-    ]);
+    const profileUrls = await this.profileUrlsOf(rows.map((r) => r.user_id));
 
     return ServiceResponse.ok(
-      { items: rows.map(toGroupMemberModel), total_count },
+      {
+        items: rows.map((row) => toGroupMemberModelFromFn(row, profileUrls)),
+        total_count,
+      },
       'Group members retrieved successfully',
     );
   }
 
-  /** กลุ่มที่มีสมาชิก active ในรายวิชานี้ พร้อมสมาชิก (ไม่แบ่งหน้า) เรียงตามวันที่สร้าง */
+  /**
+   * กลุ่มที่มีสมาชิก active ในรายวิชานี้ พร้อมสมาชิก (ไม่แบ่งหน้า) เรียงตามวันที่สร้าง
+   * ใช้ get_group_list_by_course() ใน DB (ไม่นับสมาชิกที่บัญชีถูกลบแล้ว)
+   */
   async findByCourse(
     courseId: string,
   ): Promise<ServiceResponse<GroupWithMembersModel[]>> {
     const course = await this.getCourseRef(courseId);
-    // สมาชิกที่บัญชีถูกลบแล้วไม่นับ (กันข้อมูลเก่าก่อนมีการลบต่อเนื่อง)
-    const memberWhere = {
-      course_id: courseId,
-      is_active: true,
-      users: { is_active: true },
-    };
-    const rows = await this.prisma.groups.findMany({
-      where: { is_active: true, group_members: { some: memberWhere } },
-      select: {
-        ...groupSelect,
-        group_members: {
-          where: memberWhere,
-          select: groupCourseMemberSelect,
-          orderBy: { created_at: 'asc' },
-        },
-      },
-      orderBy: { created_at: 'asc' },
-    });
+    const rows = await this.prisma.$queryRaw<GroupFnRow[]>`
+      SELECT * FROM get_group_list_by_course(${courseId}::uuid)`;
+    const profileUrls = await this.profileUrlsOfGroups(rows);
 
     return ServiceResponse.ok(
-      rows.map(({ group_members, ...group }) =>
-        toGroupWithMembersModel(group, course, group_members),
+      rows.map((row) =>
+        toGroupWithMembersModelFromFn(row, course, profileUrls),
       ),
       'Groups retrieved successfully',
     );
@@ -198,45 +187,26 @@ export class GroupService {
         FROM (SELECT count(*) AS size ${scope} GROUP BY gm.group_id, gm.course_id) sizes`,
     ]);
 
-    // รายละเอียดของคู่ในหน้านี้ — ดึงตามรายวิชา (หน้าหนึ่งมีไม่กี่วิชา)
-    const items: GroupWithMembersModel[] = [];
-    for (const courseId of [...new Set(pairs.map((pair) => pair.course_id))]) {
-      const course = await this.getCourseRef(courseId);
-      const memberWhere = {
-        course_id: courseId,
-        is_active: true,
-        users: { is_active: true },
-      };
-      const groupIds = pairs
-        .filter((pair) => pair.course_id === courseId)
-        .map((pair) => pair.group_id);
-      const rows = await this.prisma.groups.findMany({
-        where: { id: { in: groupIds } },
-        select: {
-          ...groupSelect,
-          group_members: {
-            where: memberWhere,
-            select: groupCourseMemberSelect,
-            orderBy: { created_at: 'asc' },
-          },
-        },
-      });
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      for (const groupId of groupIds) {
-        const row = byId.get(groupId);
-        if (!row) continue;
-        const { group_members, ...group } = row;
-        items.push(toGroupWithMembersModel(group, course, group_members));
-      }
-    }
-    // คงลำดับเดียวกับ SQL
-    const order = new Map(
-      pairs.map((pair, index) => [`${pair.group_id}|${pair.course_id}`, index]),
+    // รายละเอียดของคู่ในหน้านี้ — get_group_member_detail() ใน DB ทีละคู่ (คงลำดับเดียวกับ SQL)
+    const courseIds = [...new Set(pairs.map((pair) => pair.course_id))];
+    const [courses, details] = await Promise.all([
+      Promise.all(courseIds.map((courseId) => this.getCourseRef(courseId))),
+      Promise.all(
+        pairs.map(async (pair) => {
+          const [row] = await this.prisma.$queryRaw<GroupFnRow[]>`
+            SELECT * FROM get_group_member_detail(
+              ${pair.group_id}::uuid, ${pair.course_id}::uuid)`;
+          return row ? { row, courseId: pair.course_id } : null;
+        }),
+      ),
+    ]);
+    const courseOf = new Map(courses.map((course) => [course.id, course]));
+    const found = details.filter((detail) => detail !== null);
+    const profileUrls = await this.profileUrlsOfGroups(
+      found.map((detail) => detail.row),
     );
-    items.sort(
-      (a, b) =>
-        (order.get(`${a.id}|${a.course.id}`) ?? 0) -
-        (order.get(`${b.id}|${b.course.id}`) ?? 0),
+    const items = found.map(({ row, courseId }) =>
+      toGroupWithMembersModelFromFn(row, courseOf.get(courseId)!, profileUrls),
     );
 
     return ServiceResponse.ok(
@@ -307,8 +277,6 @@ export class GroupService {
     const members = input.members
       ? await this.resolveMembers(input.members)
       : undefined;
-    if (members) {
-    }
 
     const before = await this.prisma.groups.findUnique({ where: { id } });
     const beforeMembers = members
@@ -437,30 +405,37 @@ export class GroupService {
     };
   }
 
+  /** กลุ่มพร้อมสมาชิกในรายวิชาหนึ่ง — ใช้ get_group_member_detail() ใน DB */
   private async getWithMembers(
     id: string,
     course: GroupMemberRefModel,
   ): Promise<GroupWithMembersModel> {
-    const row = await this.prisma.groups.findUnique({
-      where: { id },
-      select: {
-        ...groupSelect,
-        group_members: {
-          where: {
-            course_id: course.id,
-            is_active: true,
-            users: { is_active: true },
-          },
-          select: groupCourseMemberSelect,
-          orderBy: { created_at: 'asc' },
-        },
-      },
-    });
+    const [row] = await this.prisma.$queryRaw<GroupFnRow[]>`
+      SELECT * FROM get_group_member_detail(${id}::uuid, ${course.id}::uuid)`;
     if (!row) {
       throw new NotFoundException('Group not found');
     }
-    const { group_members, ...group } = row;
-    return toGroupWithMembersModel(group, course, group_members);
+    return toGroupWithMembersModelFromFn(
+      row,
+      course,
+      await this.profileUrlsOfGroups([row]),
+    );
+  }
+
+  /** profile_url ของสมาชิกทุกคนในกลุ่มเหล่านี้ (function ใน DB ไม่ได้ส่งมา) */
+  private profileUrlsOfGroups(rows: GroupFnRow[]): Promise<ProfileUrlMap> {
+    return this.profileUrlsOf(
+      rows.flatMap((row) => row.members.map((member) => member.users.id)),
+    );
+  }
+
+  private async profileUrlsOf(userIds: string[]): Promise<ProfileUrlMap> {
+    if (!userIds.length) return new Map();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(userIds)] } },
+      select: { id: true, profile_url: true },
+    });
+    return new Map(users.map((user) => [user.id, user.profile_url]));
   }
 
   private async getCourseRef(courseId: string): Promise<GroupMemberRefModel> {
