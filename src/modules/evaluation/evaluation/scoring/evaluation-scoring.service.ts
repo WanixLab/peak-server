@@ -7,6 +7,7 @@ import {
   totalOf,
   weightedScoreOf,
 } from './score-formula';
+import { ConditionAnswer, inactiveFieldIds } from './field-conditions';
 
 type Tx = Prisma.TransactionClient;
 type Decimal = Prisma.Decimal;
@@ -25,6 +26,7 @@ const criterionSelect = {
   rubrics: {
     select: {
       id: true,
+      form_version_id: true,
       formula_type: true,
       scoring_mode: true,
       pass_threshold: true,
@@ -50,10 +52,23 @@ const valueSelect = {
   field_id: true,
   value_text: true,
   value_number: true,
-  form_field_options: { select: { score: true } },
+  value_boolean: true,
+  form_field_options: { select: { score: true, value: true } },
   evaluation_response_options: {
     where: { is_active: true },
-    select: { form_field_options: { select: { score: true } } },
+    select: { form_field_options: { select: { score: true, value: true } } },
+  },
+  // ตัวเลือกทั้งหมดของช่อง — ใช้หาคะแนนเมื่อ client ส่งคำตอบมาเป็นค่า ไม่ใช่ตัวเลือก
+  // (ใช่/ไม่ใช่ ส่งเป็น value_boolean, มาตรวัดส่งเป็น value_text = value ของตัวเลือก)
+  form_fields: {
+    select: {
+      field_type: true,
+      form_field_options: {
+        where: { is_active: true },
+        orderBy: { sort_order: 'asc' },
+        select: { value: true, score: true },
+      },
+    },
   },
 } satisfies Prisma.evaluation_response_valuesSelect;
 
@@ -92,6 +107,7 @@ export class EvaluationScoringService {
    *  - FIELD: คะแนนจากคำตอบของ field ที่ผูกไว้ ไม่เกินคะแนนเต็มของ field
    *  - LEVEL: คะแนนของระดับที่ผู้ประเมินเลือก
    *  - ข้อที่ไม่ได้ตอบ / ไม่ได้เลือกระดับ นับเป็น 0 คะแนนเต็มจึงเท่ากันทุกคน
+   *  - FIELD ที่ช่องถูกซ่อน / ปิดการกรอกด้วยเงื่อนไขของฟอร์ม ไม่นับทั้งคะแนนและคะแนนเต็ม
    */
   async scoreResponse(
     tx: Tx,
@@ -110,6 +126,13 @@ export class EvaluationScoringService {
     });
     const valueOf = new Map(values.map((v) => [v.field_id, v]));
     const levelOf = await this.levelPicksOf(tx, responseId, criteria, options);
+    const inactive = criteria[0]
+      ? await this.inactiveFieldsOf(
+          tx,
+          criteria[0].rubrics.form_version_id,
+          values,
+        )
+      : new Set<string>();
 
     const scores = criteria.flatMap((criterion) => {
       const max = this.maxScoreOf(criterion);
@@ -121,7 +144,9 @@ export class EvaluationScoringService {
         raw = level?.score ?? new Decimal(0);
         levelId = level?.id ?? null;
       } else {
-        if (!criterion.field_id) return [];
+        if (!criterion.field_id || inactive.has(criterion.field_id)) {
+          return [];
+        }
         const value = valueOf.get(criterion.field_id);
         // checkbox รวมคะแนนหลายตัวเลือก -> ไม่ให้เกินคะแนนเต็ม ร้อยละจึงไม่เกิน 100
         raw = Decimal.min(
@@ -578,11 +603,21 @@ export class EvaluationScoringService {
     return levelOf;
   }
 
-  /**
-   * คะแนนดิบจากคำตอบ: ผลรวม score ของตัวเลือกที่เลือก -> value_number -> value_text ที่เป็นตัวเลข
-   * (rating / scale ฝั่ง client ส่งมาเป็น value_text เช่น "3")
-   */
+  /** คะแนนดิบจากคำตอบ (ดู answerScoreOf) ไม่ต่ำกว่า 0 */
   private rawScoreOf(value: ValueRow): Decimal | null {
+    const raw = this.answerScoreOf(value);
+    // ค่าติดลบ (เช่น ยิง API ตรง) นับเป็น 0 — ส่วนที่เกินคะแนนเต็มตัดที่ scoreResponse
+    return raw && Decimal.max(raw, 0);
+  }
+
+  /**
+   * คะแนนจากคำตอบ ตามลำดับ:
+   *  1) ตัวเลือกที่เลือก (radio / dropdown / checkbox) -> ผลรวม score
+   *  2) ใช่ / ไม่ใช่ -> score ของตัวเลือกแรก (ใช่) หรือตัวเลือกที่สอง (ไม่ใช่)
+   *  3) ช่องแบบตัวเลือกที่ส่งค่ามาเป็นข้อความ (rating / likert / emoji) -> score ของตัวเลือกที่ value ตรงกัน
+   *  4) ตัวเลข (number) / ข้อความที่เป็นตัวเลข (star_rating / linear_scale)
+   */
+  private answerScoreOf(value: ValueRow): Decimal | null {
     const optionScores = value.evaluation_response_options
       .map((o) => o.form_field_options.score)
       .filter((s): s is Decimal => s != null);
@@ -592,8 +627,19 @@ export class EvaluationScoringService {
     if (value.form_field_options?.score != null) {
       return value.form_field_options.score;
     }
-    if (value.value_number != null) return value.value_number;
+
+    const options = value.form_fields.form_field_options;
+    if (value.value_boolean != null && options.length) {
+      const picked = options[value.value_boolean ? 0 : 1];
+      return picked?.score ?? null;
+    }
     const text = value.value_text?.trim();
+    if (text && options.length) {
+      const picked = options.find((o) => (o.value ?? '').trim() === text);
+      if (picked) return picked.score;
+    }
+
+    if (value.value_number != null) return value.value_number;
     if (text && NUMERIC_TEXT.test(text)) return new Decimal(text);
     return null;
   }
@@ -614,5 +660,60 @@ export class EvaluationScoringService {
     return values
       .reduce((acc, v) => acc.plus(v), new Decimal(0))
       .div(values.length);
+  }
+
+  /** ช่องที่ถูกซ่อน / ปิดการกรอก ตามเงื่อนไขของฟอร์มกับคำตอบชุดนี้ */
+  private async inactiveFieldsOf(
+    tx: Tx,
+    formVersionId: string,
+    values: ValueRow[],
+  ): Promise<Set<string>> {
+    const inForm = {
+      is_active: true,
+      form_sections: { form_version_id: formVersionId, is_active: true },
+    };
+    const [fields, rules] = await Promise.all([
+      tx.form_fields.findMany({
+        where: inForm,
+        select: { id: true, field_type: true, is_read_only: true },
+      }),
+      tx.form_field_conditions.findMany({
+        where: {
+          is_active: true,
+          form_fields_form_field_conditions_target_field_idToform_fields:
+            inForm,
+        },
+        orderBy: { sort_order: 'asc' },
+        select: {
+          source_field_id: true,
+          target_field_id: true,
+          operator: true,
+          compare_value: true,
+          action_type: true,
+        },
+      }),
+    ]);
+    const readOnly = fields.some((f) => f.is_read_only);
+    if (!rules.length && !readOnly) return new Set();
+    const typeOf = new Map(fields.map((f) => [f.id, f.field_type]));
+    const answers = new Map<string, ConditionAnswer>(
+      values.map((v) => [v.field_id, this.answerOf(v, typeOf.get(v.field_id))]),
+    );
+    return inactiveFieldIds(fields, rules, answers);
+  }
+
+  /** คำตอบในรูปแบบเดียวกับที่ client ใช้เทียบเงื่อนไข (ตัวเลือก = value ของตัวเลือก) */
+  private answerOf(value: ValueRow, fieldType?: string): ConditionAnswer {
+    const picked = value.evaluation_response_options.length
+      ? value.evaluation_response_options.map(
+          (o) => o.form_field_options.value ?? '',
+        )
+      : value.form_field_options
+        ? [value.form_field_options.value ?? '']
+        : null;
+    if (picked) return fieldType === 'checkbox' ? picked : picked[0];
+    if (value.value_boolean != null) return value.value_boolean;
+    if (value.value_number != null) return Number(value.value_number);
+    return value.value_text ?? undefined;
   }
 }
