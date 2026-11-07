@@ -194,7 +194,7 @@ export class MyEvaluationsModel {
     type: 'array',
     items: { type: 'object' },
     description:
-      'schema ของแต่ละ form version ที่งานใช้ (รูปแบบเดียวกับ GET /form-builder/versions/:id) + forms.description',
+      'schema ของแต่ละ form version ที่งานใช้ — โครงเดียวกับ GET /form-builder/versions/:id แต่มีเฉพาะส่วนที่ใช้สร้างฟอร์ม (ไม่มีคอลัมน์ audit) และ rubrics มีเฉพาะฟอร์มของงานแบบเลือกระดับ',
   })
   form_versions!: object[];
 }
