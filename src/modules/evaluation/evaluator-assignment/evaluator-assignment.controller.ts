@@ -31,6 +31,7 @@ import {
   EvaluatorAssignmentModel,
 } from './entity/evaluator-assignment.model';
 import { EvaluatorAssignmentService } from './evaluator-assignment.service';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
 
@@ -41,14 +42,23 @@ import { AUDIT_EVENT } from '../../../constants';
 export class EvaluatorAssignmentController {
   constructor(
     private readonly evaluatorAssignmentService: EvaluatorAssignmentService,
+    private readonly access: AccessScopeService,
   ) {}
 
   /** รายการการมอบหมาย สำหรับหน้า evaluation/assignment */
   @Get()
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
   @ApiPaginatedResponse(EvaluatorAssignmentModel)
-  findAll(@Query() query: ListEvaluatorAssignmentsDto) {
-    return this.evaluatorAssignmentService.findAll(query);
+  async findAll(
+    @Query() query: ListEvaluatorAssignmentsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    // เห็นเฉพาะงานในขอบเขต (ผู้ดูแลระบบ = ทุกงาน)
+    const scope = await this.access.scopeOf(actor);
+    return this.evaluatorAssignmentService.findAll(
+      query,
+      this.access.assignmentWhere(scope),
+    );
   }
 
   /** แบบฟอร์ม (เวอร์ชันเผยแพร่ล่าสุด) + เกณฑ์ให้คะแนน สำหรับขั้นที่ 1 */
@@ -63,21 +73,33 @@ export class EvaluatorAssignmentController {
   @Get('candidates')
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
   @ApiServiceResponse(AssignmentCandidatesModel)
-  findCandidates(@Query() query: ListAssignmentCandidatesDto) {
+  async findCandidates(
+    @Query() query: ListAssignmentCandidatesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertCourse(query.course_id, actor);
     return this.evaluatorAssignmentService.findCandidates(query);
   }
 
   @Get(':id')
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
   @ApiServiceResponse(EvaluatorAssignmentModel)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertAssignment(id, actor);
     return this.evaluatorAssignmentService.findOne(id);
   }
 
   @Get(':id/results')
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
   @ApiServiceResponse(AssignmentResultRowModel, { isArray: true })
-  findResults(@Param('id', ParseUUIDPipe) id: string) {
+  async findResults(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertAssignment(id, actor);
     return this.evaluatorAssignmentService.findResults(id);
   }
 
@@ -85,10 +107,11 @@ export class EvaluatorAssignmentController {
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(CreatedEvaluatorAssignmentModel)
-  create(
+  async create(
     @Body() dto: CreateEvaluatorAssignmentDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertCourse(dto.course_id, actor);
     return this.evaluatorAssignmentService.create(dto, actor);
   }
 
@@ -96,11 +119,13 @@ export class EvaluatorAssignmentController {
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluatorAssignmentModel)
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEvaluatorAssignmentDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertAssignment(id, actor);
+    await this.access.assertCourse(dto.course_id, actor);
     return this.evaluatorAssignmentService.update(id, dto, actor);
   }
 
@@ -108,10 +133,11 @@ export class EvaluatorAssignmentController {
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Evaluation assignment deleted successfully' })
-  remove(
+  async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertAssignment(id, actor);
     return this.evaluatorAssignmentService.remove(id, actor);
   }
 }

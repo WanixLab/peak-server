@@ -83,8 +83,8 @@ export class ViewScoreController {
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(ViewScoresModel)
-  findList() {
-    return this.viewScoreService.findList();
+  findList(@CurrentUser() actor: AuthUser) {
+    return this.viewScoreService.findList(actor);
   }
 
   /** รายงานของผู้ถูกประเมินรายการเดียว — หน้ารายละเอียดผลการประเมิน (ต้องอยู่ก่อน :targetId) */
@@ -132,8 +132,8 @@ export class ViewScoreController {
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.SCORE_EXPORT, MENU_ACTION.VIEW)
   @ApiServiceResponse(ScoreExportModel)
-  findExport() {
-    return this.viewScoreService.findExport();
+  findExport(@CurrentUser() actor: AuthUser) {
+    return this.viewScoreService.findExport(actor);
   }
 
   /** ไฟล์ผลการประเมิน (.xlsx) ของแถวที่แสดงอยู่หลังกรอง — ปุ่ม "ส่งออก Excel" */
@@ -237,7 +237,10 @@ export class ViewScoreController {
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(ViewScoreDetailModel)
-  findDetail(@Param('targetId', ParseUUIDPipe) targetId: string) {
-    return this.viewScoreService.findDetail(targetId);
+  findDetail(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findDetail(targetId, actor);
   }
 }

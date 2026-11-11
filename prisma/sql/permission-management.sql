@@ -348,3 +348,11 @@ LANGUAGE sql STABLE AS $$
   WHERE gu.user_id = target_user_id AND gu.is_active
   ORDER BY gu.created_at, g.id
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Full-access group: members see every department's data (data scope bypass).
+-- Safe to re-run; only sets the flag on the Super Administrator group.
+-- ---------------------------------------------------------------------------
+UPDATE group_permissions
+SET is_full_access = true
+WHERE is_active AND name = 'ผู้ดูแลระบบสูงสุด (Super Administrator)' AND NOT is_full_access;

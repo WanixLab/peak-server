@@ -29,6 +29,7 @@ import {
   EvaluationSeriesModel,
   SeriesTargetScoreModel,
 } from './entity/evaluation-series.model';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { EvaluationSeriesService } from './evaluation-series.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
@@ -39,7 +40,10 @@ import { AUDIT_EVENT } from '../../../constants';
 @UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('evaluation-series')
 export class EvaluationSeriesController {
-  constructor(private readonly seriesService: EvaluationSeriesService) {}
+  constructor(
+    private readonly seriesService: EvaluationSeriesService,
+    private readonly access: AccessScopeService,
+  ) {}
 
   @Get()
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
@@ -51,7 +55,11 @@ export class EvaluationSeriesController {
   @Get(':id')
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
   @ApiServiceResponse(EvaluationSeriesDetailModel)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertSeries(id, actor);
     return this.seriesService.findOne(id);
   }
 
@@ -59,7 +67,11 @@ export class EvaluationSeriesController {
   @Get(':id/scores')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(SeriesTargetScoreModel, { isArray: true })
-  findScores(@Param('id', ParseUUIDPipe) id: string) {
+  async findScores(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertSeries(id, actor);
     return this.seriesService.findScores(id);
   }
 
@@ -67,10 +79,12 @@ export class EvaluationSeriesController {
   @Get(':id/scores/:targetId')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(SeriesTargetScoreModel, { isArray: true })
-  findTargetScores(
+  async findTargetScores(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('targetId', ParseUUIDPipe) targetId: string,
+    @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertSeries(id, actor);
     return this.seriesService.findScores(id, targetId);
   }
 
@@ -78,10 +92,11 @@ export class EvaluationSeriesController {
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluationSeriesDetailModel)
-  create(
+  async create(
     @Body() dto: CreateEvaluationSeriesDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertCourse(dto.course_id, actor);
     return this.seriesService.create(dto, actor);
   }
 
@@ -90,11 +105,12 @@ export class EvaluationSeriesController {
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_NEXT_ROUND)
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(CreatedEvaluatorAssignmentModel)
-  createNextRound(
+  async createNextRound(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateNextRoundDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertSeries(id, actor);
     return this.seriesService.createNextRound(id, dto, actor);
   }
 
@@ -102,11 +118,12 @@ export class EvaluationSeriesController {
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluationSeriesDetailModel)
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEvaluationSeriesDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertSeries(id, actor);
     return this.seriesService.update(id, dto, actor);
   }
 
@@ -114,10 +131,11 @@ export class EvaluationSeriesController {
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Evaluation series deleted successfully' })
-  remove(
+  async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertSeries(id, actor);
     return this.seriesService.remove(id, actor);
   }
 }

@@ -3,10 +3,12 @@ import { nowLocal } from '../../../common/time.util';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import {
   ReportAssignmentModel,
   ScoreReportModel,
   ViewScoreResultsModel,
+  ReportMatchModel,
 } from './entity/score-report.model';
 import { toReportAssignment } from './mapper/score-report.mapper';
 import {
@@ -47,7 +49,6 @@ import {
 } from './view-score-export-file';
 
 /** ประเภทผู้ใช้ที่เห็นผลของทุกงาน (ตรงกับหน้าประวัติการประเมิน) */
-const SEE_ALL_USER_TYPES = new Set(['ADMIN', 'SYSTEM_MANAGER']);
 
 /**
  * รายงานคะแนน — ไม่แบ่งหน้า เพราะหน้าบ้านคำนวณสรุป/กราฟจากทั้งชุดตามตัวกรอง
@@ -55,7 +56,10 @@ const SEE_ALL_USER_TYPES = new Set(['ADMIN', 'SYSTEM_MANAGER']);
  */
 @Injectable()
 export class ViewScoreService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessScopeService,
+  ) {}
 
   /**
    * ผลของผู้ใช้ที่ login (ตัวเอง + กลุ่มที่เป็นสมาชิก) — หน้า "คะแนนของฉัน"
@@ -71,16 +75,19 @@ export class ViewScoreService {
       );
       if (targets.length === 0) return [];
       const ids = new Set(targets.map((t) => t.id));
+      // ยังไม่ประกาศผล -> ผู้ถูกประเมินเห็นแค่ว่าใครส่งแล้ว ไม่เห็นคะแนน/คำตอบ/ผลสรุป
+      const released = assignment.results_released_at != null;
+      const matches = assignment.matches.filter((m) =>
+        ids.has(m.assignment_target_id),
+      );
       return [
         {
           ...assignment,
           targets,
-          matches: assignment.matches.filter((m) =>
-            ids.has(m.assignment_target_id),
-          ),
-          results: assignment.results.filter((r) =>
-            ids.has(r.assignment_target_id),
-          ),
+          matches: released ? matches : matches.map(withoutScores),
+          results: released
+            ? assignment.results.filter((r) => ids.has(r.assignment_target_id))
+            : [],
         },
       ];
     });
@@ -96,21 +103,23 @@ export class ViewScoreService {
    *    ในงานแบบไม่เปิดเผยชื่อ และไม่ให้เพื่อนเห็นผลของกันและกัน
    */
   async findAll(actor: AuthUser): Promise<ServiceResponse<ScoreReportModel>> {
-    if (await this.seesAll(actor.userId)) {
+    const scope = await this.access.scopeOf(actor);
+    if (scope.isAdmin) {
       return this.ok(await this.load({}, false));
     }
 
-    const [assignments, created] = await Promise.all([
-      this.load(
-        { evaluatorUserId: actor.userId, createdBy: actor.username },
-        false,
-      ),
-      this.prisma.evaluation_assignments.findMany({
-        where: { created_by: actor.username, is_active: true },
-        select: { id: true },
-      }),
+    // มีขอบเขตภาควิชา -> ต้องโหลดทุกงานแล้วคัด (function ฝั่ง DB กรองได้แค่ผู้สร้าง/ผู้ประเมิน)
+    const [assignments, inScope] = await Promise.all([
+      scope.departmentIds.length
+        ? this.load({}, false)
+        : this.load(
+            { evaluatorUserId: actor.userId, createdBy: actor.username },
+            false,
+          ),
+      this.access.assignmentIdsInScope(scope),
     ]);
-    const owned = new Set(created.map((a) => a.id));
+    // งานในขอบเขต (สร้างเอง/ภาควิชาที่ดูแล) เห็นครบทุกอย่าง
+    const owned = inScope ?? new Set<string>();
 
     return this.ok(
       assignments.flatMap((assignment) => {
@@ -197,14 +206,6 @@ export class ViewScoreService {
     );
   }
 
-  private async seesAll(userId: string): Promise<boolean> {
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, is_active: true },
-      select: { user_types: { select: { code: true } } },
-    });
-    return SEE_ALL_USER_TYPES.has(user?.user_types.code.toUpperCase() ?? '');
-  }
-
   ping(): ServiceResponse<string> {
     return ServiceResponse.ok('view-score service is alive');
   }
@@ -242,18 +243,15 @@ export class ViewScoreService {
    * ผลการประเมินของผู้ถูกประเมินทุกรายการ (หนึ่งแถวต่อผู้ถูกประเมินในแต่ละงาน)
    * — กรอง / สรุป / วาดกราฟฝั่ง client
    */
-  async findList(): Promise<ServiceResponse<ViewScoresModel>> {
-    const rows = await this.prisma.assignment_targets.findMany({
-      where: viewTargetWhere,
-      select: viewTargetSelect,
-      orderBy: { assignments: { due_at: 'desc' } },
-    });
-
-    const now = nowLocal();
-    return ServiceResponse.ok(
-      { items: rows.map((row) => toViewScoreItem(row, now)) },
-      'Scores retrieved successfully',
+  async findList(actor: AuthUser): Promise<ServiceResponse<ViewScoresModel>> {
+    // สิทธิ์เดียวกับ /view-score/all
+    const items = await this.visibleItems(actor);
+    items.sort(
+      (a, b) =>
+        Date.parse(String(b.assignment.due_at)) -
+        Date.parse(String(a.assignment.due_at)),
     );
+    return ServiceResponse.ok({ items }, 'Scores retrieved successfully');
   }
 
   /**
@@ -427,7 +425,11 @@ export class ViewScoreService {
   /** คำตอบรายข้อของผู้ถูกประเมิน 1 รายการ (assignment_targets.id) */
   async findDetail(
     targetId: string,
+    actor: AuthUser,
   ): Promise<ServiceResponse<ViewScoreDetailModel>> {
+    if (!(await this.visibleTargets(actor)).has(targetId)) {
+      throw new NotFoundException('Assignment target not found');
+    }
     const row = await this.prisma.assignment_targets.findFirst({
       where: { ...viewTargetWhere, id: targetId },
       select: viewTargetDetailSelect,
@@ -444,15 +446,20 @@ export class ViewScoreService {
    * ข้อมูลหน้าส่งออกรายงาน — หนึ่งแถวต่อผู้ประเมินแต่ละคนของผู้ถูกประเมินทุกรายการ
    * พร้อมคะแนนจริง คำตอบรายข้อ และเทอม — สรุปรายผู้ถูกประเมิน/รายวิชาทำฝั่ง client
    */
-  async findExport(): Promise<ServiceResponse<ScoreExportModel>> {
+  async findExport(
+    actor: AuthUser,
+  ): Promise<ServiceResponse<ScoreExportModel>> {
+    // สิทธิ์เดียวกับ /view-score/all
+    const visibleIds = [...(await this.visibleTargets(actor)).keys()];
+    const where = { ...viewTargetWhere, id: { in: visibleIds } };
     const [rows, detailRows, semesters] = await Promise.all([
       this.prisma.assignment_targets.findMany({
-        where: viewTargetWhere,
+        where,
         select: viewTargetSelect,
         orderBy: { assignments: { due_at: 'desc' } },
       }),
       this.prisma.assignment_targets.findMany({
-        where: viewTargetWhere,
+        where,
         select: viewTargetDetailSelect,
       }),
       this.prisma.semesters.findMany({
@@ -569,4 +576,23 @@ function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
     else map.set(key, [row]);
   }
   return map;
+}
+
+/** ตัดคะแนนและคำตอบออกจากคู่ประเมิน (ใช้ก่อนประกาศผล) */
+function withoutScores(match: ReportMatchModel): ReportMatchModel {
+  const response = match.task.latest_response;
+  return {
+    ...match,
+    task: {
+      ...match.task,
+      latest_response: response && {
+        ...response,
+        answers: [],
+        total_score: null,
+        max_score: null,
+        score_percent: null,
+        is_passed: null,
+      },
+    },
+  };
 }
