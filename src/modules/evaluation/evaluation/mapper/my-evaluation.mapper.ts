@@ -49,6 +49,14 @@ export function toMyEvaluationTask(
   const assignment = match.evaluation_assignments;
   const target = match.assignment_targets;
   const response = row.evaluation_responses[0] ?? null;
+  // ขยายเวลารายผู้ประเมิน + เปิดให้แก้รายงาน -> ส่งค่าที่มีผลจริงให้ client ใช้ตรรกะเดิมได้
+  const dueAt =
+    evaluator.extended_due_at && evaluator.extended_due_at > assignment.due_at
+      ? evaluator.extended_due_at
+      : assignment.due_at;
+  const maxAttempts =
+    (assignment.can_resubmit ? assignment.max_attempts : 1) +
+    row.extra_attempts;
 
   return {
     id: row.id,
@@ -59,9 +67,10 @@ export function toMyEvaluationTask(
       evaluation_type: assignment.evaluation_type,
       course: `${assignment.courses.course_code} ${assignment.courses.name}`,
       start_at: assignment.start_at,
-      due_at: assignment.due_at,
-      can_resubmit: assignment.can_resubmit,
-      max_attempts: assignment.max_attempts,
+      due_at: dueAt,
+      can_resubmit: assignment.can_resubmit || row.extra_attempts > 0,
+      max_attempts: maxAttempts,
+      closed_at: assignment.closed_at,
       form_version: assignment.form_versions,
     },
     target: target.students

@@ -408,6 +408,17 @@ export class ReportAssignmentModel {
   @ApiProperty()
   max_attempts!: number;
 
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  closed_at!: Date | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'null = ยังไม่ประกาศผล',
+  })
+  results_released_at!: Date | null;
+
   @ApiProperty({
     type: ReportTermModel,
     nullable: true,

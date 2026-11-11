@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { EvaluationModule as EvaluationCoreModule } from './evaluation/evaluation.module';
 import { EvaluationSeriesModule } from './evaluation-series/evaluation-series.module';
 import { EvaluatorAssignmentModule } from './evaluator-assignment/evaluator-assignment.module';
+import { AssignmentLifecycleModule } from './assignment-lifecycle/assignment-lifecycle.module';
 
 // module กลาง — รวมทุก module ย่อยของหมวด Evaluation
 // (evaluation, evaluator-assignment, evaluation-series)
@@ -12,6 +13,7 @@ import { EvaluatorAssignmentModule } from './evaluator-assignment/evaluator-assi
     EvaluationCoreModule,
     EvaluatorAssignmentModule,
     EvaluationSeriesModule,
+    AssignmentLifecycleModule,
   ],
   exports: [
     EvaluationCoreModule,

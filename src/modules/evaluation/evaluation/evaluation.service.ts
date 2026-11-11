@@ -350,12 +350,22 @@ export class EvaluationService {
     if (now < assignment.start_at) {
       throw new BadRequestException('This evaluation is not open yet');
     }
-    if (now > assignment.due_at) {
+    if (assignment.closed_at) {
+      throw new BadRequestException('This evaluation is already closed');
+    }
+    const evaluatorDue =
+      task.assignment_matches.assignment_evaluators.extended_due_at;
+    const dueAt =
+      evaluatorDue && evaluatorDue > assignment.due_at
+        ? evaluatorDue
+        : assignment.due_at;
+    if (now > dueAt) {
       throw new BadRequestException('This evaluation is already closed');
     }
     // เช็กก่อนรอบหนึ่งเพื่อตอบเร็ว — เช็กจริงอีกครั้งใน transaction หลังล็อกงานแล้ว
     this.assertCanSave(
       assignment,
+      task.extra_attempts,
       task.evaluation_responses[0],
       task._count.evaluation_responses,
     );
@@ -396,7 +406,12 @@ export class EvaluationService {
             },
           }),
         ]);
-        this.assertCanSave(assignment, current, submittedCount);
+        this.assertCanSave(
+          assignment,
+          task.extra_attempts,
+          current,
+          submittedCount,
+        );
         // คำตอบล่าสุดส่งไปแล้ว = การบันทึกครั้งนี้คือการเริ่ม attempt ใหม่
         const draft = current && !current.submitted_at ? current : null;
         const nextAttempt = (current?.attempt_no ?? 0) + 1;
@@ -535,18 +550,21 @@ export class EvaluationService {
   /** ส่งไปแล้วและส่งซ้ำไม่ได้ / ครบจำนวนครั้งแล้ว -> บันทึกไม่ได้ */
   private assertCanSave(
     assignment: { can_resubmit: boolean; max_attempts: number },
+    extraAttempts: number,
     current: { submitted_at: Date | null } | null | undefined,
     submittedCount: number,
   ) {
     if (!current?.submitted_at) return;
-    if (!assignment.can_resubmit) {
+    // ผู้ดูแลเปิดให้แก้รายงาน (extra_attempts) เพิ่มจำนวนครั้งที่ส่งได้
+    const limit =
+      (assignment.can_resubmit ? assignment.max_attempts : 1) + extraAttempts;
+    if (submittedCount < limit) return;
+    if (!assignment.can_resubmit && extraAttempts === 0) {
       throw new BadRequestException('This evaluation was already submitted');
     }
-    if (submittedCount >= assignment.max_attempts) {
-      throw new BadRequestException(
-        `This evaluation can be submitted at most ${assignment.max_attempts} times`,
-      );
-    }
+    throw new BadRequestException(
+      `This evaluation can be submitted at most ${limit} times`,
+    );
   }
 
   private actorOf(actor: AuthUser) {

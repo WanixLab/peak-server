@@ -40,6 +40,12 @@ export class MyEvaluationAssignmentModel {
   @ApiProperty()
   max_attempts!: number;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'ปิดงวดแล้ว = ส่ง/แก้ไม่ได้',
+  })
+  closed_at!: Date | null;
+
   @ApiProperty({ type: MyEvaluationFormVersionRefModel })
   form_version!: MyEvaluationFormVersionRefModel;
 }

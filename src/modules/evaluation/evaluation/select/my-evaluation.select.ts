@@ -20,6 +20,7 @@ export function myTaskWhere(userId?: string) {
 
 export const myTaskSelect = {
   id: true,
+  extra_attempts: true,
   assignment_match_id: true,
   assignment_matches: {
     select: {
@@ -27,6 +28,7 @@ export const myTaskSelect = {
       assignment_evaluators: {
         select: {
           user_id: true,
+          extended_due_at: true,
           users: { select: { name: true } },
           assignment_evaluator_criteria: {
             where: { is_active: true },
@@ -80,6 +82,7 @@ export const myTaskSelect = {
           can_resubmit: true,
           max_attempts: true,
           form_version_id: true,
+          closed_at: true,
           courses: { select: { course_code: true, name: true } },
           form_versions: { select: { id: true, name: true, version_no: true } },
         },

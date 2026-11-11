@@ -231,6 +231,8 @@ export function toReportAssignment(
     is_anonymous: row.is_anonymous,
     can_resubmit: row.can_resubmit,
     max_attempts: row.max_attempts,
+    closed_at: extra?.closed_at ?? null,
+    results_released_at: extra?.results_released_at ?? null,
     term:
       row.academic_year != null && row.semester_name != null
         ? {
