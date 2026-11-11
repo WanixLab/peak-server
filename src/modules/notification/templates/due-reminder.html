@@ -1,0 +1,24 @@
+<!-- เตือนก่อนครบกำหนด/เตือนจากผู้ดูแล ตัวแปร: name title course dueAt pendingCount link -->
+<p style="margin: 0 0 12px">เรียน {{name}}</p>
+<p style="margin: 0 0 12px">
+  คุณยังประเมิน <strong>{{title}}</strong> ({{course}}) ไม่ครบ เหลืออีก
+  <strong>{{pendingCount}}</strong> รายการ
+</p>
+<p style="margin: 0 0 12px">
+  กรุณาส่งก่อน <strong style="color: #c92a2a">{{dueAt}}</strong>
+</p>
+<p style="margin: 24px 0 0">
+  <a
+    href="{{link}}"
+    style="
+      display: inline-block;
+      background: #3b5bdb;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+    "
+    >ประเมินตอนนี้</a
+  >
+</p>
