@@ -88,7 +88,7 @@ export async function buildSeriesExportFile(
 
   sheet.mergeCells(`A1:${last}1`);
   const title = sheet.getCell('A1');
-  title.value = `${series.name} · ${series.course}`;
+  title.value = `${series.name} ${series.course}`;
   title.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
   title.fill = solid(PRIMARY);
   title.alignment = { vertical: 'middle', indent: 1 };
