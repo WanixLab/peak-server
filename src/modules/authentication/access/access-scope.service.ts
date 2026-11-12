@@ -16,11 +16,28 @@ export const ADMIN_USER_TYPES = new Set([
   'SYSTEM_MANAGER',
 ]);
 
+/** ชนิดผู้ใช้ที่ทำได้ทุกอย่าง ไม่ขึ้นกับกลุ่มสิทธิ์ (ทั้งเมนูและขอบเขตข้อมูล) */
+export const SYSTEM_MANAGER_USER_TYPE = 'SYSTEM_MANAGER';
+
+/** ภาควิชาที่เห็นได้ — null = ทุกภาควิชา */
+export type DepartmentScope = string[] | null;
+
+/** where ของแถวที่มี department_id ตามขอบเขต */
+export function departmentWhere(scope: DepartmentScope): {
+  department_id?: { in: string[] };
+} {
+  return scope ? { department_id: { in: scope } } : {};
+}
+
 export interface AccessScope {
   userId: string;
   username: string;
   /** เห็น/จัดการได้ทุกภาควิชา */
   isAdmin: boolean;
+  /** ชนิดผู้ใช้ SYSTEM_MANAGER — ข้ามกลุ่มสิทธิ์ทั้งหมด */
+  isSystemManager: boolean;
+  /** อยู่ในกลุ่มสิทธิ์ที่เปิด is_full_access */
+  isFullAccess: boolean;
   /** ภาควิชาจาก group_permission_scopes ของกลุ่มสิทธิ์ที่ผู้ใช้อยู่ */
   departmentIds: string[];
 }
@@ -67,7 +84,13 @@ export class AccessScopeService {
       },
     });
     if (!user) throw new ForbiddenException('Active user not found');
+    const userType = user.user_types.code.toUpperCase();
+    const isFullAccess = user.group_permission_users.some(
+      (m) => m.group_permissions.is_full_access,
+    );
     return {
+      isSystemManager: userType === SYSTEM_MANAGER_USER_TYPE,
+      isFullAccess,
       userId: actor.userId,
       username: user.username,
       // ผู้ดูแลระบบ = ชนิดผู้ใช้ผู้ดูแล หรืออยู่ในกลุ่มสิทธิ์ที่เปิด is_full_access (เช่น Super Administrator)
@@ -86,6 +109,54 @@ export class AccessScopeService {
         ),
       ],
     };
+  }
+
+  /**
+   * ขอบเขตข้อมูลวิชาการ (นักศึกษา รายวิชา กลุ่ม หน่วยงาน) ตาม group_permission_scopes
+   * SYSTEM_MANAGER หรือกลุ่ม is_full_access = ทุกภาควิชา (null)
+   */
+  async academicScope(actor: AuthUser): Promise<DepartmentScope> {
+    const scope = await this.scopeOf(actor);
+    return scope.isSystemManager || scope.isFullAccess
+      ? null
+      : scope.departmentIds;
+  }
+
+  /** ภาควิชาต้องอยู่ในขอบเขต — ใช้ก่อนสร้าง/แก้/ลบข้อมูลวิชาการ */
+  assertDepartmentInScope(
+    scope: DepartmentScope,
+    departmentId: string | null | undefined,
+  ): void {
+    if (!scope) return;
+    if (!departmentId || !scope.includes(departmentId)) {
+      throw new ForbiddenException(
+        'Department is outside your permission scope',
+      );
+    }
+  }
+
+  /** ต้องเห็นทุกภาควิชา — ใช้กับงานโครงสร้างหน่วยงาน (สร้าง/แก้/ลบคณะ, สร้างสาขา) */
+  async assertFullAcademicScope(actor: AuthUser): Promise<void> {
+    if (await this.academicScope(actor)) {
+      throw new ForbiddenException(
+        'This action requires access to every department',
+      );
+    }
+  }
+
+  /** รายวิชาต้องอยู่ในขอบเขตข้อมูลวิชาการ (นอกขอบเขต = 404) */
+  async assertCourseInAcademicScope(
+    courseId: string,
+    actor: AuthUser,
+  ): Promise<DepartmentScope> {
+    const scope = await this.academicScope(actor);
+    if (!scope) return scope;
+    const course = await this.prisma.courses.findFirst({
+      where: { id: courseId, department_id: { in: scope } },
+      select: { id: true },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+    return scope;
   }
 
   /** where ของงานประเมินที่อยู่ในขอบเขต (ไม่รวมเงื่อนไข is_active) */

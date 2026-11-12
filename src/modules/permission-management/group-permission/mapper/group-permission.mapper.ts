@@ -300,7 +300,7 @@ export function toUserPermissionModel(
     } | null;
   }[],
   menus: MenuTreeRow[],
-): UserPermissionModel {
+): Omit<UserPermissionModel, 'user_type' | 'is_system_manager' | 'data_scope'> {
   const menuMap = toMenuMap(menus);
   const actionsByMenu = aggregateAclActions(details);
 

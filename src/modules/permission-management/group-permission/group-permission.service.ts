@@ -100,12 +100,51 @@ export class GroupPermissionService {
     // เมนูของผู้ใช้ต้องมาจาก membership ที่ active และกลุ่มที่เปิดใช้งาน
     // พร้อมสถานะ ACTIVE เท่านั้น กลุ่ม DRAFT/สถานะอื่นต้องไม่รั่วเข้า menu tree
     // ทุกหน้าต้องรอ endpoint นี้ จึงยิง 3 query พร้อมกันแทนการรอทีละตัว
-    const [user, rows, menus] = await Promise.all([
+    const [user, rows, menus, account] = await Promise.all([
       this.ensureUserExists(userId),
       this.prisma.$queryRaw<UserPermissionDetailRow[]>`
         SELECT * FROM get_user_permission_details(${userId}::uuid)`,
       this.loadMenus(),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          user_types: { select: { code: true } },
+          group_permission_users: {
+            where: {
+              is_active: true,
+              group_permissions: {
+                is_active: true,
+                statuses: { code: 'ACTIVE', is_active: true },
+              },
+            },
+            select: {
+              group_permissions: {
+                select: {
+                  is_full_access: true,
+                  group_permission_scopes: {
+                    where: { is_active: true },
+                    select: { department_id: true, faculty_id: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
     ]);
+    const userType = account?.user_types.code.toUpperCase() ?? '';
+    const isSystemManager = userType === 'SYSTEM_MANAGER';
+    const memberships = account?.group_permission_users ?? [];
+    const scopes = memberships.flatMap(
+      (m) => m.group_permissions.group_permission_scopes,
+    );
+    const dataScope = {
+      all:
+        isSystemManager ||
+        memberships.some((m) => m.group_permissions.is_full_access),
+      department_ids: [...new Set(scopes.map((s) => s.department_id))],
+      faculty_ids: [...new Set(scopes.map((s) => s.faculty_id))],
+    };
 
     const groups = [
       ...new Map(
@@ -123,23 +162,45 @@ export class GroupPermissionService {
         ]),
       ).values(),
     ];
-    const details = rows.flatMap((r) =>
-      r.menu_id && r.menu_action_id && r.action_code
-        ? [
-            {
-              menu_id: r.menu_id,
-              menu_actions: {
-                id: r.menu_action_id,
-                action_code: r.action_code,
-                description: r.action_description,
-              },
-            },
-          ]
-        : [],
-    );
+    // SYSTEM_MANAGER ได้ทุกเมนู ทุก action โดยไม่ต้องอยู่ในกลุ่มสิทธิ์
+    const allActions = isSystemManager
+      ? await this.prisma.menu_actions.findMany({
+          where: { is_active: true },
+          select: { id: true, action_code: true, description: true },
+        })
+      : [];
+    const details = isSystemManager
+      ? menus.flatMap((m) =>
+          allActions.map((a) => ({ menu_id: m.id, menu_actions: a })),
+        )
+      : rows.flatMap((r) =>
+          r.menu_id && r.menu_action_id && r.action_code
+            ? [
+                {
+                  menu_id: r.menu_id,
+                  menu_actions: {
+                    id: r.menu_action_id,
+                    action_code: r.action_code,
+                    description: r.action_description,
+                  },
+                },
+              ]
+            : [],
+        );
 
     return ServiceResponse.ok(
-      toUserPermissionModel(user.id, user.username, groups, details, menus),
+      {
+        ...toUserPermissionModel(
+          user.id,
+          user.username,
+          groups,
+          details,
+          menus,
+        ),
+        user_type: userType,
+        is_system_manager: isSystemManager,
+        data_scope: dataScope,
+      },
       'User permissions retrieved successfully',
     );
   }

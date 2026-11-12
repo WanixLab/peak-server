@@ -41,6 +41,15 @@ export class MenuPermissionGuard implements CanActivate {
     const user = context.switchToHttp().getRequest<{ user?: AuthUser }>().user;
     if (!user) throw new UnauthorizedException();
 
+    // SYSTEM_MANAGER ทำได้ทุกอย่าง ไม่ขึ้นกับกลุ่มสิทธิ์
+    const account = await this.prisma.user.findFirst({
+      where: { id: user.userId, is_active: true },
+      select: { user_types: { select: { code: true } } },
+    });
+    if (account?.user_types.code.toUpperCase() === 'SYSTEM_MANAGER') {
+      return true;
+    }
+
     const actions =
       requirement.action === MENU_ACTION.VIEW
         ? [MENU_ACTION.VIEW, MENU_ACTION.MANAGE]

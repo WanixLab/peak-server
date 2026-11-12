@@ -259,6 +259,17 @@ export class UserPermissionGroupModel {
 }
 
 // ผลรวมสิทธิ์ของ user (รวมทุกกลุ่มที่สังกัด) ไว้ตอน login
+export class UserDataScopeModel {
+  @ApiProperty({ description: 'true = เห็นทุกภาควิชา' })
+  all!: boolean;
+
+  @ApiProperty({ type: String, isArray: true, format: 'uuid' })
+  department_ids!: string[];
+
+  @ApiProperty({ type: String, isArray: true, format: 'uuid' })
+  faculty_ids!: string[];
+}
+
 export class UserPermissionModel {
   @ApiProperty({ format: 'uuid' })
   user_id!: string;
@@ -286,4 +297,18 @@ export class UserPermissionModel {
     description: 'สิทธิ์แบบ flat (path → actions) ไว้เช็ค ACL',
   })
   permissions!: UserPermissionEntryModel[];
+
+  @ApiProperty({ example: 'TEACHER', description: 'รหัสชนิดผู้ใช้' })
+  user_type!: string;
+
+  @ApiProperty({
+    description: 'SYSTEM_MANAGER = เห็น/ทำได้ทุกอย่าง ไม่ขึ้นกับกลุ่มสิทธิ์',
+  })
+  is_system_manager!: boolean;
+
+  @ApiProperty({
+    type: UserDataScopeModel,
+    description: 'ขอบเขตข้อมูลวิชาการจาก group_permission_scopes',
+  })
+  data_scope!: UserDataScopeModel;
 }
