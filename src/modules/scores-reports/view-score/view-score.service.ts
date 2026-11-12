@@ -103,10 +103,43 @@ export class ViewScoreService {
    *    ในงานแบบไม่เปิดเผยชื่อ และไม่ให้เพื่อนเห็นผลของกันและกัน
    */
   async findAll(actor: AuthUser): Promise<ServiceResponse<ScoreReportModel>> {
+    return this.ok(await this.reportOf(actor));
+  }
+
+  /**
+   * รายงานที่ผู้ใช้เห็น — request ที่ยิงพร้อมกัน (summary + results ของหน้าเดียวกัน)
+   * ใช้ผลโหลดชุดเดียวกัน ไม่ query ซ้ำ; โหลดเสร็จก็ลบทิ้ง จึงไม่มีข้อมูลค้าง
+   */
+  private reportOf(actor: AuthUser): Promise<ReportAssignmentModel[]> {
+    return this.shared(this.inflightReports, actor.userId, () =>
+      this.loadReport(actor),
+    );
+  }
+
+  private readonly inflightReports = new Map<
+    string,
+    Promise<ReportAssignmentModel[]>
+  >();
+  private readonly inflightItems = new Map<
+    string,
+    Promise<{ items: ViewScoreItemModel[]; report: ReportAssignmentModel[] }>
+  >();
+
+  private shared<T>(
+    cache: Map<string, Promise<T>>,
+    key: string,
+    load: () => Promise<T>,
+  ): Promise<T> {
+    const pending = cache.get(key);
+    if (pending) return pending;
+    const next = load().finally(() => cache.delete(key));
+    cache.set(key, next);
+    return next;
+  }
+
+  private async loadReport(actor: AuthUser): Promise<ReportAssignmentModel[]> {
     const scope = await this.access.scopeOf(actor);
-    if (scope.isAdmin) {
-      return this.ok(await this.load({}, false));
-    }
+    if (scope.isAdmin) return this.load({}, false);
 
     // มีขอบเขตภาควิชา -> ต้องโหลดทุกงานแล้วคัด (function ฝั่ง DB กรองได้แค่ผู้สร้าง/ผู้ประเมิน)
     const [assignments, inScope] = await Promise.all([
@@ -121,24 +154,22 @@ export class ViewScoreService {
     // งานในขอบเขต (สร้างเอง/ภาควิชาที่ดูแล) เห็นครบทุกอย่าง
     const owned = inScope ?? new Set<string>();
 
-    return this.ok(
-      assignments.flatMap((assignment) => {
-        if (owned.has(assignment.id)) return [assignment];
-        const matches = assignment.matches.filter(
-          (m) => m.evaluator.user_id === actor.userId,
-        );
-        if (matches.length === 0) return [];
-        const targetIds = new Set(matches.map((m) => m.assignment_target_id));
-        return [
-          {
-            ...assignment,
-            targets: assignment.targets.filter((t) => targetIds.has(t.id)),
-            matches,
-            results: [],
-          },
-        ];
-      }),
-    );
+    return assignments.flatMap((assignment) => {
+      if (owned.has(assignment.id)) return [assignment];
+      const matches = assignment.matches.filter(
+        (m) => m.evaluator.user_id === actor.userId,
+      );
+      if (matches.length === 0) return [];
+      const targetIds = new Set(matches.map((m) => m.assignment_target_id));
+      return [
+        {
+          ...assignment,
+          targets: assignment.targets.filter((t) => targetIds.has(t.id)),
+          matches,
+          results: [],
+        },
+      ];
+    });
   }
 
   // ==========================================================================
@@ -214,15 +245,14 @@ export class ViewScoreService {
    * ผู้ถูกประเมินที่ผู้ใช้เห็นใน /view-score/all (assignment_targets.id) พร้อมคู่ประเมินที่เห็น
    * และเห็นผลสรุปหรือไม่ — ผู้ประเมินทั่วไปเห็นเฉพาะคู่ที่ตัวเองประเมิน และไม่เห็นผลสรุป
    */
-  private async visibleTargets(
-    actor: AuthUser,
-  ): Promise<Map<string, { matchIds: Set<string>; withResult: boolean }>> {
+  private visibleTargets(
+    report: ReportAssignmentModel[],
+  ): Map<string, { matchIds: Set<string>; withResult: boolean }> {
     const visible = new Map<
       string,
       { matchIds: Set<string>; withResult: boolean }
     >();
-    for (const assignment of (await this.findAll(actor)).data?.assignments ??
-      []) {
+    for (const assignment of report) {
       for (const target of assignment.targets) {
         visible.set(target.id, {
           matchIds: new Set(
@@ -274,7 +304,22 @@ export class ViewScoreService {
    * และไม่เห็นผลสรุป ใช้ร่วมกันระหว่างตัวเลขสรุป ตาราง และการส่งออก
    */
   private async visibleItems(actor: AuthUser): Promise<ViewScoreItemModel[]> {
-    const visible = await this.visibleTargets(actor);
+    return (await this.visibleItemsWithReport(actor)).items;
+  }
+
+  private visibleItemsWithReport(
+    actor: AuthUser,
+  ): Promise<{ items: ViewScoreItemModel[]; report: ReportAssignmentModel[] }> {
+    return this.shared(this.inflightItems, actor.userId, async () => {
+      const report = await this.reportOf(actor);
+      return { items: await this.itemsOf(report), report };
+    });
+  }
+
+  private async itemsOf(
+    report: ReportAssignmentModel[],
+  ): Promise<ViewScoreItemModel[]> {
+    const visible = this.visibleTargets(report);
     const rows = await this.prisma.assignment_targets.findMany({
       where: { ...viewTargetWhere, id: { in: [...visible.keys()] } },
       select: viewTargetSelect,
@@ -301,7 +346,7 @@ export class ViewScoreService {
     query: ViewScoreResultsQueryDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<ViewScoreResultsModel>> {
-    const all = await this.visibleItems(actor);
+    const { items: all, report } = await this.visibleItemsWithReport(actor);
     const items = filterViewScoreItems(all, query);
     const dir = query.sort_dir === 'asc' ? 1 : -1;
     const key = sortKeyOf(query.sort_field ?? 'score');
@@ -322,7 +367,6 @@ export class ViewScoreService {
     );
     const pageTargets = new Set(page.map((item) => item.target.id));
 
-    const report = (await this.findAll(actor)).data?.assignments ?? [];
     const assignments = report
       .filter((assignment) =>
         assignment.targets.some((t) => pageTargets.has(t.id)),
@@ -427,7 +471,7 @@ export class ViewScoreService {
     targetId: string,
     actor: AuthUser,
   ): Promise<ServiceResponse<ViewScoreDetailModel>> {
-    if (!(await this.visibleTargets(actor)).has(targetId)) {
+    if (!this.visibleTargets(await this.reportOf(actor)).has(targetId)) {
       throw new NotFoundException('Assignment target not found');
     }
     const row = await this.prisma.assignment_targets.findFirst({
@@ -450,7 +494,9 @@ export class ViewScoreService {
     actor: AuthUser,
   ): Promise<ServiceResponse<ScoreExportModel>> {
     // สิทธิ์เดียวกับ /view-score/all
-    const visibleIds = [...(await this.visibleTargets(actor)).keys()];
+    const visibleIds = [
+      ...this.visibleTargets(await this.reportOf(actor)).keys(),
+    ];
     const where = { ...viewTargetWhere, id: { in: visibleIds } };
     const [rows, detailRows, semesters] = await Promise.all([
       this.prisma.assignment_targets.findMany({
@@ -495,7 +541,7 @@ export class ViewScoreService {
     options: ExportOptions,
   ): Promise<Buffer> {
     // ส่งออกได้เฉพาะสิ่งที่ผู้ใช้เห็นใน /view-score/all — กฎสิทธิ์เดียวกัน
-    const visible = await this.visibleTargets(actor);
+    const visible = this.visibleTargets(await this.reportOf(actor));
     const allowedIds = targetIds.filter((id) => visible.has(id));
     const where = { ...viewTargetWhere, id: { in: allowedIds } };
     const [rows, detailRows, semesters] = await Promise.all([

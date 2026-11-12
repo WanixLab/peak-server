@@ -66,10 +66,16 @@ function resultOf(
 }
 
 /** แปลงผู้ถูกประเมิน 1 แถว → การ์ดผลประเมินฝั่ง client */
-export function toMyScoreItem(row: MyTargetRow, now: Date): MyScoreItemModel {
+export function toMyScoreItem(
+  row: MyTargetRow,
+  now: Date,
+  /** ฝั่งผู้ดูผล (score/view-scores) เห็นคะแนนทันทีโดยไม่ต้องรอประกาศผล — ตรงกับ /view-score/all */
+  options: { ignoreRelease?: boolean } = {},
+): MyScoreItemModel {
   const assignment = row.assignments;
   // ยังไม่ประกาศผล -> ไม่ส่งคะแนนใด ๆ ให้ผู้ถูกประเมิน (เห็นแค่สถานะว่าใครส่งแล้ว)
-  const released = assignment.results_released_at != null;
+  const released =
+    options.ignoreRelease || assignment.results_released_at != null;
   const firstRubric = firstRubricOf(row);
   const rubric = displayRubricOf(row);
   const scores: EvaluatorCriterionScores[] = [];

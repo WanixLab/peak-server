@@ -18,7 +18,7 @@ export function toViewScoreItem(
   row: ViewTargetRow,
   now: Date,
 ): ViewScoreItemModel {
-  const item = toMyScoreItem(row, now);
+  const item = toMyScoreItem(row, now, { ignoreRelease: true });
   const course = row.assignments.courses;
   return {
     ...item,
