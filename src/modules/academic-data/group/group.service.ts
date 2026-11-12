@@ -1,3 +1,4 @@
+import { type DepartmentScope } from '../../authentication/access/access-scope.service';
 import {
   BadRequestException,
   ConflictException,
@@ -53,8 +54,21 @@ export class GroupService {
   /** รายการกลุ่มที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา */
   async findAll(
     query: PaginationQueryDto,
+    scope: DepartmentScope = null,
   ): Promise<ServiceResponse<PagedGroupModel>> {
-    const where: Prisma.groupsWhereInput = { is_active: true };
+    const where: Prisma.groupsWhereInput = {
+      is_active: true,
+      ...(scope
+        ? {
+            group_members: {
+              some: {
+                is_active: true,
+                courses: { department_id: { in: scope } },
+              },
+            },
+          }
+        : {}),
+    };
     if (query.keyword) {
       where.name = { contains: query.keyword, mode: 'insensitive' };
     }
@@ -155,10 +169,17 @@ export class GroupService {
    */
   async findCourseGroups(
     query: ListCourseGroupsDto,
+    departments: DepartmentScope = null,
   ): Promise<ServiceResponse<PagedCourseGroupsModel>> {
-    const courseFilter = query.course_id
+    const baseCourseFilter = query.course_id
       ? Prisma.sql`c.id = ${query.course_id}::uuid`
       : Prisma.sql`c.assessment_type IN ('group', 'both', 'เป็นกลุ่ม', 'ได้ทั้งสองแบบ')`;
+    // ขอบเขตกลุ่มสิทธิ์ — เฉพาะรายวิชาในภาควิชาที่ดูแล (ว่าง = ไม่เห็นอะไร)
+    const courseFilter = !departments
+      ? baseCourseFilter
+      : departments.length
+        ? Prisma.sql`${baseCourseFilter} AND c.department_id IN (${Prisma.join(departments.map((id) => Prisma.sql`${id}::uuid`))})`
+        : Prisma.sql`FALSE`;
     const keyword = query.keyword?.trim();
     const nameFilter = keyword
       ? Prisma.sql`AND g.name ILIKE ${'%' + keyword.replace(/[\\%_]/g, (m) => `\\${m}`) + '%'}`

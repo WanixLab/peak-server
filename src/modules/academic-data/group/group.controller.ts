@@ -36,30 +36,50 @@ import { ListCourseGroupsDto } from './dto/list-course-groups.dto';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
 
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 @ApiTags('groups')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('groups')
 export class GroupController {
-  constructor(private readonly groupService: GroupService) {}
+  constructor(
+    private readonly groupService: GroupService,
+    private readonly access: AccessScopeService,
+  ) {}
 
   @Get()
   @ApiPaginatedResponse(GroupModel)
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.groupService.findAll(query);
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.groupService.findAll(
+      query,
+      await this.access.academicScope(actor),
+    );
   }
 
   /** หน้ากลุ่ม/ทีม — ดึงทีละหน้า */
   @Get('course-groups')
   @ApiServiceResponse(PagedCourseGroupsModel)
-  findCourseGroups(@Query() query: ListCourseGroupsDto) {
-    return this.groupService.findCourseGroups(query);
+  async findCourseGroups(
+    @Query() query: ListCourseGroupsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.groupService.findCourseGroups(
+      query,
+      await this.access.academicScope(actor),
+    );
   }
 
   // ต้องอยู่ก่อน :id ไม่งั้น "by-course" จะถูกจับเป็น id
   @Get('by-course/:courseId')
   @ApiServiceResponse(GroupWithMembersModel, { isArray: true })
-  findByCourse(@Param('courseId', ParseUUIDPipe) courseId: string) {
+  async findByCourse(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertCourseInAcademicScope(courseId, actor);
     return this.groupService.findByCourse(courseId);
   }
 
@@ -73,10 +93,12 @@ export class GroupController {
   // ใต้ path เดิม ไม่แยกเป็นโมดูลใหม่
   @Get(':id/members')
   @ApiPaginatedResponse(GroupMemberModel)
-  findMembers(
+  async findMembers(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: ListGroupMembersDto,
+    @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertCourseInAcademicScope(query.course_id, actor);
     return this.groupService.findMembers(id, query);
   }
 
@@ -84,7 +106,8 @@ export class GroupController {
   @Audit(AUDIT_EVENT.GROUP_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
   @ApiServiceResponse(GroupWithMembersModel)
-  create(@Body() dto: CreateGroupDto, @CurrentUser() actor: AuthUser) {
+  async create(@Body() dto: CreateGroupDto, @CurrentUser() actor: AuthUser) {
+    await this.access.assertCourseInAcademicScope(dto.course_id, actor);
     return this.groupService.create(dto, actor);
   }
 
@@ -92,11 +115,12 @@ export class GroupController {
   @Audit(AUDIT_EVENT.GROUP_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
   @ApiServiceResponse(GroupWithMembersModel)
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateGroupDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertCourseInAcademicScope(dto.course_id, actor);
     return this.groupService.update(id, dto, actor);
   }
 
@@ -104,11 +128,12 @@ export class GroupController {
   @Audit(AUDIT_EVENT.GROUP_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Group deleted successfully' })
-  remove(
+  async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: CourseScopeDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertCourseInAcademicScope(query.course_id, actor);
     return this.groupService.remove(id, query, actor);
   }
 }

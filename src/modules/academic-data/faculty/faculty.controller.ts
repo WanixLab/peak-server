@@ -21,6 +21,7 @@ import {
   PaginationQueryDto,
 } from '../../../common/dto/pagination.dto';
 import { MENU_ACTION, MENU_PATH } from '../../../constants';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { ApiServiceResponse } from '../../../response';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
@@ -41,7 +42,10 @@ import { AUDIT_EVENT } from '../../../constants';
 @UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('faculties')
 export class FacultyController {
-  constructor(private readonly facultyService: FacultyService) {}
+  constructor(
+    private readonly facultyService: FacultyService,
+    private readonly access: AccessScopeService,
+  ) {}
 
   @Get()
   @ApiPaginatedResponse(FacultyModel)
@@ -58,8 +62,10 @@ export class FacultyController {
       'คณะทั้งหมดพร้อมภาควิชา (departments เป็น [] เมื่อคณะยังไม่มีภาควิชา)',
   })
   @ApiServiceResponse(FacultyWithDepartmentsModel, { isArray: true })
-  findAllWithDepartments() {
-    return this.facultyService.findAllWithDepartments();
+  async findAllWithDepartments(@CurrentUser() actor: AuthUser) {
+    return this.facultyService.findAllWithDepartments(
+      await this.access.academicScope(actor),
+    );
   }
 
   @Get('with-departments/summary')
@@ -69,8 +75,8 @@ export class FacultyController {
     description: 'ยอดนักศึกษาและรายวิชารวม พร้อมยอดแยกรายภาควิชา',
   })
   @ApiServiceResponse(OrganizationSummaryModel)
-  summary() {
-    return this.facultyService.summary();
+  async summary(@CurrentUser() actor: AuthUser) {
+    return this.facultyService.summary(await this.access.academicScope(actor));
   }
 
   @Get(':id')
@@ -83,7 +89,8 @@ export class FacultyController {
   @Audit(AUDIT_EVENT.FACULTY_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(FacultyModel)
-  create(@Body() dto: CreateFacultyDto, @CurrentUser() actor: AuthUser) {
+  async create(@Body() dto: CreateFacultyDto, @CurrentUser() actor: AuthUser) {
+    await this.access.assertFullAcademicScope(actor);
     return this.facultyService.create(dto, actor);
   }
 
@@ -91,11 +98,12 @@ export class FacultyController {
   @Audit(AUDIT_EVENT.FACULTY_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(FacultyModel)
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateFacultyDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertFullAcademicScope(actor);
     return this.facultyService.update(id, dto, actor);
   }
 
@@ -103,10 +111,11 @@ export class FacultyController {
   @Audit(AUDIT_EVENT.FACULTY_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Faculty deleted successfully' })
-  remove(
+  async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertFullAcademicScope(actor);
     return this.facultyService.remove(id, actor);
   }
 }

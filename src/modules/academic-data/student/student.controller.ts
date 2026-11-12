@@ -1,4 +1,5 @@
 import {
+  NotFoundException,
   BadRequestException,
   Body,
   Header,
@@ -48,6 +49,7 @@ import { parseStudentImportFile } from './student-import-parser';
 import { buildStudentImportResultFile } from './student-import-result-file';
 import { StudentImportService } from './student-import.service';
 import { StudentService } from './student.service';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
 
@@ -68,12 +70,30 @@ export class StudentController {
   constructor(
     private readonly studentService: StudentService,
     private readonly studentImportService: StudentImportService,
+    private readonly access: AccessScopeService,
   ) {}
+
+  /** นักศึกษาต้องอยู่ในภาควิชาตามขอบเขตกลุ่มสิทธิ์ (นอกขอบเขต = 404) */
+  private async assertStudentInScope(id: string, actor: AuthUser) {
+    const scope = await this.access.academicScope(actor);
+    if (!scope) return scope;
+    const departmentId = await this.studentService.departmentOf(id);
+    if (!departmentId || !scope.includes(departmentId)) {
+      throw new NotFoundException('Student not found');
+    }
+    return scope;
+  }
 
   @Get()
   @ApiPaginatedResponse(StudentModel)
-  findAll(@Query() query: ListStudentsDto) {
-    return this.studentService.findAll(query);
+  async findAll(
+    @Query() query: ListStudentsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.studentService.findAll(
+      query,
+      await this.access.academicScope(actor),
+    );
   }
 
   // ต้องอยู่ก่อน :id ไม่งั้น "student-users" จะถูกจับเป็น id
@@ -86,7 +106,11 @@ export class StudentController {
 
   @Get(':id')
   @ApiServiceResponse(StudentModel)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.assertStudentInScope(id, actor);
     return this.studentService.findOne(id);
   }
 
@@ -94,7 +118,11 @@ export class StudentController {
   @Audit(AUDIT_EVENT.STUDENT_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentModel)
-  create(@Body() dto: CreateStudentDto, @CurrentUser() actor: AuthUser) {
+  async create(@Body() dto: CreateStudentDto, @CurrentUser() actor: AuthUser) {
+    this.access.assertDepartmentInScope(
+      await this.access.academicScope(actor),
+      dto.department_id,
+    );
     return this.studentService.create(dto, actor);
   }
 
@@ -102,10 +130,14 @@ export class StudentController {
   @Audit(AUDIT_EVENT.STUDENT_CREATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentModel)
-  createWithAccount(
+  async createWithAccount(
     @Body() dto: CreateStudentWithAccountDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    this.access.assertDepartmentInScope(
+      await this.access.academicScope(actor),
+      dto.department_id,
+    );
     return this.studentService.createWithAccount(dto, actor);
   }
 
@@ -193,19 +225,27 @@ export class StudentController {
   @Audit(AUDIT_EVENT.STUDENT_IMPORTED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentImportResultModel)
-  import(@Body() dto: ImportStudentsDto, @CurrentUser() actor: AuthUser) {
-    return this.studentImportService.import(dto.rows, actor);
+  async import(@Body() dto: ImportStudentsDto, @CurrentUser() actor: AuthUser) {
+    return this.studentImportService.import(
+      dto.rows,
+      actor,
+      await this.access.academicScope(actor),
+    );
   }
 
   @Put(':id')
   @Audit(AUDIT_EVENT.STUDENT_UPDATED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(StudentModel)
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateStudentDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    const scope = await this.assertStudentInScope(id, actor);
+    if (dto.department_id) {
+      this.access.assertDepartmentInScope(scope, dto.department_id);
+    }
     return this.studentService.update(id, dto, actor);
   }
 
@@ -213,10 +253,11 @@ export class StudentController {
   @Audit(AUDIT_EVENT.STUDENT_DELETED, { mode: 'errors' })
   @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Student deleted successfully' })
-  remove(
+  async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
   ) {
+    await this.assertStudentInScope(id, actor);
     return this.studentService.remove(id, actor);
   }
 }

@@ -1,4 +1,8 @@
 import {
+  departmentWhere,
+  type DepartmentScope,
+} from '../../authentication/access/access-scope.service';
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -48,16 +52,27 @@ export class StudentService {
   ) {}
 
   /** รายการนักศึกษาที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา/กรอง */
+  /** ภาควิชาของนักศึกษา — ไว้เช็คขอบเขตกลุ่มสิทธิ์ */
+  async departmentOf(id: string): Promise<string | null> {
+    const row = await this.prisma.students.findUnique({
+      where: { id },
+      select: { department_id: true },
+    });
+    return row?.department_id ?? null;
+  }
+
   async findAll(
     query: ListStudentsDto,
+    scope: DepartmentScope = null,
   ): Promise<ServiceResponse<PagedStudentModel>> {
     // บัญชีที่ถูกลบในหน้าจัดการผู้ใช้ → ไม่แสดงในหน้านักศึกษา
     const where: Prisma.studentsWhereInput = {
       is_active: true,
       users: { is_active: true },
+      ...departmentWhere(scope),
     };
     if (query.department_id) {
-      where.department_id = query.department_id;
+      where.AND = [{ department_id: query.department_id }];
     }
     if (query.admission_year) {
       where.admission_year = query.admission_year;
@@ -73,6 +88,7 @@ export class StudentService {
     const base: Prisma.studentsWhereInput = {
       is_active: true,
       users: { is_active: true },
+      ...departmentWhere(scope),
     };
     const inGroup: Prisma.studentsWhereInput = {
       users: {
@@ -87,7 +103,7 @@ export class StudentService {
       },
     };
     const [page, total, grouped, depts, years] = await Promise.all([
-      this.findPage(query, where),
+      this.findPage(query, where, scope !== null),
       this.prisma.students.count({ where: base }),
       this.prisma.students.count({ where: { AND: [base, inGroup] } }),
       this.prisma.students.findMany({
@@ -407,8 +423,13 @@ export class StudentService {
   private async findPage(
     query: ListStudentsDto,
     where: Prisma.studentsWhereInput,
+    scoped = false,
   ): Promise<{ items: StudentModel[]; total_count: number }> {
-    if (query.sort_field) {
+    // get_student_list() ไม่รู้จักขอบเขตกลุ่มสิทธิ์ — มีขอบเขตต้องใช้ where ของ Prisma
+    if (query.sort_field || scoped) {
+      if (!query.sort_field) {
+        query = { ...query, sort_field: 'name', sort_dir: 'asc' };
+      }
       const [rows, total_count] = await Promise.all([
         this.prisma.students.findMany({
           where,

@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { resolveStatusCodes } from '../../../common/resolve-status-codes';
@@ -189,8 +193,18 @@ export class StudentImportService {
   async import(
     rows: ImportStudentRowDto[],
     actor: AuthUser,
+    scope: string[] | null = null,
   ): Promise<ServiceResponse<StudentImportResultModel>> {
     const checked = await this.check(rows);
+    // ขอบเขตกลุ่มสิทธิ์ — นำเข้าได้เฉพาะสาขาที่ดูแล
+    if (
+      scope &&
+      checked.some(
+        (row) => row.ready && !scope.includes(row.ready.department_id),
+      )
+    ) {
+      throw new ForbiddenException('มีแถวที่สาขาอยู่นอกขอบเขตสิทธิ์ของคุณ');
+    }
     const userTypeId = await this.getStudentUserTypeId();
     const { status_id: statusId } = await resolveStatusCodes(this.prisma, {
       status_code: DEFAULT_STATUS_CODE,

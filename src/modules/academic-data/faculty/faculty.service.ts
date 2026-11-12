@@ -1,4 +1,8 @@
 import {
+  departmentWhere,
+  type DepartmentScope,
+} from '../../authentication/access/access-scope.service';
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -64,16 +68,28 @@ export class FacultyService {
   }
 
   /** คณะที่ active ทั้งหมดพร้อมภาควิชา/สาขา ในเส้นเดียว (ไม่แบ่งหน้า) — รวมคณะที่ยังไม่มีภาควิชา */
-  async findAllWithDepartments(): Promise<
-    ServiceResponse<FacultyWithDepartmentsModel[]>
-  > {
+  async findAllWithDepartments(
+    scope: DepartmentScope = null,
+  ): Promise<ServiceResponse<FacultyWithDepartmentsModel[]>> {
     const rows = await this.prisma.faculties.findMany({
-      where: { is_active: true },
+      where: {
+        is_active: true,
+        // ขอบเขตกลุ่มสิทธิ์ — เฉพาะคณะที่มีสาขาในขอบเขต
+        ...(scope ? { departments: { some: { id: { in: scope } } } } : {}),
+      },
       select: facultyWithDepartmentsSelect,
       orderBy: { created_at: 'desc' },
     });
+    const models = rows.map(toFacultyWithDepartmentsModel);
     return ServiceResponse.ok(
-      rows.map(toFacultyWithDepartmentsModel),
+      scope
+        ? models.map((faculty) => ({
+            ...faculty,
+            departments: faculty.departments.filter((d) =>
+              scope.includes(d.id),
+            ),
+          }))
+        : models,
       'Faculties with departments retrieved successfully',
     );
   }
@@ -82,15 +98,18 @@ export class FacultyService {
    * ยอดรวมนักศึกษา/รายวิชา — นับเฉพาะที่เชื่อมกับภาควิชาที่ active
    * (นักศึกษาและรายวิชาผูกกับสาขาผ่าน department_id) พร้อมยอดแยกรายภาควิชา
    */
-  async summary(): Promise<ServiceResponse<OrganizationSummaryModel>> {
+  async summary(
+    scope: DepartmentScope = null,
+  ): Promise<ServiceResponse<OrganizationSummaryModel>> {
     const inActiveDepartment = {
       is_active: true,
       departments: { is_active: true },
+      ...departmentWhere(scope),
     };
 
     const [departments, studentGroups, courseGroups] = await Promise.all([
       this.prisma.departments.findMany({
-        where: { is_active: true },
+        where: { is_active: true, ...(scope ? { id: { in: scope } } : {}) },
         select: { id: true },
       }),
       this.prisma.students.groupBy({
