@@ -140,6 +140,13 @@ function toTarget(
   };
 }
 
+/** Decimal | null → number | null (pass mark in %). */
+function passThresholdOf(
+  value: { toString(): string } | null | undefined,
+): number | null {
+  return value == null ? null : Number(value.toString());
+}
+
 function toMatch(
   match: ReportMatchFnRow,
   fieldTypeOf: Map<string, string>,
@@ -231,6 +238,9 @@ export function toReportAssignment(
     is_anonymous: row.is_anonymous,
     can_resubmit: row.can_resubmit,
     max_attempts: row.max_attempts,
+    pass_threshold: passThresholdOf(
+      extra?.form_versions.rubrics[0]?.pass_threshold,
+    ),
     closed_at: extra?.closed_at ?? null,
     results_released_at: extra?.results_released_at ?? null,
     term:

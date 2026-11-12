@@ -408,6 +408,13 @@ export class ReportAssignmentModel {
   @ApiProperty()
   max_attempts!: number;
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'เกณฑ์ผ่าน (%) จาก rubric ของแบบฟอร์ม',
+  })
+  pass_threshold!: number | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   closed_at!: Date | null;
 

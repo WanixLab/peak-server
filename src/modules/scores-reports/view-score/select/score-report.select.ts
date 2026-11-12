@@ -111,6 +111,13 @@ export const scoreReportExtraSelect = {
   },
   form_versions: {
     select: {
+      // เกณฑ์ผ่าน (%) — rubric ที่ใช้คิดคะแนน: rubric แรกที่ active ของ form version (เหมือน evaluation-scoring)
+      rubrics: {
+        where: { is_active: true },
+        orderBy: { created_at: 'asc' },
+        take: 1,
+        select: { pass_threshold: true },
+      },
       form_sections: {
         where: { is_active: true },
         orderBy: { sort_order: 'asc' },
