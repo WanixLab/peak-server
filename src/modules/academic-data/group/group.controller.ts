@@ -104,7 +104,7 @@ export class GroupController {
 
   @Post()
   @Audit(AUDIT_EVENT.GROUP_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.CREATE)
   @ApiServiceResponse(GroupWithMembersModel)
   async create(@Body() dto: CreateGroupDto, @CurrentUser() actor: AuthUser) {
     await this.access.assertCourseInAcademicScope(dto.course_id, actor);
@@ -113,7 +113,7 @@ export class GroupController {
 
   @Put(':id')
   @Audit(AUDIT_EVENT.GROUP_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.EDIT, { kind: 'group' })
   @ApiServiceResponse(GroupWithMembersModel)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -126,7 +126,7 @@ export class GroupController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.GROUP_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.GROUP, MENU_ACTION.DELETE, { kind: 'group' })
   @ApiOkResponse({ description: 'Group deleted successfully' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

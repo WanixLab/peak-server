@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
 
 // รูปแบบย่อของ relation ที่ join เข้ามา (เอาแค่ id + name)
@@ -22,6 +22,11 @@ export class UserModel {
 
   @ApiProperty({ type: RefModel })
   user_type!: RefModel;
+
+  @ApiPropertyOptional({
+    description: 'ผู้เรียกจัดการบัญชีนี้ได้ไหมตามลำดับอำนาจ (ไม่นับสิทธิ์เมนู)',
+  })
+  can_manage?: boolean;
 
   @ApiProperty()
   username!: string;

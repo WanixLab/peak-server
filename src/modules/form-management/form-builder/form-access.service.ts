@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 
 interface FormAccessContext {
@@ -15,7 +16,10 @@ interface FormAccessContext {
 
 @Injectable()
 export class FormAccessService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessScopeService,
+  ) {}
 
   async readableWhere(actor: AuthUser): Promise<Prisma.formsWhereInput> {
     const access = await this.getContext(actor);
@@ -115,48 +119,13 @@ export class FormAccessService {
     };
   }
 
+  /** ใช้นิยามผู้ดูแลระบบและขอบเขตเดียวกับทั้งระบบ (AccessScopeService) */
   private async getContext(actor: AuthUser): Promise<FormAccessContext> {
-    const user = await this.prisma.user.findFirst({
-      where: { id: actor.userId, is_active: true },
-      select: {
-        username: true,
-        user_types: { select: { code: true } },
-        group_permission_users: {
-          where: {
-            is_active: true,
-            group_permissions: {
-              is_active: true,
-              statuses: { code: 'ACTIVE', is_active: true },
-            },
-          },
-          select: {
-            group_permissions: {
-              select: {
-                group_permission_scopes: {
-                  where: { is_active: true },
-                  select: { department_id: true },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-    if (!user) throw new ForbiddenException('Active user not found');
+    const scope = await this.access.scopeOf(actor);
     return {
-      username: user.username,
-      isAdmin: ['ADMIN', 'SUPER_ADMIN'].includes(
-        user.user_types.code.toUpperCase(),
-      ),
-      departmentIds: [
-        ...new Set(
-          user.group_permission_users.flatMap((membership) =>
-            membership.group_permissions.group_permission_scopes.map(
-              (scope) => scope.department_id,
-            ),
-          ),
-        ),
-      ],
+      username: scope.username,
+      isAdmin: scope.isAdmin,
+      departmentIds: scope.departmentIds,
     };
   }
 }

@@ -9,15 +9,22 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type { AuthUser } from '../auth/decorators/current-user.decorator';
 
-/** ชนิดผู้ใช้ที่เห็นข้อมูลทุกภาควิชา */
-export const ADMIN_USER_TYPES = new Set([
-  'ADMIN',
-  'SUPER_ADMIN',
-  'SYSTEM_MANAGER',
-]);
-
 /** ชนิดผู้ใช้ที่ทำได้ทุกอย่าง ไม่ขึ้นกับกลุ่มสิทธิ์ (ทั้งเมนูและขอบเขตข้อมูล) */
 export const SYSTEM_MANAGER_USER_TYPE = 'SYSTEM_MANAGER';
+export const ADMIN_USER_TYPE = 'ADMIN';
+
+/**
+ * ลำดับอำนาจของชนิดผู้ใช้ SYSTEM_MANAGER > ADMIN > ชนิดอื่น
+ * ใช้ตัดสินว่าใครจัดการบัญชีของใครได้
+ */
+export const USER_TYPE_RANK: Record<string, number> = {
+  [SYSTEM_MANAGER_USER_TYPE]: 3,
+  [ADMIN_USER_TYPE]: 2,
+};
+
+export function userTypeRank(code: string | null | undefined): number {
+  return USER_TYPE_RANK[code?.toUpperCase() ?? ''] ?? 1;
+}
 
 /** ภาควิชาที่เห็นได้ — null = ทุกภาควิชา */
 export type DepartmentScope = string[] | null;
@@ -32,7 +39,12 @@ export function departmentWhere(scope: DepartmentScope): {
 export interface AccessScope {
   userId: string;
   username: string;
-  /** เห็น/จัดการได้ทุกภาควิชา */
+  /** รหัสชนิดผู้ใช้ (ตัวพิมพ์ใหญ่) */
+  userType: string;
+  /**
+   * ผู้ดูแลระบบ = เห็น/จัดการข้อมูลได้ทุกภาควิชา ทุกงาน ทุกแบบฟอร์ม
+   * (SYSTEM_MANAGER, ADMIN หรืออยู่กลุ่ม is_full_access) — นิยามเดียวที่ทุกที่ต้องใช้
+   */
   isAdmin: boolean;
   /** ชนิดผู้ใช้ SYSTEM_MANAGER — ข้ามกลุ่มสิทธิ์ทั้งหมด */
   isSystemManager: boolean;
@@ -55,7 +67,24 @@ export interface AccessScope {
 export class AccessScopeService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async scopeOf(actor: AuthUser): Promise<AccessScope> {
+  /**
+   * cache ต่อ request — req.user เป็น object ใหม่ทุก request จึงใช้เป็น key ได้
+   * และหายไปเองเมื่อจบ request (WeakMap)
+   */
+  private readonly cache = new WeakMap<AuthUser, Promise<AccessScope>>();
+
+  scopeOf(actor: AuthUser): Promise<AccessScope> {
+    let scope = this.cache.get(actor);
+    if (!scope) {
+      scope = this.loadScope(actor);
+      this.cache.set(actor, scope);
+      // ไม่ cache ผลที่ error ไว้
+      scope.catch(() => this.cache.delete(actor));
+    }
+    return scope;
+  }
+
+  private async loadScope(actor: AuthUser): Promise<AccessScope> {
     const user = await this.prisma.user.findFirst({
       where: { id: actor.userId, is_active: true },
       select: {
@@ -88,17 +117,14 @@ export class AccessScopeService {
     const isFullAccess = user.group_permission_users.some(
       (m) => m.group_permissions.is_full_access,
     );
+    const isSystemManager = userType === SYSTEM_MANAGER_USER_TYPE;
     return {
-      isSystemManager: userType === SYSTEM_MANAGER_USER_TYPE,
-      isFullAccess,
       userId: actor.userId,
       username: user.username,
-      // ผู้ดูแลระบบ = ชนิดผู้ใช้ผู้ดูแล หรืออยู่ในกลุ่มสิทธิ์ที่เปิด is_full_access (เช่น Super Administrator)
-      isAdmin:
-        ADMIN_USER_TYPES.has(user.user_types.code.toUpperCase()) ||
-        user.group_permission_users.some(
-          (m) => m.group_permissions.is_full_access,
-        ),
+      userType,
+      isSystemManager,
+      isFullAccess,
+      isAdmin: isSystemManager || userType === ADMIN_USER_TYPE || isFullAccess,
       departmentIds: [
         ...new Set(
           user.group_permission_users.flatMap((m) =>
@@ -113,13 +139,11 @@ export class AccessScopeService {
 
   /**
    * ขอบเขตข้อมูลวิชาการ (นักศึกษา รายวิชา กลุ่ม หน่วยงาน) ตาม group_permission_scopes
-   * SYSTEM_MANAGER หรือกลุ่ม is_full_access = ทุกภาควิชา (null)
+   * ผู้ดูแลระบบ (isAdmin) = ทุกภาควิชา (null)
    */
   async academicScope(actor: AuthUser): Promise<DepartmentScope> {
     const scope = await this.scopeOf(actor);
-    return scope.isSystemManager || scope.isFullAccess
-      ? null
-      : scope.departmentIds;
+    return scope.isAdmin ? null : scope.departmentIds;
   }
 
   /** ภาควิชาต้องอยู่ในขอบเขต — ใช้ก่อนสร้าง/แก้/ลบข้อมูลวิชาการ */

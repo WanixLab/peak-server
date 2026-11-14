@@ -116,7 +116,7 @@ export class StudentController {
 
   @Post()
   @Audit(AUDIT_EVENT.STUDENT_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.CREATE)
   @ApiServiceResponse(StudentModel)
   async create(@Body() dto: CreateStudentDto, @CurrentUser() actor: AuthUser) {
     this.access.assertDepartmentInScope(
@@ -128,7 +128,7 @@ export class StudentController {
 
   @Post('with-account')
   @Audit(AUDIT_EVENT.STUDENT_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.CREATE)
   @ApiServiceResponse(StudentModel)
   async createWithAccount(
     @Body() dto: CreateStudentWithAccountDto,
@@ -164,7 +164,7 @@ export class StudentController {
    * ให้ server อ่านแทน browser เพราะไฟล์ที่ผ่าน Google Sheets/Numbers มักมีเซลล์แบบที่ตัวอ่านฝั่ง client ไม่รองรับ
    */
   @Post('import/parse')
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.CREATE)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -193,7 +193,7 @@ export class StudentController {
    * ไม่บันทึกอะไร (รหัสผ่านชั่วคราวผ่านมาเพื่อจัดรูปแบบเท่านั้น)
    */
   @Post('import/result-file')
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.CREATE)
   @ApiProduces(
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   )
@@ -215,7 +215,7 @@ export class StudentController {
 
   // นำเข้าจากไฟล์ — ตรวจก่อน (validate) แล้วค่อยยืนยันบันทึก (import)
   @Post('import/validate')
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.CREATE)
   @ApiServiceResponse(StudentImportResultModel)
   validateImport(@Body() dto: ImportStudentsDto) {
     return this.studentImportService.validate(dto.rows);
@@ -223,7 +223,7 @@ export class StudentController {
 
   @Post('import')
   @Audit(AUDIT_EVENT.STUDENT_IMPORTED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.CREATE)
   @ApiServiceResponse(StudentImportResultModel)
   async import(@Body() dto: ImportStudentsDto, @CurrentUser() actor: AuthUser) {
     return this.studentImportService.import(
@@ -235,7 +235,9 @@ export class StudentController {
 
   @Put(':id')
   @Audit(AUDIT_EVENT.STUDENT_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.EDIT, {
+    kind: 'student',
+  })
   @ApiServiceResponse(StudentModel)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -251,7 +253,9 @@ export class StudentController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.STUDENT_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.STUDENT, MENU_ACTION.DELETE, {
+    kind: 'student',
+  })
   @ApiOkResponse({ description: 'Student deleted successfully' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

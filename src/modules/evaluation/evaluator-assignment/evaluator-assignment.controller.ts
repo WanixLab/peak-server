@@ -105,7 +105,7 @@ export class EvaluatorAssignmentController {
 
   @Post()
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.CREATE)
   @ApiServiceResponse(CreatedEvaluatorAssignmentModel)
   async create(
     @Body() dto: CreateEvaluatorAssignmentDto,
@@ -117,7 +117,9 @@ export class EvaluatorAssignmentController {
 
   @Put(':id')
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   @ApiServiceResponse(EvaluatorAssignmentModel)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -131,7 +133,9 @@ export class EvaluatorAssignmentController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.DELETE, {
+    kind: 'assignment',
+  })
   @ApiOkResponse({ description: 'Evaluation assignment deleted successfully' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

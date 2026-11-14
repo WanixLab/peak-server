@@ -74,7 +74,7 @@ export class CourseController {
 
   @Post()
   @Audit(AUDIT_EVENT.COURSE_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.CREATE)
   @ApiServiceResponse(CourseModel)
   async create(@Body() dto: CreateCourseDto, @CurrentUser() actor: AuthUser) {
     this.access.assertDepartmentInScope(
@@ -86,7 +86,7 @@ export class CourseController {
 
   @Put(':id')
   @Audit(AUDIT_EVENT.COURSE_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.EDIT, { kind: 'course' })
   @ApiServiceResponse(CourseModel)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -102,7 +102,9 @@ export class CourseController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.COURSE_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.COURSE, MENU_ACTION.DELETE, {
+    kind: 'course',
+  })
   @ApiOkResponse({ description: 'Course deleted successfully' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

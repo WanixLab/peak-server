@@ -26,7 +26,6 @@ import {
 } from './dto/lifecycle.dto';
 
 const VIEW = [MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW] as const;
-const MANAGE = [MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE] as const;
 
 /** ฝั่งผู้ดูแลงานประเมิน — ต่อท้าย /evaluator-assignment/:id */
 @ApiTags('evaluator-assignment')
@@ -52,7 +51,9 @@ export class AssignmentLifecycleController {
 
   @Post(':id/close')
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_CLOSED)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   async close(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
@@ -63,7 +64,9 @@ export class AssignmentLifecycleController {
 
   @Post(':id/reopen')
   @Audit(AUDIT_EVENT.EVALUATION_ASSIGNMENT_REOPENED)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   async reopen(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
@@ -74,7 +77,9 @@ export class AssignmentLifecycleController {
 
   @Post(':id/release')
   @Audit(AUDIT_EVENT.EVALUATION_RESULTS_RELEASED)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   async release(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
@@ -85,7 +90,9 @@ export class AssignmentLifecycleController {
 
   @Post(':id/unrelease')
   @Audit(AUDIT_EVENT.EVALUATION_RESULTS_UNRELEASED)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   async unrelease(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
@@ -96,7 +103,9 @@ export class AssignmentLifecycleController {
 
   @Post(':id/remind')
   @Audit(AUDIT_EVENT.EVALUATION_REMINDER_SENT)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   async remind(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RemindEvaluatorsDto,
@@ -108,7 +117,9 @@ export class AssignmentLifecycleController {
 
   @Put(':id/evaluators/:evaluatorId/extension')
   @Audit(AUDIT_EVENT.EVALUATION_EVALUATOR_EXTENDED)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   async extend(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('evaluatorId', ParseUUIDPipe) evaluatorId: string,
@@ -121,7 +132,9 @@ export class AssignmentLifecycleController {
 
   @Post(':id/tasks/:taskId/allow-resubmit')
   @Audit(AUDIT_EVENT.EVALUATION_TASK_REOPENED)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
+    kind: 'assignment',
+  })
   async allowResubmit(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('taskId', ParseUUIDPipe) taskId: string,
@@ -143,7 +156,7 @@ export class AssignmentLifecycleController {
 
   @Put('appeals/:appealId')
   @Audit(AUDIT_EVENT.SCORE_APPEAL_RESPONDED)
-  @RequireMenuPermission(...MANAGE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT)
   async respond(
     @Param('appealId', ParseUUIDPipe) appealId: string,
     @Body() dto: RespondScoreAppealDto,

@@ -87,7 +87,7 @@ export class FacultyController {
 
   @Post()
   @Audit(AUDIT_EVENT.FACULTY_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.CREATE)
   @ApiServiceResponse(FacultyModel)
   async create(@Body() dto: CreateFacultyDto, @CurrentUser() actor: AuthUser) {
     await this.access.assertFullAcademicScope(actor);
@@ -96,7 +96,9 @@ export class FacultyController {
 
   @Put(':id')
   @Audit(AUDIT_EVENT.FACULTY_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.EDIT, {
+    kind: 'faculty',
+  })
   @ApiServiceResponse(FacultyModel)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -109,7 +111,9 @@ export class FacultyController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.FACULTY_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.DELETE, {
+    kind: 'faculty',
+  })
   @ApiOkResponse({ description: 'Faculty deleted successfully' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

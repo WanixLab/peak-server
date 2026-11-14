@@ -53,7 +53,7 @@ export class AcademicTermController {
 
   @Post()
   @Audit(AUDIT_EVENT.ACADEMIC_TERM_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.CREATE)
   @ApiOperation({
     summary: '/academic-terms',
     description: 'สร้างปีการศึกษาพร้อมภาคเรียน',
@@ -65,7 +65,7 @@ export class AcademicTermController {
 
   @Put(':id')
   @Audit(AUDIT_EVENT.ACADEMIC_TERM_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.EDIT)
   @ApiOperation({
     summary: '/academic-terms/{id}',
     description:
@@ -82,7 +82,7 @@ export class AcademicTermController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.ACADEMIC_TERM_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ACADEMIC_TERM, MENU_ACTION.DELETE)
   @ApiOperation({
     summary: '/academic-terms/{id}',
     description: 'ลบปีการศึกษาพร้อมภาคเรียนทั้งหมด (soft delete)',

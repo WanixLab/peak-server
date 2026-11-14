@@ -1,4 +1,4 @@
-import { ApiProperty, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
 
 // ---------------------------------------------------------------------------
@@ -132,8 +132,23 @@ export class GroupPermissionModel {
   @ApiProperty({ nullable: true })
   description!: string | null;
 
-  @ApiProperty({ default: false, description: 'กลุ่มระบบ (แก้/ลบไม่ได้)' })
+  @ApiProperty({
+    default: false,
+    description: 'กลุ่มระบบ — แก้ได้เฉพาะ SYSTEM_MANAGER และลบไม่ได้',
+  })
   is_system!: boolean;
+
+  @ApiProperty({
+    default: false,
+    description: 'เห็นข้อมูลทุกภาควิชา (ตั้งได้เฉพาะ SYSTEM_MANAGER)',
+  })
+  is_full_access!: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'ผู้เรียกแก้กลุ่มนี้ได้ไหม (ไม่นับสิทธิ์เมนู) — false เมื่อเป็นกลุ่มระบบหรือกลุ่มที่ตัวเองอยู่',
+  })
+  can_manage?: boolean;
 
   @ApiProperty({ default: true })
   is_active!: boolean;
@@ -183,6 +198,8 @@ export class GroupPermissionListItemModel extends PickType(
     'name',
     'description',
     'is_system',
+    'is_full_access',
+    'can_manage',
     'is_active',
     'status',
     'summary',
