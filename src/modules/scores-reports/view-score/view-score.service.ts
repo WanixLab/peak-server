@@ -110,7 +110,7 @@ export class ViewScoreService {
    * รายงานที่ผู้ใช้เห็น — request ที่ยิงพร้อมกัน (summary + results ของหน้าเดียวกัน)
    * ใช้ผลโหลดชุดเดียวกัน ไม่ query ซ้ำ; โหลดเสร็จก็ลบทิ้ง จึงไม่มีข้อมูลค้าง
    */
-  private reportOf(actor: AuthUser): Promise<ReportAssignmentModel[]> {
+  reportOf(actor: AuthUser): Promise<ReportAssignmentModel[]> {
     return this.shared(this.inflightReports, actor.userId, () =>
       this.loadReport(actor),
     );
