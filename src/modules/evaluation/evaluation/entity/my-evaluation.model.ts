@@ -25,7 +25,7 @@ export class MyEvaluationAssignmentModel {
   @ApiProperty({ example: 'committee' })
   evaluation_type!: string;
 
-  @ApiProperty({ description: 'รหัสวิชา · ชื่อวิชา' })
+  @ApiProperty({ description: 'รหัสวิชา ชื่อวิชา' })
   course!: string;
 
   @ApiProperty({ type: String, format: 'date-time' })
@@ -39,6 +39,12 @@ export class MyEvaluationAssignmentModel {
 
   @ApiProperty()
   max_attempts!: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'ปิดงวดแล้ว = ส่ง/แก้ไม่ได้',
+  })
+  closed_at!: Date | null;
 
   @ApiProperty({ type: MyEvaluationFormVersionRefModel })
   form_version!: MyEvaluationFormVersionRefModel;
@@ -194,7 +200,7 @@ export class MyEvaluationsModel {
     type: 'array',
     items: { type: 'object' },
     description:
-      'schema ของแต่ละ form version ที่งานใช้ (รูปแบบเดียวกับ GET /form-builder/versions/:id) + forms.description',
+      'schema ของแต่ละ form version ที่งานใช้ — โครงเดียวกับ GET /form-builder/versions/:id แต่มีเฉพาะส่วนที่ใช้สร้างฟอร์ม (ไม่มีคอลัมน์ audit) และ rubrics มีเฉพาะฟอร์มของงานแบบเลือกระดับ',
   })
   form_versions!: object[];
 }

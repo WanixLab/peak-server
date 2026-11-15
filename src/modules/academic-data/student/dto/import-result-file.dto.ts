@@ -44,7 +44,7 @@ export class ImportResultFileRowDto {
   email?: string;
 
   @ApiPropertyOptional({
-    example: 'NS301 · ทีม A (หัวหน้ากลุ่ม) · นักพัฒนา Backend',
+    example: 'NS301 ทีม A (หัวหน้ากลุ่ม), นักพัฒนา Backend',
     description: 'ทีมที่เข้า (ข้อความพร้อมแสดง) — หลายทีมขึ้นบรรทัดใหม่',
   })
   @IsOptional()

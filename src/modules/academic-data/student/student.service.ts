@@ -1,4 +1,8 @@
 import {
+  departmentWhere,
+  type DepartmentScope,
+} from '../../authentication/access/access-scope.service';
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -23,9 +27,13 @@ import {
   StudentModel,
   StudentUserRefModel,
 } from './entity/student.model';
-import { toStudentModel } from './mapper/student.mapper';
+import { toStudentModel, toStudentModelFromFn } from './mapper/student.mapper';
 import { deactivateStudentOfUser } from './student-cascade';
-import { studentSelect, userRefSelect } from './select/student.select';
+import {
+  StudentFnRow,
+  studentSelect,
+  userRefSelect,
+} from './select/student.select';
 import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 /** สถานะเริ่มต้นของนักศึกษาที่เพิ่มใหม่ เมื่อไม่ได้ระบุ status_code */
@@ -44,16 +52,27 @@ export class StudentService {
   ) {}
 
   /** รายการนักศึกษาที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา/กรอง */
+  /** ภาควิชาของนักศึกษา — ไว้เช็คขอบเขตกลุ่มสิทธิ์ */
+  async departmentOf(id: string): Promise<string | null> {
+    const row = await this.prisma.students.findUnique({
+      where: { id },
+      select: { department_id: true },
+    });
+    return row?.department_id ?? null;
+  }
+
   async findAll(
     query: ListStudentsDto,
+    scope: DepartmentScope = null,
   ): Promise<ServiceResponse<PagedStudentModel>> {
     // บัญชีที่ถูกลบในหน้าจัดการผู้ใช้ → ไม่แสดงในหน้านักศึกษา
     const where: Prisma.studentsWhereInput = {
       is_active: true,
       users: { is_active: true },
+      ...departmentWhere(scope),
     };
     if (query.department_id) {
-      where.department_id = query.department_id;
+      where.AND = [{ department_id: query.department_id }];
     }
     if (query.admission_year) {
       where.admission_year = query.admission_year;
@@ -69,6 +88,7 @@ export class StudentService {
     const base: Prisma.studentsWhereInput = {
       is_active: true,
       users: { is_active: true },
+      ...departmentWhere(scope),
     };
     const inGroup: Prisma.studentsWhereInput = {
       users: {
@@ -82,36 +102,26 @@ export class StudentService {
         },
       },
     };
-    const [rows, total_count, total, grouped, depts, years] = await Promise.all(
-      [
-        this.prisma.students.findMany({
-          where,
-          select: studentSelect,
-          orderBy: studentOrderBy(query),
-          skip: query.page * query.page_size,
-          take: query.page_size,
-        }),
-        this.prisma.students.count({ where }),
-        this.prisma.students.count({ where: base }),
-        this.prisma.students.count({ where: { AND: [base, inGroup] } }),
-        this.prisma.students.findMany({
-          where: base,
-          distinct: ['department_id'],
-          select: { departments: { select: { id: true, name: true } } },
-        }),
-        this.prisma.students.findMany({
-          where: base,
-          distinct: ['admission_year'],
-          select: { admission_year: true },
-          orderBy: { admission_year: 'desc' },
-        }),
-      ],
-    );
+    const [page, total, grouped, depts, years] = await Promise.all([
+      this.findPage(query, where, scope !== null),
+      this.prisma.students.count({ where: base }),
+      this.prisma.students.count({ where: { AND: [base, inGroup] } }),
+      this.prisma.students.findMany({
+        where: base,
+        distinct: ['department_id'],
+        select: { departments: { select: { id: true, name: true } } },
+      }),
+      this.prisma.students.findMany({
+        where: base,
+        distinct: ['admission_year'],
+        select: { admission_year: true },
+        orderBy: { admission_year: 'desc' },
+      }),
+    ]);
 
     return ServiceResponse.ok(
       {
-        items: rows.map(toStudentModel),
-        total_count,
+        ...page,
         summary: {
           total,
           departments: depts.length,
@@ -406,15 +416,61 @@ export class StudentService {
     };
   }
 
+  /**
+   * หน้าของรายการนักศึกษา — ใช้ get_student_list() ใน DB
+   * function นั้นเรียงได้แบบเดียว (ล่าสุดขึ้นก่อน) จึงใช้ Prisma เมื่อกดเรียงตามหัวคอลัมน์
+   */
+  private async findPage(
+    query: ListStudentsDto,
+    where: Prisma.studentsWhereInput,
+    scoped = false,
+  ): Promise<{ items: StudentModel[]; total_count: number }> {
+    // get_student_list() ไม่รู้จักขอบเขตกลุ่มสิทธิ์ — มีขอบเขตต้องใช้ where ของ Prisma
+    if (query.sort_field || scoped) {
+      if (!query.sort_field) {
+        query = { ...query, sort_field: 'name', sort_dir: 'asc' };
+      }
+      const [rows, total_count] = await Promise.all([
+        this.prisma.students.findMany({
+          where,
+          select: studentSelect,
+          orderBy: studentOrderBy(query),
+          skip: query.page * query.page_size,
+          take: query.page_size,
+        }),
+        this.prisma.students.count({ where }),
+      ]);
+      return { items: rows.map(toStudentModel), total_count };
+    }
+
+    const filters = Prisma.sql`
+      filter_department_id  => ${query.department_id ?? null}::uuid,
+      filter_admission_year => ${query.admission_year ?? null}::int,
+      search_keyword        => ${query.keyword ?? null}::text`;
+    const rows = await this.prisma.$queryRaw<StudentFnRow[]>`
+      SELECT * FROM get_student_list(
+        ${filters},
+        page_index => ${query.page}::int,
+        page_size  => ${query.page_size}::int
+      )`;
+    let total_count = Number(rows[0]?.total_count ?? 0);
+    if (!rows.length && query.page > 0) {
+      // เลยหน้าสุดท้าย: ยังต้องตอบจำนวนจริงกลับไป
+      const [first] = await this.prisma.$queryRaw<{ total_count: bigint }[]>`
+        SELECT total_count FROM get_student_list(${filters}, page_size => 1)`;
+      total_count = Number(first?.total_count ?? 0);
+    }
+    return { items: rows.map(toStudentModelFromFn), total_count };
+  }
+
+  /** นักศึกษารายคน — ใช้ get_student_detail() ใน DB */
   private async getModel(id: string): Promise<StudentModel> {
-    const row = await this.prisma.students.findUnique({
-      where: { id },
-      select: studentSelect,
-    });
+    const [row] = await this.prisma.$queryRaw<StudentFnRow[]>`
+      SELECT * FROM get_student_detail(${id}::uuid)`;
     if (!row) {
       throw new NotFoundException('Student not found');
     }
-    return toStudentModel(row);
+    return toStudentModelFromFn(row);
   }
 
   private async ensureExists(id: string): Promise<void> {

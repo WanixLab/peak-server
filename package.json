@@ -26,7 +26,10 @@
     "db:sql:permission-management": "prisma db execute --file prisma/sql/permission-management.sql",
     "db:sql:evaluation-series": "prisma db execute --file prisma/sql/evaluation-series.sql",
     "db:sql:audit-log-result": "prisma db execute --file prisma/sql/audit-log-result.sql",
-    "db:setup": "prisma db push && npm run db:sql:master-data && npm run db:sql:form-management && npm run db:sql:evaluation-series && npm run db:sql:permission-management && npm run db:sql:audit-log-result"
+    "db:sql:menu-actions": "prisma db execute --file prisma/sql/menu-actions.sql",
+    "db:setup": "prisma db push && npm run db:sql:master-data && npm run db:sql:form-management && npm run db:sql:evaluation-series && npm run db:sql:permission-management && npm run db:sql:audit-log-result && npm run db:sql:menu-actions",
+    "db:seed:test-users": "ts-node prisma/seed-test-users.ts",
+    "db:seed:demo-rounds": "ts-node prisma/seed-demo-round-evaluation.ts"
   },
   "dependencies": {
     "@nestjs/cache-manager": "^3.0.0",
@@ -36,6 +39,7 @@
     "@nestjs/jwt": "^11.0.0",
     "@nestjs/passport": "^11.0.0",
     "@nestjs/platform-express": "^11.0.1",
+    "@nestjs/schedule": "^12.0.3",
     "@nestjs/swagger": "^11.0.0",
     "@nestjs/throttler": "^6.4.0",
     "@prisma/adapter-pg": "^7.8.0",
@@ -54,6 +58,7 @@
     "lodash": "^4.17.21",
     "nanoid": "^3.3.8",
     "nestjs-pino": "^4.3.0",
+    "nodemailer": "^10.5.0",
     "papaparse": "^5.4.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
@@ -70,6 +75,7 @@
     "@types/express": "^5.0.0",
     "@types/lodash": "^4.17.14",
     "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/papaparse": "^5.3.15",
     "@types/passport-jwt": "^4.0.1",
     "dotenv": "^17.4.2",

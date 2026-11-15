@@ -8,10 +8,14 @@ import {
 import { Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { nowLocal } from '../../../common/time.util';
-import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
+import { AUDIT_ACTOR_TYPE, AUDIT_EVENT, MENU_ACTION } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import {
+  ADMIN_USER_TYPE,
+  AccessScopeService,
+} from '../../authentication/access/access-scope.service';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateGroupPermissionDto } from './dto/create-group-permission.dto';
 import { GroupPermissionMenusDto } from './dto/group-permission-menus.dto';
@@ -46,6 +50,7 @@ const MENU_CACHE_TTL_MS = 60_000;
 export class GroupPermissionService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AccessScopeService,
     // inject ได้เลยเพราะ AuditLogModule เป็น @Global
     private readonly auditLog: AuditLogService,
   ) {}
@@ -57,6 +62,7 @@ export class GroupPermissionService {
   /** 1) รายการ group permission (พร้อม users, menus tree, summary) + แบ่งหน้า/ค้นหา */
   async findAll(
     query: PaginationQueryDto,
+    actor: AuthUser,
   ): Promise<ServiceResponse<PagedGroupPermissionModel>> {
     const filters = Prisma.sql`search_keyword => ${query.keyword ?? null}::text`;
     const rows = await this.prisma.$queryRaw<GroupPermissionListRow[]>`
@@ -77,7 +83,10 @@ export class GroupPermissionService {
 
     return ServiceResponse.ok(
       {
-        items: rows.map(toGroupPermissionListItemModel),
+        items: await this.withAccess(
+          rows.map(toGroupPermissionListItemModel),
+          actor,
+        ),
         total_count,
       },
       'Group permissions retrieved successfully',
@@ -85,8 +94,11 @@ export class GroupPermissionService {
   }
 
   /** 2) group permission รายตัว (เน้น menu → menu function ครบถ้วน) */
-  async findOne(id: string): Promise<ServiceResponse<GroupPermissionModel>> {
-    const model = await this.getFullModel(id);
+  async findOne(
+    id: string,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<GroupPermissionModel>> {
+    const [model] = await this.withAccess([await this.getFullModel(id)], actor);
     return ServiceResponse.ok(model, 'Group permission retrieved successfully');
   }
 
@@ -100,12 +112,53 @@ export class GroupPermissionService {
     // เมนูของผู้ใช้ต้องมาจาก membership ที่ active และกลุ่มที่เปิดใช้งาน
     // พร้อมสถานะ ACTIVE เท่านั้น กลุ่ม DRAFT/สถานะอื่นต้องไม่รั่วเข้า menu tree
     // ทุกหน้าต้องรอ endpoint นี้ จึงยิง 3 query พร้อมกันแทนการรอทีละตัว
-    const [user, rows, menus] = await Promise.all([
+    const [user, rows, menus, account] = await Promise.all([
       this.ensureUserExists(userId),
       this.prisma.$queryRaw<UserPermissionDetailRow[]>`
         SELECT * FROM get_user_permission_details(${userId}::uuid)`,
       this.loadMenus(),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          user_types: { select: { code: true } },
+          group_permission_users: {
+            where: {
+              is_active: true,
+              group_permissions: {
+                is_active: true,
+                statuses: { code: 'ACTIVE', is_active: true },
+              },
+            },
+            select: {
+              group_permissions: {
+                select: {
+                  is_full_access: true,
+                  group_permission_scopes: {
+                    where: { is_active: true },
+                    select: { department_id: true, faculty_id: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
     ]);
+    const userType = account?.user_types.code.toUpperCase() ?? '';
+    const isSystemManager = userType === 'SYSTEM_MANAGER';
+    const memberships = account?.group_permission_users ?? [];
+    const scopes = memberships.flatMap(
+      (m) => m.group_permissions.group_permission_scopes,
+    );
+    const dataScope = {
+      // ต้องตรงกับ AccessScopeService.isAdmin
+      all:
+        isSystemManager ||
+        userType === ADMIN_USER_TYPE ||
+        memberships.some((m) => m.group_permissions.is_full_access),
+      department_ids: [...new Set(scopes.map((s) => s.department_id))],
+      faculty_ids: [...new Set(scopes.map((s) => s.faculty_id))],
+    };
 
     const groups = [
       ...new Map(
@@ -123,23 +176,45 @@ export class GroupPermissionService {
         ]),
       ).values(),
     ];
-    const details = rows.flatMap((r) =>
-      r.menu_id && r.menu_action_id && r.action_code
-        ? [
-            {
-              menu_id: r.menu_id,
-              menu_actions: {
-                id: r.menu_action_id,
-                action_code: r.action_code,
-                description: r.action_description,
-              },
-            },
-          ]
-        : [],
-    );
+    // SYSTEM_MANAGER ได้ทุกเมนู ทุก action โดยไม่ต้องอยู่ในกลุ่มสิทธิ์
+    const allActions = isSystemManager
+      ? await this.prisma.menu_actions.findMany({
+          where: { is_active: true },
+          select: { id: true, action_code: true, description: true },
+        })
+      : [];
+    const details = isSystemManager
+      ? menus.flatMap((m) =>
+          allActions.map((a) => ({ menu_id: m.id, menu_actions: a })),
+        )
+      : rows.flatMap((r) =>
+          r.menu_id && r.menu_action_id && r.action_code
+            ? [
+                {
+                  menu_id: r.menu_id,
+                  menu_actions: {
+                    id: r.menu_action_id,
+                    action_code: r.action_code,
+                    description: r.action_description,
+                  },
+                },
+              ]
+            : [],
+        );
 
     return ServiceResponse.ok(
-      toUserPermissionModel(user.id, user.username, groups, details, menus),
+      {
+        ...toUserPermissionModel(
+          user.id,
+          user.username,
+          groups,
+          details,
+          menus,
+        ),
+        user_type: userType,
+        is_system_manager: isSystemManager,
+        data_scope: dataScope,
+      },
       'User permissions retrieved successfully',
     );
   }
@@ -164,7 +239,13 @@ export class GroupPermissionService {
 
     return ServiceResponse.ok(
       toMenuCatalogTree(
-        menus.map((menu) => ({ ...menu, menu_actions: actions })),
+        // ทุกเมนูเลือกได้ทุก action เรียงตาม MENU_ACTION
+        menus.map((menu) => ({
+          ...menu,
+          menu_actions: [...actions].sort(
+            (a, b) => actionRank(a.action_code) - actionRank(b.action_code),
+          ),
+        })),
       ),
       'Menu catalog retrieved successfully',
     );
@@ -184,6 +265,7 @@ export class GroupPermissionService {
     input: CreateGroupPermissionDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, null, input.user_ids, input);
     const dto = await resolveStatusCodes(this.prisma, input);
     await this.ensureStatusExists(dto.status_id);
 
@@ -216,6 +298,7 @@ export class GroupPermissionService {
               description: dto.description ?? null,
               status_id: dto.status_id,
               is_system: dto.is_system ?? false,
+              is_full_access: dto.is_full_access ?? false,
               is_active: dto.is_active ?? true,
               created_by: actor.username,
               created_at: nowLocal(),
@@ -277,6 +360,7 @@ export class GroupPermissionService {
     input: UpdateGroupPermissionDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, id, input.user_ids, input);
     const dto = await resolveStatusCodes(this.prisma, input);
     if (dto.status_id) {
       await this.ensureStatusExists(dto.status_id);
@@ -336,6 +420,7 @@ export class GroupPermissionService {
 
   /** ลบ (soft delete) group permission — กลุ่มระบบลบไม่ได้ */
   async remove(id: string, actor: AuthUser): Promise<ServiceResponse<null>> {
+    await this.assertNotSelfEscalation(actor, id);
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_DELETED,
@@ -372,6 +457,7 @@ export class GroupPermissionService {
     dto: GroupPermissionUsersDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, id, dto.user_ids);
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_USERS_UPDATED,
@@ -415,6 +501,7 @@ export class GroupPermissionService {
     dto: GroupPermissionUsersDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, id, dto.user_ids);
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_USERS_UPDATED,
@@ -446,6 +533,7 @@ export class GroupPermissionService {
     dto: GroupPermissionMenusDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, id);
     const pairs = this.expandMenuPairs(dto);
 
     await this.auditLog.track(
@@ -492,6 +580,7 @@ export class GroupPermissionService {
     dto: GroupPermissionMenusDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, id);
     const pairs = this.expandMenuPairs(dto);
 
     await this.auditLog.track(
@@ -525,6 +614,7 @@ export class GroupPermissionService {
     dto: GroupPermissionScopesDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, id);
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED,
@@ -569,6 +659,7 @@ export class GroupPermissionService {
     dto: GroupPermissionScopesDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<GroupPermissionModel>> {
+    await this.assertNotSelfEscalation(actor, id);
     await this.auditLog.track(
       {
         ...AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED,
@@ -955,4 +1046,91 @@ export class GroupPermissionService {
       kept: currentKeys.size - removeRowIds.length,
     };
   }
+
+  /**
+   * กันการยกระดับสิทธิ์ตัวเอง (ยกเว้น SYSTEM_MANAGER):
+   * ห้ามแก้/ลบกลุ่มที่ตัวเองเป็นสมาชิก และห้ามเพิ่มตัวเองเข้ากลุ่มใด
+   */
+  private async assertNotSelfEscalation(
+    actor: AuthUser,
+    groupId: string | null,
+    userIds?: string[],
+    flags?: { is_full_access?: boolean; is_system?: boolean },
+  ): Promise<void> {
+    if ((await this.access.scopeOf(actor)).isSystemManager) return;
+    if (flags?.is_full_access !== undefined || flags?.is_system) {
+      throw new ForbiddenException(
+        'Only a system manager can set full access or system groups',
+      );
+    }
+    if (groupId && (await this.ensureExists(groupId)).is_system) {
+      throw new ForbiddenException(
+        'Only a system manager can change a system group',
+      );
+    }
+    if (userIds?.includes(actor.userId)) {
+      throw new ForbiddenException(
+        'You cannot add yourself to a permission group',
+      );
+    }
+    if (groupId) {
+      const member = await this.prisma.group_permission_users.count({
+        where: {
+          group_permission_id: groupId,
+          user_id: actor.userId,
+          is_active: true,
+        },
+      });
+      if (member) {
+        throw new ForbiddenException(
+          'You cannot change a permission group you belong to',
+        );
+      }
+    }
+  }
+
+  /**
+   * เติม is_full_access และ can_manage ให้แต่ละกลุ่ม (ฝั่งหน้าจอใช้ซ่อนปุ่มรายแถว)
+   * can_manage = SYSTEM_MANAGER หรือ (ไม่ใช่กลุ่มระบบ และผู้เรียกไม่ได้อยู่ในกลุ่ม)
+   */
+  private async withAccess<
+    T extends {
+      id: string;
+      is_system: boolean;
+      is_full_access: boolean;
+      can_manage?: boolean;
+    },
+  >(items: T[], actor: AuthUser): Promise<T[]> {
+    if (!items.length) return items;
+    const ids = items.map((g) => g.id);
+    const [scope, groups, memberships] = await Promise.all([
+      this.access.scopeOf(actor),
+      this.prisma.group_permissions.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, is_full_access: true },
+      }),
+      this.prisma.group_permission_users.findMany({
+        where: {
+          group_permission_id: { in: ids },
+          user_id: actor.userId,
+          is_active: true,
+        },
+        select: { group_permission_id: true },
+      }),
+    ]);
+    const fullAccess = new Map(groups.map((g) => [g.id, g.is_full_access]));
+    const mine = new Set(memberships.map((m) => m.group_permission_id));
+    return items.map((g) => ({
+      ...g,
+      is_full_access: fullAccess.get(g.id) ?? false,
+      can_manage: scope.isSystemManager || (!g.is_system && !mine.has(g.id)),
+    }));
+  }
+}
+
+const ACTION_ORDER: string[] = Object.values(MENU_ACTION);
+/** ลำดับคอลัมน์ action — action ที่ไม่รู้จักต่อท้าย */
+function actionRank(code: string): number {
+  const i = ACTION_ORDER.indexOf(code.toUpperCase());
+  return i === -1 ? ACTION_ORDER.length : i;
 }

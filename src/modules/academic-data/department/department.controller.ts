@@ -28,13 +28,17 @@ import { UpdateDepartmentDto } from './dto/update-department.dto';
 import { DepartmentModel } from './entity/department.model';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 
 @ApiTags('departments')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('departments')
 export class DepartmentController {
-  constructor(private readonly departmentService: DepartmentService) {}
+  constructor(
+    private readonly departmentService: DepartmentService,
+    private readonly access: AccessScopeService,
+  ) {}
 
   @Get()
   @ApiPaginatedResponse(DepartmentModel)
@@ -50,32 +54,48 @@ export class DepartmentController {
 
   @Post()
   @Audit(AUDIT_EVENT.DEPARTMENT_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.CREATE)
   @ApiServiceResponse(DepartmentModel)
-  create(@Body() dto: CreateDepartmentDto, @CurrentUser() actor: AuthUser) {
+  async create(
+    @Body() dto: CreateDepartmentDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertFullAcademicScope(actor);
     return this.departmentService.create(dto, actor);
   }
 
   @Put(':id')
   @Audit(AUDIT_EVENT.DEPARTMENT_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.EDIT, {
+    kind: 'department',
+  })
   @ApiServiceResponse(DepartmentModel)
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateDepartmentDto,
     @CurrentUser() actor: AuthUser,
   ) {
+    this.access.assertDepartmentInScope(
+      await this.access.academicScope(actor),
+      id,
+    );
     return this.departmentService.update(id, dto, actor);
   }
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.DEPARTMENT_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.DELETE, {
+    kind: 'department',
+  })
   @ApiOkResponse({ description: 'Department deleted successfully' })
-  remove(
+  async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: AuthUser,
   ) {
+    this.access.assertDepartmentInScope(
+      await this.access.academicScope(actor),
+      id,
+    );
     return this.departmentService.remove(id, actor);
   }
 }

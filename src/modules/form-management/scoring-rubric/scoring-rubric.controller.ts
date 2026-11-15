@@ -12,6 +12,9 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { MENU_ACTION, FORM_MENU_PATHS } from '../../../constants';
+import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
+import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import {
   ApiFormResponseExample,
@@ -34,17 +37,19 @@ import { AUDIT_EVENT } from '../../../constants';
 
 @ApiTags('scoring-rubric')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, MenuPermissionGuard)
 @Controller('scoring-rubric')
 export class ScoringRubricController {
   constructor(private readonly service: ScoringRubricService) {}
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.VIEW)
   @Get('metadata')
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.metadata)
   metadata() {
     return this.service.metadata();
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.VIEW)
   @Get('versions/:versionId/rubrics')
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.list)
   list(
@@ -54,6 +59,10 @@ export class ScoringRubricController {
     return this.service.list(versionId, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'version',
+    param: 'versionId',
+  })
   @Post('versions/:versionId/rubrics')
   @Audit(AUDIT_EVENT.RUBRIC_CREATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric, 201)
@@ -65,6 +74,7 @@ export class ScoringRubricController {
     return this.service.create(versionId, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.VIEW)
   @Get('rubrics/:id')
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric)
   findOne(
@@ -74,6 +84,7 @@ export class ScoringRubricController {
     return this.service.findOne(id, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'rubric' })
   @Put('rubrics/:id')
   @Audit(AUDIT_EVENT.RUBRIC_UPDATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric)
@@ -85,6 +96,7 @@ export class ScoringRubricController {
     return this.service.update(id, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'rubric' })
   @Delete('rubrics/:id')
   @Audit(AUDIT_EVENT.RUBRIC_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -95,6 +107,10 @@ export class ScoringRubricController {
     return this.service.remove(id, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'rubric',
+    param: 'rubricId',
+  })
   @Post('rubrics/:rubricId/criteria')
   @Audit(AUDIT_EVENT.RUBRIC_CRITERION_CREATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.criterion, 201)
@@ -106,6 +122,10 @@ export class ScoringRubricController {
     return this.service.createCriterion(rubricId, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'rubric',
+    param: 'rubricId',
+  })
   @Post('rubrics/:rubricId/criteria/generate-from-fields')
   @Audit(AUDIT_EVENT.RUBRIC_CRITERIA_GENERATED, { entityParam: 'rubricId' })
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.rubric, 201)
@@ -116,6 +136,9 @@ export class ScoringRubricController {
     return this.service.generateCriteriaFromFields(rubricId, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'criterion',
+  })
   @Put('criteria/:id')
   @Audit(AUDIT_EVENT.RUBRIC_CRITERION_UPDATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.criterion)
@@ -127,6 +150,9 @@ export class ScoringRubricController {
     return this.service.updateCriterion(id, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'criterion',
+  })
   @Put('criteria/:id/field-scoring')
   @Audit(AUDIT_EVENT.RUBRIC_CRITERION_SCORING_UPDATED)
   updateCriterionFieldScoring(
@@ -137,6 +163,9 @@ export class ScoringRubricController {
     return this.service.updateCriterionFieldScoring(id, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'criterion',
+  })
   @Delete('criteria/:id')
   @Audit(AUDIT_EVENT.RUBRIC_CRITERION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -147,6 +176,10 @@ export class ScoringRubricController {
     return this.service.removeCriterion(id, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'criterion',
+    param: 'criterionId',
+  })
   @Post('criteria/:criterionId/levels')
   @Audit(AUDIT_EVENT.RUBRIC_LEVEL_CREATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.level, 201)
@@ -158,6 +191,10 @@ export class ScoringRubricController {
     return this.service.createLevel(criterionId, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
+    kind: 'criterion',
+    param: 'criterionId',
+  })
   @Post('criteria/:criterionId/levels/apply-template')
   @Audit(AUDIT_EVENT.RUBRIC_LEVEL_TEMPLATE_APPLIED, {
     entityParam: 'criterionId',
@@ -171,6 +208,7 @@ export class ScoringRubricController {
     return this.service.applyLevelTemplate(criterionId, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'level' })
   @Put('levels/:id')
   @Audit(AUDIT_EVENT.RUBRIC_LEVEL_UPDATED)
   @ApiFormResponseExample(RUBRIC_RESPONSE_EXAMPLES.level)
@@ -182,6 +220,7 @@ export class ScoringRubricController {
     return this.service.updateLevel(id, dto, actor);
   }
 
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'level' })
   @Delete('levels/:id')
   @Audit(AUDIT_EVENT.RUBRIC_LEVEL_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)

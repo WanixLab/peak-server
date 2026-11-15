@@ -109,6 +109,15 @@ export class MyScoreCriterionScoreModel {
 }
 
 export class MyScoreAssignmentModel {
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'null = ยังไม่ประกาศผล (result และคะแนนรายผู้ประเมินเป็น null)',
+  })
+  results_released_at!: Date | null;
+
   @ApiProperty({ format: 'uuid' })
   id!: string;
 

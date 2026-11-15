@@ -1,4 +1,8 @@
 import {
+  departmentWhere,
+  type DepartmentScope,
+} from '../../authentication/access/access-scope.service';
+import {
   ConflictException,
   Injectable,
   NotFoundException,
@@ -27,10 +31,23 @@ export class CourseService {
   ) {}
 
   /** รายการรายวิชาที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา/กรองตามภาควิชา */
+  /** ภาควิชาของรายวิชา — ไว้เช็คขอบเขตกลุ่มสิทธิ์ */
+  async departmentOf(id: string): Promise<string | null> {
+    const row = await this.prisma.courses.findUnique({
+      where: { id },
+      select: { department_id: true },
+    });
+    return row?.department_id ?? null;
+  }
+
   async findAll(
     query: ListCoursesDto,
+    scope: DepartmentScope = null,
   ): Promise<ServiceResponse<PagedCourseModel>> {
-    const base: Prisma.coursesWhereInput = { is_active: true };
+    const base: Prisma.coursesWhereInput = {
+      is_active: true,
+      ...departmentWhere(scope),
+    };
     const and: Prisma.coursesWhereInput[] = [base];
     if (query.department_id) and.push({ department_id: query.department_id });
     if (query.status_code) and.push({ statuses: { code: query.status_code } });

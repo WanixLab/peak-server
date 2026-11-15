@@ -20,6 +20,7 @@ export function myTaskWhere(userId?: string) {
 
 export const myTaskSelect = {
   id: true,
+  extra_attempts: true,
   assignment_match_id: true,
   assignment_matches: {
     select: {
@@ -27,6 +28,7 @@ export const myTaskSelect = {
       assignment_evaluators: {
         select: {
           user_id: true,
+          extended_due_at: true,
           users: { select: { name: true } },
           assignment_evaluator_criteria: {
             where: { is_active: true },
@@ -80,6 +82,7 @@ export const myTaskSelect = {
           can_resubmit: true,
           max_attempts: true,
           form_version_id: true,
+          closed_at: true,
           courses: { select: { course_code: true, name: true } },
           form_versions: { select: { id: true, name: true, version_no: true } },
         },
@@ -129,3 +132,122 @@ export const myTaskSelect = {
 export type MyTaskRow = Prisma.evaluation_tasksGetPayload<{
   select: typeof myTaskSelect;
 }>;
+
+const sortOrder = [
+  { sort_order: 'asc' as const },
+  { created_at: 'asc' as const },
+];
+
+/**
+ * schema แบบฟอร์มของหน้า "งานประเมินของฉัน" — เฉพาะส่วนที่ client ใช้สร้างฟอร์ม
+ * (versionToDraft: ช่อง ตัวเลือก validation การให้คะแนน เงื่อนไข) ไม่ส่งคอลัมน์ audit
+ */
+export const myFormVersionSelect = {
+  id: true,
+  name: true,
+  description: true,
+  forms: {
+    select: {
+      code: true,
+      name: true,
+      description: true,
+      is_private: true,
+      is_template: true,
+    },
+  },
+  form_sections: {
+    where: { is_active: true },
+    orderBy: sortOrder,
+    select: {
+      id: true,
+      label: true,
+      description: true,
+      form_fields: {
+        where: { is_active: true },
+        orderBy: sortOrder,
+        select: {
+          id: true,
+          field_code: true,
+          field_type: true,
+          label: true,
+          description: true,
+          placeholder: true,
+          default_value: true,
+          is_required: true,
+          is_read_only: true,
+          form_field_validations: {
+            where: { is_active: true },
+            orderBy: { created_at: 'asc' as const },
+            select: { validation_type: true, value_number: true },
+          },
+          form_field_scoring: {
+            select: {
+              is_active: true,
+              scoring_type: true,
+              min_score: true,
+              max_score: true,
+              weight: true,
+              can_use_decimal: true,
+            },
+          },
+          form_field_options: {
+            where: { is_active: true },
+            orderBy: sortOrder,
+            select: {
+              id: true,
+              option_code: true,
+              label: true,
+              value: true,
+              score: true,
+            },
+          },
+          form_field_conditions_form_field_conditions_source_field_idToform_fields:
+            {
+              where: { is_active: true },
+              orderBy: sortOrder,
+              select: {
+                target_field_id: true,
+                operator: true,
+                action_type: true,
+                compare_value: true,
+              },
+            },
+        },
+      },
+    },
+  },
+} satisfies Prisma.form_versionsSelect;
+
+/** เกณฑ์แบบเลือกระดับ — ใช้เฉพาะหน้าทำแบบประเมิน (my-tasks/:id) */
+export const myFormVersionRubricsSelect = {
+  rubrics: {
+    where: { is_active: true },
+    orderBy: { created_at: 'asc' as const },
+    select: {
+      id: true,
+      rubric_criteria: {
+        where: { is_active: true },
+        orderBy: sortOrder,
+        select: {
+          id: true,
+          label: true,
+          description: true,
+          rubric_levels: {
+            where: { is_active: true },
+            orderBy: [
+              { sort_order: 'asc' as const },
+              { level_no: 'asc' as const },
+            ],
+            select: {
+              id: true,
+              level_no: true,
+              label: true,
+              description: true,
+              score: true,
+            },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.form_versionsSelect;

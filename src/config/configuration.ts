@@ -43,6 +43,24 @@ export default () => ({
     // `statuses.code` used when writing user_auth_logs rows.
     logStatusCode: process.env.AUTH_LOG_STATUS_CODE ?? 'ACTIVE',
   },
+  // อีเมลแจ้งเตือน (SMTP) — ไม่ตั้ง SMTP_HOST = ปิดการส่งอีเมล (ยังแจ้งเตือนในระบบตามปกติ)
+  mail: {
+    host: process.env.SMTP_HOST || undefined,
+    port: parseInt(process.env.SMTP_PORT ?? '587', 10),
+    secure: (process.env.SMTP_SECURE ?? 'false') === 'true',
+    user: process.env.SMTP_USER || undefined,
+    pass: process.env.SMTP_PASS || undefined,
+    from: process.env.MAIL_FROM ?? 'PEAK <no-reply@peak.local>',
+  },
+  notification: {
+    // URL หน้าเว็บ (client) สำหรับลิงก์ในอีเมล
+    appUrl: (process.env.APP_URL ?? 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    ),
+    // เตือนผู้ประเมินที่ยังไม่ส่ง ก่อนครบกำหนดกี่ชั่วโมง
+    reminderHours: parseInt(process.env.NOTIFY_REMINDER_HOURS ?? '24', 10),
+  },
   throttle: {
     ttlSec: parseInt(process.env.THROTTLE_TTL_SEC ?? '60', 10),
     limit: parseInt(process.env.THROTTLE_LIMIT ?? '100', 10),

@@ -65,7 +65,7 @@ async function main() {
   }
 
   console.log(
-    `${DRY_RUN ? '[dry run] ' : ''}คำตอบที่ส่งแล้ว ${responses.length} ชุด · เป้าหมาย ${targets.size} ราย`,
+    `${DRY_RUN ? '[dry run] ' : ''}คำตอบที่ส่งแล้ว ${responses.length} ชุด, เป้าหมาย ${targets.size} ราย`,
   );
 
   try {
@@ -92,7 +92,7 @@ async function main() {
     prisma.evaluation_results.count({ where: { is_active: true } }),
   ]);
   console.log(
-    `เสร็จแล้ว — evaluation_response_scores ${scores} แถว · evaluation_results ${results} แถว`,
+    `เสร็จแล้ว — evaluation_response_scores ${scores} แถว, evaluation_results ${results} แถว`,
   );
 }
 

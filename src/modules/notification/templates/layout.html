@@ -1,0 +1,90 @@
+<!doctype html>
+<!--
+  โครงอีเมลหลักของทุกฉบับ — แก้สี/โลโก้/ท้ายอีเมลที่ไฟล์นี้ไฟล์เดียว
+  ตัวแปร: {{title}} {{content}} (เนื้อหาจากไฟล์ template แต่ละแบบ, ไม่ escape) {{appUrl}} {{year}}
+  ใช้ {{name}} = ใส่ค่าแบบ escape HTML, {{{name}}} = ใส่ค่าดิบ (ใช้กับ HTML ที่ระบบสร้างเองเท่านั้น)
+-->
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background: #f4f6fb;
+      font-family: 'Sarabun', 'Noto Sans Thai', Tahoma, Arial, sans-serif;
+      color: #1f2937;
+    "
+  >
+    <table
+      role="presentation"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      style="background: #f4f6fb; padding: 24px 12px"
+    >
+      <tr>
+        <td align="center">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            style="
+              max-width: 600px;
+              background: #ffffff;
+              border-radius: 12px;
+              overflow: hidden;
+            "
+          >
+            <tr>
+              <td
+                style="
+                  background: #3b5bdb;
+                  padding: 20px 28px;
+                  color: #ffffff;
+                  font-size: 20px;
+                  font-weight: 700;
+                "
+              >
+                PEAK
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 28px">
+                <h1
+                  style="
+                    margin: 0 0 16px;
+                    font-size: 20px;
+                    line-height: 1.4;
+                    color: #111827;
+                  "
+                >
+                  {{title}}
+                </h1>
+                {{{content}}}
+              </td>
+            </tr>
+            <tr>
+              <td
+                style="
+                  padding: 16px 28px;
+                  background: #f9fafb;
+                  color: #6b7280;
+                  font-size: 12px;
+                  line-height: 1.6;
+                "
+              >
+                อีเมลนี้ส่งอัตโนมัติจากระบบ PEAK กรุณาอย่าตอบกลับ<br />
+                <a href="{{appUrl}}" style="color: #3b5bdb">{{appUrl}}</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

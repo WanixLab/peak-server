@@ -12,6 +12,11 @@ import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 import { EvaluationScoringService } from '../evaluation/scoring/evaluation-scoring.service';
+import { NotificationService } from '../../notification/notification.service';
+import {
+  formatThaiDateTime,
+  NOTIFICATION_TYPE,
+} from '../../notification/notification.catalog';
 import {
   AssignmentTargetInputDto,
   CreateEvaluatorAssignmentDto,
@@ -55,13 +60,19 @@ export class EvaluatorAssignmentService {
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
     private readonly scoring: EvaluationScoringService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** รายการการมอบหมายที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา/กรองตามรายวิชา */
   async findAll(
     query: ListEvaluatorAssignmentsDto,
+    scopeWhere: Prisma.evaluation_assignmentsWhereInput = {},
   ): Promise<ServiceResponse<PagedEvaluatorAssignmentModel>> {
-    const base: Prisma.evaluation_assignmentsWhereInput = { is_active: true };
+    // ตัวเลขสรุปก็นับเฉพาะงานในขอบเขต
+    const base: Prisma.evaluation_assignmentsWhereInput = {
+      is_active: true,
+      ...scopeWhere,
+    };
     const and: Prisma.evaluation_assignmentsWhereInput[] = [base];
     if (query.course_id) and.push({ course_id: query.course_id });
     if (query.evaluation_type)
@@ -379,6 +390,8 @@ export class EvaluatorAssignmentService {
       (result) => result.id,
     );
 
+    await this.notifyAssigned(created.id);
+
     return ServiceResponse.created(
       {
         id: created.id,
@@ -388,6 +401,39 @@ export class EvaluatorAssignmentService {
       },
       'Evaluation assignment created successfully',
     );
+  }
+
+  /** แจ้งผู้ประเมินทุกคนว่าได้รับมอบหมายงานใหม่ (ไม่ทำให้การสร้างงานล้มเหลว) */
+  private async notifyAssigned(assignmentId: string) {
+    try {
+      const a = await this.prisma.evaluation_assignments.findUniqueOrThrow({
+        where: { id: assignmentId },
+        select: {
+          title: true,
+          start_at: true,
+          due_at: true,
+          courses: { select: { course_code: true, name: true } },
+          assignment_evaluators: {
+            where: { is_active: true },
+            select: { user_id: true },
+          },
+        },
+      });
+      await this.notifications.notify({
+        userIds: a.assignment_evaluators.map((e) => e.user_id),
+        type: NOTIFICATION_TYPE.ASSIGNMENT_ASSIGNED,
+        link: '/evaluation/my-evaluations',
+        dedupeKey: `assigned:${assignmentId}`,
+        data: {
+          title: a.title,
+          course: `${a.courses.course_code} ${a.courses.name}`,
+          startAt: formatThaiDateTime(a.start_at),
+          dueAt: formatThaiDateTime(a.due_at),
+        },
+      });
+    } catch {
+      // การแจ้งเตือนล้มเหลวไม่กระทบการสร้างงาน
+    }
   }
 
   async findOne(
@@ -433,6 +479,7 @@ export class EvaluatorAssignmentService {
     const current = await this.prisma.evaluation_assignments.findFirst({
       where: { id, is_active: true },
       select: {
+        closed_at: true,
         series_id: true,
         round_no: true,
         weight: true,
@@ -482,6 +529,11 @@ export class EvaluatorAssignmentService {
     });
     if (!current) {
       throw new NotFoundException('Evaluation assignment not found');
+    }
+    if (current.closed_at) {
+      throw new BadRequestException(
+        'This evaluation is closed; reopen it before editing',
+      );
     }
 
     const {
@@ -679,6 +731,9 @@ export class EvaluatorAssignmentService {
           });
         }, RECALCULATE_TRANSACTION_OPTIONS),
     );
+
+    // ผู้ประเมินที่เพิ่มเข้ามาใหม่ได้รับแจ้ง (คนเดิมถูกกันด้วย dedupe)
+    await this.notifyAssigned(id);
 
     return ServiceResponse.ok(
       await this.getModel(id),

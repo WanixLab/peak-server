@@ -66,8 +66,16 @@ function resultOf(
 }
 
 /** แปลงผู้ถูกประเมิน 1 แถว → การ์ดผลประเมินฝั่ง client */
-export function toMyScoreItem(row: MyTargetRow, now: Date): MyScoreItemModel {
+export function toMyScoreItem(
+  row: MyTargetRow,
+  now: Date,
+  /** ฝั่งผู้ดูผล (score/view-scores) เห็นคะแนนทันทีโดยไม่ต้องรอประกาศผล — ตรงกับ /view-score/all */
+  options: { ignoreRelease?: boolean } = {},
+): MyScoreItemModel {
   const assignment = row.assignments;
+  // ยังไม่ประกาศผล -> ไม่ส่งคะแนนใด ๆ ให้ผู้ถูกประเมิน (เห็นแค่สถานะว่าใครส่งแล้ว)
+  const released =
+    options.ignoreRelease || assignment.results_released_at != null;
   const firstRubric = firstRubricOf(row);
   const rubric = displayRubricOf(row);
   const scores: EvaluatorCriterionScores[] = [];
@@ -87,7 +95,7 @@ export function toMyScoreItem(row: MyTargetRow, now: Date): MyScoreItemModel {
         : match.assignment_evaluators.users.name,
       task_status: task?.statuses ?? null,
       submitted_at: response?.submitted_at ?? null,
-      score: scored?.score ?? null,
+      score: released ? (scored?.score ?? null) : null,
     };
   });
 
@@ -105,6 +113,7 @@ export function toMyScoreItem(row: MyTargetRow, now: Date): MyScoreItemModel {
       is_anonymous: assignment.is_anonymous,
       can_resubmit: assignment.can_resubmit,
       max_attempts: assignment.max_attempts,
+      results_released_at: assignment.results_released_at,
       has_scoring: hasScoringOf(row),
       pass_threshold: rubric ? toNumber(rubric.pass_threshold) : null,
       rubric: rubric && toRubricModel(rubric),
@@ -114,7 +123,7 @@ export function toMyScoreItem(row: MyTargetRow, now: Date): MyScoreItemModel {
       entity_id: (row.student_id ?? row.group_id) as string,
       type: row.target_type,
     },
-    result: resultOf(row, evaluators, scores),
+    result: released ? resultOf(row, evaluators, scores) : null,
     evaluators,
   };
 }

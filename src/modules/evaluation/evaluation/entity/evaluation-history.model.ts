@@ -38,7 +38,7 @@ export class EvaluationHistoryItemModel {
   @ApiProperty({ example: 'committee' })
   evaluation_type!: string;
 
-  @ApiProperty({ description: 'รหัสวิชา · ชื่อวิชา' })
+  @ApiProperty({ description: 'รหัสวิชา ชื่อวิชา' })
   course!: string;
 
   @ApiProperty()

@@ -34,11 +34,20 @@ export class CreateGroupPermissionDto {
 
   @ApiPropertyOptional({
     default: false,
-    description: 'กลุ่มระบบ (ตั้ง true แล้วจะแก้/ลบไม่ได้)',
+    description:
+      'กลุ่มระบบ — ตั้งได้เฉพาะ SYSTEM_MANAGER (แก้ได้เฉพาะ SYSTEM_MANAGER, ลบไม่ได้)',
   })
   @IsOptional()
   @IsBoolean()
   is_system?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'เห็นข้อมูลทุกภาควิชา — ตั้งได้เฉพาะ SYSTEM_MANAGER',
+  })
+  @IsOptional()
+  @IsBoolean()
+  is_full_access?: boolean;
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()

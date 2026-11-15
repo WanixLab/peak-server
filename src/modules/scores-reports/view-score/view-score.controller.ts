@@ -48,6 +48,7 @@ import {
   SERIES_EXPORT_COLUMNS,
 } from './series-export-file';
 import { ViewScoreService } from './view-score.service';
+import { FormBuilderService } from '../../form-management/form-builder/form-builder.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
 
@@ -59,7 +60,22 @@ export class ViewScoreController {
   constructor(
     private readonly viewScoreService: ViewScoreService,
     private readonly seriesService: EvaluationSeriesService,
+    private readonly formBuilder: FormBuilderService,
   ) {}
+
+  /** schema ของ form version ที่งานใช้ — แสดงคำตอบหน้า score/my-scores ให้หน้าตาเหมือน form preview */
+  @Get('my/form-versions/:id')
+  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
+  findMyFormVersion(@Param('id', ParseUUIDPipe) id: string) {
+    return this.formBuilder.getVersion(id);
+  }
+
+  /** schema ของ form version ที่งานใช้ — แสดงคำตอบหน้า score/view-scores ให้หน้าตาเหมือน form preview */
+  @Get('form-versions/:id')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  findFormVersion(@Param('id', ParseUUIDPipe) id: string) {
+    return this.formBuilder.getVersion(id);
+  }
 
   /** ผลการประเมินของผู้ใช้ที่ login (ตัวเอง + กลุ่มที่เป็นสมาชิก) — หน้า score/my-scores */
   @Get('my')
@@ -83,8 +99,8 @@ export class ViewScoreController {
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(ViewScoresModel)
-  findList() {
-    return this.viewScoreService.findList();
+  findList(@CurrentUser() actor: AuthUser) {
+    return this.viewScoreService.findList(actor);
   }
 
   /** รายงานของผู้ถูกประเมินรายการเดียว — หน้ารายละเอียดผลการประเมิน (ต้องอยู่ก่อน :targetId) */
@@ -132,8 +148,8 @@ export class ViewScoreController {
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.SCORE_EXPORT, MENU_ACTION.VIEW)
   @ApiServiceResponse(ScoreExportModel)
-  findExport() {
-    return this.viewScoreService.findExport();
+  findExport(@CurrentUser() actor: AuthUser) {
+    return this.viewScoreService.findExport(actor);
   }
 
   /** ไฟล์ผลการประเมิน (.xlsx) ของแถวที่แสดงอยู่หลังกรอง — ปุ่ม "ส่งออก Excel" */
@@ -237,7 +253,10 @@ export class ViewScoreController {
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(ViewScoreDetailModel)
-  findDetail(@Param('targetId', ParseUUIDPipe) targetId: string) {
-    return this.viewScoreService.findDetail(targetId);
+  findDetail(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findDetail(targetId, actor);
   }
 }

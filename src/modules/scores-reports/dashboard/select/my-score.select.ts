@@ -95,6 +95,7 @@ export const myTargetSelect = {
       due_at: true,
       is_anonymous: true,
       can_resubmit: true,
+      results_released_at: true,
       max_attempts: true,
       statuses: { select: { code: true, name: true } },
       courses: { select: { id: true, course_code: true, name: true } },

@@ -409,6 +409,24 @@ export class ReportAssignmentModel {
   max_attempts!: number;
 
   @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'เกณฑ์ผ่าน (%) จาก rubric ของแบบฟอร์ม',
+  })
+  pass_threshold!: number | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  closed_at!: Date | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'null = ยังไม่ประกาศผล',
+  })
+  results_released_at!: Date | null;
+
+  @ApiProperty({
     type: ReportTermModel,
     nullable: true,
     description: 'ภาคการศึกษาที่วันเริ่มงานตกอยู่',

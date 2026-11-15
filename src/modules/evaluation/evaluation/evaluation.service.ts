@@ -10,7 +10,6 @@ import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
-import { FormBuilderService } from '../../form-management/form-builder/form-builder.service';
 import { ListMyTasksDto } from './dto/list-my-tasks.dto';
 import { ListEvaluationHistoryDto } from './dto/list-evaluation-history.dto';
 import { SaveMyEvaluationResponseDto } from './dto/save-my-evaluation-response.dto';
@@ -30,6 +29,8 @@ import {
   historyWhere,
 } from './select/evaluation-history.select';
 import {
+  myFormVersionRubricsSelect,
+  myFormVersionSelect,
   myTaskSelect,
   myTaskWhere,
   MyTaskRow,
@@ -50,7 +51,6 @@ export class EvaluationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
-    private readonly formBuilder: FormBuilderService,
     private readonly scoring: EvaluationScoringService,
   ) {}
 
@@ -107,6 +107,7 @@ export class EvaluationService {
     actor: AuthUser,
   ): Promise<ServiceResponse<PagedMyEvaluationsModel>> {
     const seesAll = await this.seesAllTasks(actor.userId);
+    const now = nowLocal();
     const base: Prisma.evaluation_tasksWhereInput = myTaskWhere(
       seesAll ? undefined : actor.userId,
     );
@@ -130,7 +131,7 @@ export class EvaluationService {
         },
       });
     }
-    if (query.status) and.push(myStatusWhere(query.status));
+    if (query.status) and.push(myStatusWhere(query.status, now));
     const keyword = query.keyword?.trim();
     if (keyword) {
       const contains = { contains: keyword, mode: 'insensitive' as const };
@@ -166,24 +167,18 @@ export class EvaluationService {
 
     const [rows, total_count, all, pending, draft, submitted, types, courses] =
       await Promise.all([
-        this.prisma.evaluation_tasks.findMany({
-          where,
-          select: myTaskSelect,
-          orderBy: myTaskOrderBy(query),
-          skip: query.page * query.page_size,
-          take: query.page_size,
-        }),
+        this.myTasksPage(where, query, now),
         this.prisma.evaluation_tasks.count({ where }),
         // การ์ดสรุปและตัวเลือกของตัวกรอง — นับจากทุกงานของผู้ใช้ ไม่ขึ้นกับตัวกรอง
         this.prisma.evaluation_tasks.count({ where: base }),
         this.prisma.evaluation_tasks.count({
-          where: { AND: [base, myStatusWhere('pending')] },
+          where: { AND: [base, myStatusWhere('pending', now)] },
         }),
         this.prisma.evaluation_tasks.count({
-          where: { AND: [base, myStatusWhere('draft')] },
+          where: { AND: [base, myStatusWhere('draft', now)] },
         }),
         this.prisma.evaluation_tasks.count({
-          where: { AND: [base, myStatusWhere('submitted')] },
+          where: { AND: [base, myStatusWhere('submitted', now)] },
         }),
         this.prisma.evaluation_assignments.findMany({
           where: {
@@ -245,19 +240,88 @@ export class EvaluationService {
     );
   }
 
+  /**
+   * งาน 1 หน้า — เลือกคอลัมน์เรียงเอง = เรียงตามนั้น
+   * ค่าเริ่มต้น: เปิดอยู่ (กำหนดส่งใกล้สุดก่อน) -> ยังไม่เปิด (เปิดก่อนขึ้นก่อน) -> ปิดแล้ว (ปิดล่าสุดก่อน)
+   * Prisma เรียงแบบมีเงื่อนไขไม่ได้ จึงแบ่งเป็น 3 ช่วงแล้วต่อกันตามลำดับหน้า
+   */
+  private async myTasksPage(
+    where: Prisma.evaluation_tasksWhereInput,
+    query: ListMyTasksDto,
+    now: Date,
+  ): Promise<MyTaskRow[]> {
+    const skip = query.page * query.page_size;
+    const take = query.page_size;
+    if (query.sort_field) {
+      return this.prisma.evaluation_tasks.findMany({
+        where,
+        select: myTaskSelect,
+        orderBy: myTaskOrderBy(query),
+        skip,
+        take,
+      });
+    }
+    const segment = (
+      when: Prisma.evaluation_assignmentsWhereInput,
+      orderBy: Prisma.evaluation_assignmentsOrderByWithRelationInput,
+    ) => ({
+      where: {
+        AND: [where, { assignment_matches: { evaluation_assignments: when } }],
+      },
+      orderBy: [
+        { assignment_matches: { evaluation_assignments: orderBy } },
+        { created_at: 'desc' as const },
+      ],
+    });
+    const segments = [
+      // เปิดอยู่: กำหนดส่งใกล้สุดก่อน
+      segment(
+        { start_at: { lte: now }, due_at: { gte: now } },
+        { due_at: 'asc' },
+      ),
+      // ยังไม่เปิด: เปิดก่อนขึ้นก่อน
+      segment({ start_at: { gt: now } }, { start_at: 'asc' }),
+      // ปิดแล้ว: ปิดล่าสุดก่อน
+      segment({ due_at: { lt: now } }, { due_at: 'desc' }),
+    ];
+
+    const rows: MyTaskRow[] = [];
+    let offset = skip;
+    for (const seg of segments) {
+      const count = await this.prisma.evaluation_tasks.count({
+        where: seg.where,
+      });
+      if (offset >= count) {
+        offset -= count;
+        continue;
+      }
+      rows.push(
+        ...(await this.prisma.evaluation_tasks.findMany({
+          ...seg,
+          select: myTaskSelect,
+          skip: offset,
+          take: take - rows.length,
+        })),
+      );
+      offset = 0;
+      if (rows.length >= take) break;
+    }
+    return rows;
+  }
+
   private async toMyTasksPayload(
     rows: MyTaskRow[],
     userId: string,
   ): Promise<MyEvaluationsModel> {
     const hidden = await this.hiddenFieldsOf(rows);
     const levelCriteria = await this.levelCriteriaOf(rows);
-    const versionIds = [
-      ...new Set(
-        rows.map(
-          (r) => r.assignment_matches.evaluation_assignments.form_version_id,
-        ),
-      ),
-    ];
+    const versionOf = (r: MyTaskRow) =>
+      r.assignment_matches.evaluation_assignments.form_version_id;
+    const versionIds = [...new Set(rows.map(versionOf))];
+    // เกณฑ์แบบเลือกระดับ ส่งเฉพาะฟอร์มของงานที่ต้องเลือกระดับ
+    const rubricVersionIds = new Set(
+      rows.filter((r) => levelCriteria.get(r.id)?.length).map(versionOf),
+    );
     return {
       tasks: rows.map((row) =>
         toMyEvaluationTask(
@@ -267,7 +331,7 @@ export class EvaluationService {
           levelCriteria.get(row.id) ?? [],
         ),
       ),
-      form_versions: await this.formVersionsOf(versionIds),
+      form_versions: await this.formVersionsOf(versionIds, rubricVersionIds),
     };
   }
 
@@ -286,24 +350,25 @@ export class EvaluationService {
     if (now < assignment.start_at) {
       throw new BadRequestException('This evaluation is not open yet');
     }
-    if (now > assignment.due_at) {
+    if (assignment.closed_at) {
       throw new BadRequestException('This evaluation is already closed');
     }
-    // คำตอบล่าสุด (attempt สูงสุด) — ถ้าส่งไปแล้ว การบันทึกครั้งนี้คือการเริ่ม attempt ใหม่
-    const current = task.evaluation_responses[0];
-    const submittedCount = task._count.evaluation_responses;
-    if (current?.submitted_at) {
-      if (!assignment.can_resubmit) {
-        throw new BadRequestException('This evaluation was already submitted');
-      }
-      if (submittedCount >= assignment.max_attempts) {
-        throw new BadRequestException(
-          `This evaluation can be submitted at most ${assignment.max_attempts} times`,
-        );
-      }
+    const evaluatorDue =
+      task.assignment_matches.assignment_evaluators.extended_due_at;
+    const dueAt =
+      evaluatorDue && evaluatorDue > assignment.due_at
+        ? evaluatorDue
+        : assignment.due_at;
+    if (now > dueAt) {
+      throw new BadRequestException('This evaluation is already closed');
     }
-    const draft = current && !current.submitted_at ? current : null;
-    const nextAttempt = (current?.attempt_no ?? 0) + 1;
+    // เช็กก่อนรอบหนึ่งเพื่อตอบเร็ว — เช็กจริงอีกครั้งใน transaction หลังล็อกงานแล้ว
+    this.assertCanSave(
+      assignment,
+      task.extra_attempts,
+      task.evaluation_responses[0],
+      task._count.evaluation_responses,
+    );
 
     const hidden = new Set(
       (await this.hiddenFieldsOf([task])).get(task.id) ?? [],
@@ -324,6 +389,33 @@ export class EvaluationService {
 
     const write = () =>
       this.prisma.$transaction(async (tx) => {
+        // ล็อกงานไว้ กันกดส่งซ้ำ / เปิด 2 แท็บ แล้วผ่านการเช็กพร้อมกัน
+        await tx.$queryRaw`
+          SELECT id FROM evaluation_tasks WHERE id = ${task.id}::uuid FOR UPDATE`;
+        const [current, submittedCount] = await Promise.all([
+          tx.evaluation_responses.findFirst({
+            where: { evaluation_task_id: task.id, is_active: true },
+            orderBy: { attempt_no: 'desc' },
+            select: { id: true, attempt_no: true, submitted_at: true },
+          }),
+          tx.evaluation_responses.count({
+            where: {
+              evaluation_task_id: task.id,
+              is_active: true,
+              submitted_at: { not: null },
+            },
+          }),
+        ]);
+        this.assertCanSave(
+          assignment,
+          task.extra_attempts,
+          current,
+          submittedCount,
+        );
+        // คำตอบล่าสุดส่งไปแล้ว = การบันทึกครั้งนี้คือการเริ่ม attempt ใหม่
+        const draft = current && !current.submitted_at ? current : null;
+        const nextAttempt = (current?.attempt_no ?? 0) + 1;
+
         // ฉบับร่างที่ค้างอยู่ใช้ต่อ / ไม่มีหรือส่งไปแล้ว = สร้าง attempt ใหม่ (คำตอบครั้งก่อนเก็บไว้ตามเดิม)
         const response =
           draft ??
@@ -454,6 +546,26 @@ export class EvaluationService {
   // ==========================================================================
   // helpers
   // ==========================================================================
+
+  /** ส่งไปแล้วและส่งซ้ำไม่ได้ / ครบจำนวนครั้งแล้ว -> บันทึกไม่ได้ */
+  private assertCanSave(
+    assignment: { can_resubmit: boolean; max_attempts: number },
+    extraAttempts: number,
+    current: { submitted_at: Date | null } | null | undefined,
+    submittedCount: number,
+  ) {
+    if (!current?.submitted_at) return;
+    // ผู้ดูแลเปิดให้แก้รายงาน (extra_attempts) เพิ่มจำนวนครั้งที่ส่งได้
+    const limit =
+      (assignment.can_resubmit ? assignment.max_attempts : 1) + extraAttempts;
+    if (submittedCount < limit) return;
+    if (!assignment.can_resubmit && extraAttempts === 0) {
+      throw new BadRequestException('This evaluation was already submitted');
+    }
+    throw new BadRequestException(
+      `This evaluation can be submitted at most ${limit} times`,
+    );
+  }
 
   private actorOf(actor: AuthUser) {
     return {
@@ -602,24 +714,44 @@ export class EvaluationService {
     );
   }
 
-  /** schema เต็มของแต่ละ form version (แบบเดียวกับ form-builder) + คำอธิบายแบบฟอร์ม */
-  private async formVersionsOf(versionIds: string[]): Promise<object[]> {
-    const versions = await Promise.all(
-      versionIds.map(
-        async (id) => (await this.formBuilder.getVersion(id)).data!,
-      ),
-    );
-    const forms = await this.prisma.forms.findMany({
-      where: { id: { in: versions.map((v) => v.form_id) } },
-      select: { id: true, description: true },
-    });
-    const descriptionOf = new Map(forms.map((f) => [f.id, f.description]));
+  /**
+   * schema ของแต่ละ form version ที่งานใช้ — เฉพาะส่วนที่ client ใช้ (myFormVersionSelect)
+   * rubrics ส่งเฉพาะ version ใน rubricVersionIds (งานแบบเลือกระดับ) งานอื่นไม่ใช้
+   */
+  private async formVersionsOf(
+    versionIds: string[],
+    rubricVersionIds: Set<string>,
+  ): Promise<object[]> {
+    if (!versionIds.length) return [];
+    const [versions, rubrics] = await Promise.all([
+      this.prisma.form_versions.findMany({
+        relationLoadStrategy: 'join',
+        where: { id: { in: versionIds } },
+        select: myFormVersionSelect,
+      }),
+      // ไม่มีงานแบบเลือกระดับ -> where ว่าง ไม่ได้แถวกลับมา
+      this.prisma.form_versions.findMany({
+        relationLoadStrategy: 'join',
+        where: { id: { in: [...rubricVersionIds] } },
+        select: { id: true, ...myFormVersionRubricsSelect },
+      }),
+    ]);
+    const rubricsOf = new Map(rubrics.map((r) => [r.id, r.rubrics]));
+    // การให้คะแนนที่ปิดไว้ = ไม่มีการให้คะแนน (แบบเดียวกับ form-builder)
     return versions.map((version) => ({
       ...version,
-      forms: {
-        ...version.forms,
-        description: descriptionOf.get(version.form_id) ?? null,
-      },
+      ...(rubricsOf.has(version.id)
+        ? { rubrics: rubricsOf.get(version.id) }
+        : {}),
+      form_sections: version.form_sections.map((section) => ({
+        ...section,
+        form_fields: section.form_fields.map(
+          ({ form_field_scoring: scoring, ...field }) => ({
+            ...field,
+            form_field_scoring: scoring?.is_active ? scoring : null,
+          }),
+        ),
+      })),
     }));
   }
 
@@ -678,9 +810,14 @@ export class EvaluationService {
   }
 }
 
-/** สถานะในหน้า "งานประเมินของฉัน": ส่งแล้ว (เคยส่ง) / กำลังประเมิน (มีร่าง) / ยังไม่เริ่ม */
+/**
+ * สถานะในหน้า "งานประเมินของฉัน": ส่งแล้ว (เคยส่ง) / กำลังประเมิน (มีร่าง) / ยังไม่เริ่ม
+ * ยังไม่เริ่ม / กำลังประเมิน นับเฉพาะงานที่เปิดอยู่ตอนนี้
+ * (ตรงกับหน้าแรกฝั่ง client) งานที่ยังไม่เปิด / เลยกำหนดแล้วแต่ไม่ได้ส่ง อยู่ใน "ทั้งหมด" เท่านั้น
+ */
 function myStatusWhere(
   status: 'pending' | 'draft' | 'submitted',
+  now: Date,
 ): Prisma.evaluation_tasksWhereInput {
   const submitted: Prisma.evaluation_tasksWhereInput = {
     evaluation_responses: {
@@ -688,16 +825,22 @@ function myStatusWhere(
     },
   };
   if (status === 'submitted') return submitted;
+  const open: Prisma.evaluation_tasksWhereInput = {
+    assignment_matches: {
+      evaluation_assignments: { start_at: { lte: now }, due_at: { gte: now } },
+    },
+  };
   if (status === 'draft') {
     return {
+      ...open,
       NOT: submitted,
       evaluation_responses: { some: { is_active: true } },
     };
   }
-  return { evaluation_responses: { none: { is_active: true } } };
+  return { ...open, evaluation_responses: { none: { is_active: true } } };
 }
 
-/** ลำดับงาน — ค่าเริ่มต้นกำหนดส่งใกล้สุดก่อน */
+/** ลำดับงานเมื่อผู้ใช้เลือกคอลัมน์เรียงเอง (ค่าเริ่มต้นอยู่ใน myTasksPage) */
 function myTaskOrderBy(
   query: ListMyTasksDto,
 ): Prisma.evaluation_tasksOrderByWithRelationInput[] {

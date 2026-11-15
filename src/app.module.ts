@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { ScheduleModule } from '@nestjs/schedule';
 
 import configuration from './config/configuration';
 import { validationSchema } from './config/validation.schema';
@@ -20,6 +21,8 @@ import { EvaluationGroupModule } from './modules/evaluation/evaluation.module';
 import { ScoresReportsModule } from './modules/scores-reports/scores-reports.module';
 import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module';
 import { OtherModule } from './modules/other/other.module';
+import { NotificationModule } from './modules/notification/notification.module';
+import { AccessScopeModule } from './modules/authentication/access/access-scope.service';
 
 @Module({
   imports: [
@@ -49,6 +52,9 @@ import { OtherModule } from './modules/other/other.module';
     }),
     PrismaModule,
     RedisModule,
+    ScheduleModule.forRoot(),
+    NotificationModule,
+    AccessScopeModule,
 
     // 8 หมวด API (ดู TAG_GROUPS ใน main.ts)
     AuthenticationModule,

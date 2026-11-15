@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { resolveStatusCodes } from '../../../common/resolve-status-codes';
 import {
+  ForbiddenException,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -13,6 +14,11 @@ import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import {
+  AccessScopeService,
+  SYSTEM_MANAGER_USER_TYPE,
+  userTypeRank,
+} from '../../authentication/access/access-scope.service';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -29,6 +35,7 @@ const BCRYPT_SALT_ROUNDS = 10;
 export class UserService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AccessScopeService,
     private readonly auditLog: AuditLogService,
   ) {}
 
@@ -93,6 +100,7 @@ export class UserService {
 
   async findAll(
     query: UserListQueryDto,
+    actor: AuthUser,
   ): Promise<ServiceResponse<PagedUserModel>> {
     const and: Prisma.UserWhereInput[] = [{ is_active: true }];
     if (query.keyword) {
@@ -131,7 +139,10 @@ export class UserService {
     ]);
 
     return ServiceResponse.ok(
-      { items: users.map(toUserModel), total_count },
+      {
+        items: await this.withAccess(users.map(toUserModel), actor),
+        total_count,
+      },
       'Users retrieved successfully',
     );
   }
@@ -145,19 +156,24 @@ export class UserService {
     return ServiceResponse.ok(userTypes, 'User types retrieved successfully');
   }
 
-  async findOne(id: string): Promise<ServiceResponse<UserModel>> {
+  async findOne(
+    id: string,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<UserModel>> {
     const user = await this.prisma.user.findFirst({
       where: { id, is_active: true },
       select: userSelect,
     });
     if (!user) throw new NotFoundException('User not found');
-    return ServiceResponse.ok(toUserModel(user), 'User retrieved successfully');
+    const [model] = await this.withAccess([toUserModel(user)], actor);
+    return ServiceResponse.ok(model, 'User retrieved successfully');
   }
 
   async create(
     input: CreateUserDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
+    await this.assertCanManageUser(actor, null, input.user_type_id);
     const dto = await resolveStatusCodes(this.prisma, input);
     const { password, ...safeChanges } = dto;
     const user = await this.auditLog.track(
@@ -207,6 +223,12 @@ export class UserService {
     input: UpdateUserDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
+    await this.assertCanManageUser(actor, id, input.user_type_id);
+    await this.assertKeepsSystemManager(id, {
+      userTypeId: input.user_type_id,
+      statusCode: input.status_code,
+      deactivating: input.is_active === false,
+    });
     const dto = await resolveStatusCodes(this.prisma, input);
     const before = await this.prisma.user.findUnique({ where: { id } });
     const user = await this.auditLog.track(
@@ -246,6 +268,8 @@ export class UserService {
     id: string,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
+    await this.assertCanManageUser(actor, id, undefined, true);
+    await this.assertKeepsSystemManager(id, { deactivating: true });
     const user = await this.auditLog.track(
       {
         ...AUDIT_EVENT.USER_DELETED,
@@ -278,6 +302,7 @@ export class UserService {
     id: string,
     actor: AuthUser,
   ): Promise<ServiceResponse<{ temporary_password: string }>> {
+    await this.assertCanManageUser(actor, id);
     const temporaryPassword = `${randomBytes(9).toString('base64url')}Aa1!`;
 
     await this.auditLog.track(
@@ -317,6 +342,114 @@ export class UserService {
       { temporary_password: temporaryPassword },
       'Password reset successfully',
     );
+  }
+
+  /**
+   * can_manage รายแถว ตามลำดับอำนาจ (ไม่นับสิทธิ์เมนู) — ตรงกับ assertCanManageUser
+   */
+  private async withAccess<T extends UserModel>(
+    users: T[],
+    actor: AuthUser,
+  ): Promise<T[]> {
+    const me = await this.access.scopeOf(actor);
+    const myRank = userTypeRank(me.userType);
+    return users.map((u) => ({
+      ...u,
+      can_manage:
+        me.isSystemManager ||
+        u.id === actor.userId ||
+        userTypeRank(u.user_type.code) < myRank,
+    }));
+  }
+
+  /** ห้ามทำให้ระบบไม่เหลือ SYSTEM_MANAGER ที่ใช้งานได้ */
+  private async assertKeepsSystemManager(
+    targetId: string,
+    change: {
+      userTypeId?: string;
+      statusCode?: string;
+      deactivating?: boolean;
+    },
+  ): Promise<void> {
+    const target = await this.prisma.user.findFirst({
+      where: { id: targetId, is_active: true },
+      select: { user_types: { select: { code: true } } },
+    });
+    if (target?.user_types.code.toUpperCase() !== SYSTEM_MANAGER_USER_TYPE)
+      return;
+
+    let losing =
+      Boolean(change.deactivating) ||
+      (change.statusCode !== undefined &&
+        change.statusCode.toUpperCase() !== 'ACTIVE');
+    if (!losing && change.userTypeId) {
+      const type = await this.prisma.user_types.findFirst({
+        where: { id: change.userTypeId },
+        select: { code: true },
+      });
+      losing = type?.code.toUpperCase() !== SYSTEM_MANAGER_USER_TYPE;
+    }
+    if (!losing) return;
+
+    const others = await this.prisma.user.count({
+      where: {
+        id: { not: targetId },
+        is_active: true,
+        user_types: { code: SYSTEM_MANAGER_USER_TYPE },
+        statuses: { code: 'ACTIVE' },
+      },
+    });
+    if (!others) {
+      throw new ForbiddenException(
+        'The system must keep at least one active system manager',
+      );
+    }
+  }
+
+  /**
+   * ลำดับอำนาจ SYSTEM_MANAGER > ADMIN > ชนิดอื่น
+   *  - จัดการ (แก้/ลบ/รีเซ็ตรหัสผ่าน) บัญชีคนอื่นได้เฉพาะคนที่อำนาจต่ำกว่า
+   *    (SYSTEM_MANAGER จัดการได้ทุกคน)
+   *  - ตั้งชนิดผู้ใช้ได้เฉพาะชนิดที่ต่ำกว่าตัวเอง (SYSTEM_MANAGER ตั้งได้ทุกชนิด)
+   *  - ห้ามลบบัญชีตัวเอง
+   */
+  private async assertCanManageUser(
+    actor: AuthUser,
+    targetId: string | null,
+    userTypeId?: string,
+    deleting = false,
+  ): Promise<void> {
+    if (deleting && targetId === actor.userId) {
+      throw new ForbiddenException('You cannot delete your own account');
+    }
+    const me = await this.access.scopeOf(actor);
+    if (me.isSystemManager) return;
+    const myRank = userTypeRank(me.userType);
+
+    if (targetId && targetId !== actor.userId) {
+      const target = await this.prisma.user.findFirst({
+        where: { id: targetId },
+        select: { user_types: { select: { code: true } } },
+      });
+      if (target && userTypeRank(target.user_types.code) >= myRank) {
+        throw new ForbiddenException(
+          'You can only manage users with a lower user type than yours',
+        );
+      }
+    }
+    if (userTypeId) {
+      const type = await this.prisma.user_types.findFirst({
+        where: { id: userTypeId },
+        select: { code: true },
+      });
+      const isOwnType =
+        targetId === actor.userId && type?.code.toUpperCase() === me.userType;
+      if (type && !isOwnType && userTypeRank(type.code) >= myRank) {
+        throw new ForbiddenException(
+          'You can only assign a user type lower than yours',
+        );
+      }
+    }
   }
 }
 
