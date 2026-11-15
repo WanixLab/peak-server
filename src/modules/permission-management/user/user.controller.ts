@@ -61,7 +61,7 @@ export class UserController {
     return this.userService.findOne(id, actor);
   }
 
-  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.CREATE)
+  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.MANAGE)
   @Post()
   @Audit(AUDIT_EVENT.USER_CREATED, { mode: 'errors' })
   @ApiServiceResponse(UserModel)
@@ -69,7 +69,7 @@ export class UserController {
     return this.userService.create(dto, actor);
   }
 
-  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.EDIT, { kind: 'user' })
+  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.MANAGE)
   @Put(':id')
   @Audit(AUDIT_EVENT.USER_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(UserModel)
@@ -81,14 +81,14 @@ export class UserController {
     return this.userService.update(id, dto, actor);
   }
 
-  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.EDIT, { kind: 'user' })
+  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.MANAGE)
   @Post(':id/reset-password')
   @Audit(AUDIT_EVENT.USER_UPDATED, { mode: 'errors' })
   resetPassword(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
     return this.userService.resetPassword(id, actor);
   }
 
-  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.DELETE, { kind: 'user' })
+  @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.MANAGE)
   @Delete(':id')
   @Audit(AUDIT_EVENT.USER_DELETED, { mode: 'errors' })
   @ApiServiceResponse(UserModel)

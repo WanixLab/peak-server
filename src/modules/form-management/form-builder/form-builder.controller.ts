@@ -73,7 +73,7 @@ export class FormBuilderController {
     return this.service.listCategories();
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.CREATE)
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('categories')
   @Audit(AUDIT_EVENT.FORM_CATEGORY_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.category, 201)
@@ -84,9 +84,7 @@ export class FormBuilderController {
     return this.service.createCategory(dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'category',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('categories/:id')
   @Audit(AUDIT_EVENT.FORM_CATEGORY_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.category)
@@ -98,9 +96,7 @@ export class FormBuilderController {
     return this.service.updateCategory(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.DELETE, {
-    kind: 'category',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('categories/:id')
   @Audit(AUDIT_EVENT.FORM_CATEGORY_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -118,7 +114,7 @@ export class FormBuilderController {
     return this.service.listTags();
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.CREATE)
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('tags')
   @Audit(AUDIT_EVENT.FORM_TAG_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.tag, 201)
@@ -126,7 +122,7 @@ export class FormBuilderController {
     return this.service.createTag(dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'tag' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('tags/:id')
   @Audit(AUDIT_EVENT.FORM_TAG_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.tag)
@@ -138,7 +134,7 @@ export class FormBuilderController {
     return this.service.updateTag(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.DELETE, { kind: 'tag' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('tags/:id')
   @Audit(AUDIT_EVENT.FORM_TAG_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -163,7 +159,7 @@ export class FormBuilderController {
     return this.service.getFormsSummary(actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.CREATE)
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('forms')
   @Audit(AUDIT_EVENT.FORM_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form, 201)
@@ -181,7 +177,7 @@ export class FormBuilderController {
     return this.service.findOne(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'form' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('forms/:id')
   @Audit(AUDIT_EVENT.FORM_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
@@ -193,7 +189,7 @@ export class FormBuilderController {
     return this.service.update(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.DELETE, { kind: 'form' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('forms/:id')
   @Audit(AUDIT_EVENT.FORM_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -204,7 +200,7 @@ export class FormBuilderController {
     return this.service.remove(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.CREATE)
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('forms/:id/clone-as-template')
   @Audit(AUDIT_EVENT.FORM_CLONED_AS_TEMPLATE)
   @ApiOperation({ summary: 'คัดลอก Form เป็น Template ใหม่โดยไม่แก้ต้นฉบับ' })
@@ -217,7 +213,7 @@ export class FormBuilderController {
     return this.service.cloneAsTemplate(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'form' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('forms/:id/archive')
   @Audit(AUDIT_EVENT.FORM_ARCHIVED)
   @ApiOperation({ summary: 'เก็บ form หรือ template ออกจากรายการใช้งาน' })
@@ -228,7 +224,7 @@ export class FormBuilderController {
     return this.service.archive(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'form' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('forms/:id/restore')
   @Audit(AUDIT_EVENT.FORM_RESTORED)
   @ApiOperation({ summary: 'นำ form หรือ template กลับจากคลังเก็บถาวร' })
@@ -239,7 +235,7 @@ export class FormBuilderController {
     return this.service.restore(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'form' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('forms/:id/tags')
   @Audit(AUDIT_EVENT.FORM_TAGS_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form)
@@ -261,10 +257,7 @@ export class FormBuilderController {
     return this.service.listVersions(formId, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'form',
-    param: 'formId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('forms/:formId/versions')
   @Audit(AUDIT_EVENT.FORM_VERSION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version, 201)
@@ -305,7 +298,7 @@ export class FormBuilderController {
     return this.service.checkVersionReadiness(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'version' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('versions/:id')
   @Audit(AUDIT_EVENT.FORM_VERSION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version)
@@ -317,7 +310,7 @@ export class FormBuilderController {
     return this.service.updateVersion(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'version' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('versions/:id/schema')
   @Audit(AUDIT_EVENT.FORM_VERSION_SCHEMA_SAVED)
   @ApiOperation({
@@ -331,7 +324,7 @@ export class FormBuilderController {
     return this.service.replaceVersionSchema(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'version' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('versions/:id/publish')
   @Audit(AUDIT_EVENT.FORM_VERSION_PUBLISHED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.version, 201)
@@ -344,7 +337,7 @@ export class FormBuilderController {
     return this.service.publishVersion(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'version' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('versions/:id/deactivate')
   @Audit(AUDIT_EVENT.FORM_VERSION_DEACTIVATED)
   @ApiOperation({ summary: 'หยุดใช้ version ที่เผยแพร่สำหรับงานใหม่' })
@@ -355,7 +348,7 @@ export class FormBuilderController {
     return this.service.deactivateVersion(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'version' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('versions/:id/reactivate')
   @Audit(AUDIT_EVENT.FORM_VERSION_REACTIVATED)
   @ApiOperation({ summary: 'นำ version ที่เคยเผยแพร่กลับมาใช้สำหรับงานใหม่' })
@@ -366,7 +359,7 @@ export class FormBuilderController {
     return this.service.reactivateVersion(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'version' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('versions/:id')
   @Audit(AUDIT_EVENT.FORM_VERSION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -377,10 +370,7 @@ export class FormBuilderController {
     return this.service.removeVersion(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'version',
-    param: 'versionId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('versions/:versionId/sections')
   @Audit(AUDIT_EVENT.FORM_SECTION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.section, 201)
@@ -392,7 +382,7 @@ export class FormBuilderController {
     return this.service.createSection(versionId, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'section' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('sections/:id')
   @Audit(AUDIT_EVENT.FORM_SECTION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.section)
@@ -404,7 +394,7 @@ export class FormBuilderController {
     return this.service.updateSection(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'section' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('sections/:id')
   @Audit(AUDIT_EVENT.FORM_SECTION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -415,10 +405,7 @@ export class FormBuilderController {
     return this.service.removeSection(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'section',
-    param: 'sectionId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('sections/:sectionId/fields')
   @Audit(AUDIT_EVENT.FORM_FIELD_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.field, 201)
@@ -430,7 +417,7 @@ export class FormBuilderController {
     return this.service.createField(sectionId, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'field' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('fields/:id')
   @Audit(AUDIT_EVENT.FORM_FIELD_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.field)
@@ -442,7 +429,7 @@ export class FormBuilderController {
     return this.service.updateField(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'field' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('fields/:id')
   @Audit(AUDIT_EVENT.FORM_FIELD_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -453,10 +440,7 @@ export class FormBuilderController {
     return this.service.removeField(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'field',
-    param: 'fieldId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('fields/:fieldId/validations')
   @Audit(AUDIT_EVENT.FORM_VALIDATION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.validation, 201)
@@ -468,9 +452,7 @@ export class FormBuilderController {
     return this.service.createValidation(fieldId, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'validation',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('validations/:id')
   @Audit(AUDIT_EVENT.FORM_VALIDATION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.validation)
@@ -482,9 +464,7 @@ export class FormBuilderController {
     return this.service.updateValidation(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'validation',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('validations/:id')
   @Audit(AUDIT_EVENT.FORM_VALIDATION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -495,10 +475,7 @@ export class FormBuilderController {
     return this.service.removeValidation(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'field',
-    param: 'fieldId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('fields/:fieldId/scoring')
   @Audit(AUDIT_EVENT.FORM_FIELD_SCORING_SAVED, { entityParam: 'fieldId' })
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.scoring)
@@ -510,10 +487,7 @@ export class FormBuilderController {
     return this.service.upsertScoring(fieldId, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'field',
-    param: 'fieldId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('fields/:fieldId/scoring')
   @Audit(AUDIT_EVENT.FORM_FIELD_SCORING_DELETED, { entityParam: 'fieldId' })
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -524,10 +498,7 @@ export class FormBuilderController {
     return this.service.removeScoring(fieldId, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'field',
-    param: 'fieldId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('fields/:fieldId/options')
   @Audit(AUDIT_EVENT.FORM_OPTION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.option, 201)
@@ -539,7 +510,7 @@ export class FormBuilderController {
     return this.service.createOption(fieldId, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'option' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('options/:id')
   @Audit(AUDIT_EVENT.FORM_OPTION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.option)
@@ -551,7 +522,7 @@ export class FormBuilderController {
     return this.service.updateOption(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, { kind: 'option' })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('options/:id')
   @Audit(AUDIT_EVENT.FORM_OPTION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)
@@ -562,10 +533,7 @@ export class FormBuilderController {
     return this.service.removeOption(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'field',
-    param: 'sourceFieldId',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('fields/:sourceFieldId/conditions')
   @Audit(AUDIT_EVENT.FORM_CONDITION_CREATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.condition, 201)
@@ -577,9 +545,7 @@ export class FormBuilderController {
     return this.service.createCondition(sourceFieldId, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'condition',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Put('conditions/:id')
   @Audit(AUDIT_EVENT.FORM_CONDITION_UPDATED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.condition)
@@ -591,9 +557,7 @@ export class FormBuilderController {
     return this.service.updateCondition(id, dto, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.EDIT, {
-    kind: 'condition',
-  })
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Delete('conditions/:id')
   @Audit(AUDIT_EVENT.FORM_CONDITION_DELETED)
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.deleted)

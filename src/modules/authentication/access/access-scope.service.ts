@@ -13,17 +13,9 @@ import type { AuthUser } from '../auth/decorators/current-user.decorator';
 export const SYSTEM_MANAGER_USER_TYPE = 'SYSTEM_MANAGER';
 export const ADMIN_USER_TYPE = 'ADMIN';
 
-/**
- * ลำดับอำนาจของชนิดผู้ใช้ SYSTEM_MANAGER > ADMIN > ชนิดอื่น
- * ใช้ตัดสินว่าใครจัดการบัญชีของใครได้
- */
-export const USER_TYPE_RANK: Record<string, number> = {
-  [SYSTEM_MANAGER_USER_TYPE]: 3,
-  [ADMIN_USER_TYPE]: 2,
-};
-
-export function userTypeRank(code: string | null | undefined): number {
-  return USER_TYPE_RANK[code?.toUpperCase() ?? ''] ?? 1;
+/** ชนิดผู้ใช้นี้เป็น SYSTEM_MANAGER ไหม — ชนิดอื่นทุกชนิดมีอำนาจเท่ากัน */
+export function isSystemManagerType(code: string | null | undefined): boolean {
+  return code?.toUpperCase() === SYSTEM_MANAGER_USER_TYPE;
 }
 
 /** ภาควิชาที่เห็นได้ — null = ทุกภาควิชา */

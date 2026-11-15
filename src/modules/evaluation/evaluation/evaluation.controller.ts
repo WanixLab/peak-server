@@ -69,7 +69,7 @@ export class EvaluationController {
   /** บันทึกร่าง (submit=false) หรือส่งการประเมิน (submit=true) — เฉพาะงานที่ตัวเองเป็นผู้ประเมิน */
   @Put('my-tasks/:id/response')
   @Audit(AUDIT_EVENT.EVALUATION_RESPONSE_SUBMITTED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.MY_EVALUATIONS, MENU_ACTION.EDIT)
+  @RequireMenuPermission(MENU_PATH.MY_EVALUATIONS, MENU_ACTION.MANAGE)
   @ApiServiceResponse(MyEvaluationTaskModel)
   saveResponse(
     @Param('id', ParseUUIDPipe) id: string,
