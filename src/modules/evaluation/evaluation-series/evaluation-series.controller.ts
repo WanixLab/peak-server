@@ -90,7 +90,7 @@ export class EvaluationSeriesController {
 
   @Post()
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.CREATE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluationSeriesDetailModel)
   async create(
     @Body() dto: CreateEvaluationSeriesDto,
@@ -103,7 +103,7 @@ export class EvaluationSeriesController {
   /** สร้างงานประเมินรอบถัดไป โดยคัดลอกผู้ประเมิน/ผู้ถูกประเมินจากรอบล่าสุด */
   @Post(':id/next-round')
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_NEXT_ROUND)
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.CREATE)
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(CreatedEvaluatorAssignmentModel)
   async createNextRound(
     @Param('id', ParseUUIDPipe) id: string,
@@ -116,9 +116,7 @@ export class EvaluationSeriesController {
 
   @Patch(':id')
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.EDIT, {
-    kind: 'series',
-  })
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiServiceResponse(EvaluationSeriesDetailModel)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -131,9 +129,7 @@ export class EvaluationSeriesController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.DELETE, {
-    kind: 'series',
-  })
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Evaluation series deleted successfully' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

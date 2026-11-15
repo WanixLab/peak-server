@@ -56,7 +56,7 @@ export class TemplateLibraryController {
     return this.service.findOne(id, actor);
   }
 
-  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.CREATE)
+  @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post(':id/instantiate')
   @Audit(AUDIT_EVENT.FORM_TEMPLATE_INSTANTIATED, { entityParam: 'newId' })
   @ApiFormResponseExample(TEMPLATE_RESPONSE_EXAMPLES.instantiated, 201)

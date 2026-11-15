@@ -54,7 +54,7 @@ export class DepartmentController {
 
   @Post()
   @Audit(AUDIT_EVENT.DEPARTMENT_CREATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.CREATE)
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(DepartmentModel)
   async create(
     @Body() dto: CreateDepartmentDto,
@@ -66,9 +66,7 @@ export class DepartmentController {
 
   @Put(':id')
   @Audit(AUDIT_EVENT.DEPARTMENT_UPDATED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.EDIT, {
-    kind: 'department',
-  })
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiServiceResponse(DepartmentModel)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -84,9 +82,7 @@ export class DepartmentController {
 
   @Delete(':id')
   @Audit(AUDIT_EVENT.DEPARTMENT_DELETED, { mode: 'errors' })
-  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.DELETE, {
-    kind: 'department',
-  })
+  @RequireMenuPermission(MENU_PATH.ORGANIZATION, MENU_ACTION.MANAGE)
   @ApiOkResponse({ description: 'Department deleted successfully' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

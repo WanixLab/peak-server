@@ -6,8 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { MENU_ACTION, actionsGranting } from '../../../../constants';
-import { ownerOf } from '../owner-of';
+import { MENU_ACTION } from '../../../../constants';
 import { PrismaService } from '../../../../database/prisma.service';
 import { AccessScopeService } from '../../access/access-scope.service';
 import type { AuthUser } from '../decorators/current-user.decorator';
@@ -20,17 +19,13 @@ import {
  * ตรวจ effective permission ของผู้ใช้จากฐานข้อมูลตาม @RequireMenuPermission()
  *
  * - ต้องวางหลัง JwtAuthGuard (ใช้ req.user จาก session) — ไม่เชื่อสิทธิ์ที่ client ส่งมา
+ * - SYSTEM_MANAGER ผ่านทุกเมนู ไม่ขึ้นกับกลุ่มสิทธิ์
  * - นับเฉพาะ membership / กลุ่มที่ active และกลุ่มสถานะ ACTIVE (กลุ่ม DRAFT ไม่ให้สิทธิ์)
  *   ตรงกับ GroupPermissionService.findByUserId ที่หน้าบ้านใช้ render เมนู
- * - MANAGE ครอบคลุมทุก action, action ใดก็ได้ครอบคลุม VIEW (ดู actionsGranting); ไม่มีสิทธิ์ → 403 ก่อนถึง service จึงไม่มีการเขียนข้อมูล
+ * - VIEW: มี VIEW หรือ MANAGE ในเมนูนั้น, MANAGE: ต้องมี MANAGE
+ * - ไม่มีสิทธิ์ → 403 ก่อนถึง service จึงไม่มีการเขียนข้อมูล
  * - endpoint ที่ไม่มี @RequireMenuPermission() ผ่านได้ตามเดิม
  */
-/** action ที่ทำกับ "ของที่ตัวเองสร้าง" ได้ ถ้าไม่มี action ที่ต้องการตรงๆ */
-const OWN_RECORD_FALLBACK: Partial<Record<string, string[]>> = {
-  [MENU_ACTION.EDIT]: [MENU_ACTION.CREATE],
-  [MENU_ACTION.DELETE]: [MENU_ACTION.CREATE, MENU_ACTION.EDIT],
-};
-
 @Injectable()
 export class MenuPermissionGuard implements CanActivate {
   constructor(
@@ -50,53 +45,24 @@ export class MenuPermissionGuard implements CanActivate {
     const user = context.switchToHttp().getRequest<{ user?: AuthUser }>().user;
     if (!user) throw new UnauthorizedException();
 
-    // SYSTEM_MANAGER ทำได้ทุกอย่าง ไม่ขึ้นกับกลุ่มสิทธิ์
-    if ((await this.access.scopeOf(user)).isSystemManager) {
-      return true;
-    }
+    if ((await this.access.scopeOf(user)).isSystemManager) return true;
 
-    const scope = await this.access.scopeOf(user);
-    if (
-      await this.hasGrant(
-        user,
-        requirement.path,
-        actionsGranting(requirement.action),
-      )
-    ) {
-      return true;
-    }
-
-    // ไม่มี action นั้นตรงๆ แต่ทำกับของที่ตัวเองสร้างได้:
-    //   EDIT   ← มี CREATE
-    //   DELETE ← มี CREATE หรือ EDIT
-    const fallback = OWN_RECORD_FALLBACK[requirement.action];
-    if (fallback && requirement.owner) {
-      const { kind, param = 'id' } = requirement.owner;
-      const id = context
-        .switchToHttp()
-        .getRequest<{ params?: Record<string, string> }>().params?.[param];
-      if (
-        id &&
-        (await this.hasGrant(user, requirement.path, [
-          ...fallback,
-          MENU_ACTION.MANAGE,
-        ])) &&
-        (await ownerOf(this.prisma, kind, id)) === scope.username
-      ) {
-        return true;
-      }
-    }
+    const actions =
+      requirement.action === MENU_ACTION.MANAGE
+        ? [MENU_ACTION.MANAGE]
+        : [MENU_ACTION.VIEW, MENU_ACTION.MANAGE];
+    if (await this.hasGrant(user, requirement.path, actions)) return true;
 
     throw new ForbiddenException(
       'You do not have permission to perform this action',
     );
   }
 
-  /** ผู้ใช้มี action ใดใน `actions` (null = action ใดก็ได้) ในเมนูนั้นไหม */
+  /** ผู้ใช้มี action ใดใน `actions` ในเมนูนั้นไหม */
   private async hasGrant(
     user: AuthUser,
     path: string | readonly string[],
-    actions: string[] | null,
+    actions: string[],
   ): Promise<boolean> {
     const grant = await this.prisma.group_permission_details.findFirst({
       where: {
@@ -107,9 +73,7 @@ export class MenuPermissionGuard implements CanActivate {
         },
         menu_actions: {
           is_active: true,
-          ...(actions
-            ? { action_code: { in: actions, mode: 'insensitive' } }
-            : {}),
+          action_code: { in: actions, mode: 'insensitive' },
         },
         group_permissions: {
           is_active: true,

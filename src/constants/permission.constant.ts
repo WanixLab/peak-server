@@ -5,23 +5,12 @@
 /**
  * action ของเมนู (menu_actions.action_code)
  *
- * เพิ่ม action ใหม่ได้โดย: เพิ่มแถวใน menu_actions (prisma/sql/permission-management.sql)
- * + เพิ่ม code ที่นี่ แล้วใช้กับ @RequireMenuPermission() — กติกาการครอบคลุมอยู่ที่ actionsGranting()
- * ทุกเมนูเลือกได้ทุก action
+ * ทุกเมนูมีแค่ VIEW กับ MANAGE (แถวอยู่ใน prisma/sql/menu-actions.sql)
  */
 export const MENU_ACTION = {
-  /** เข้าหน้า/ดูข้อมูล — มี action ใดในเมนูนั้นก็ถือว่าดูได้ */
+  /** เข้าหน้า/ดูข้อมูล */
   VIEW: 'VIEW',
-  /** เพิ่มข้อมูล (รวมนำเข้าไฟล์) */
-  CREATE: 'CREATE',
-  /**
-   * แก้ไขข้อมูลของทุกคนที่เห็น (รวมเปลี่ยนสถานะ เก็บถาวร เผยแพร่ ประกาศผล)
-   * ไม่มี EDIT แต่มี CREATE = แก้ได้เฉพาะของที่ตัวเองสร้าง (ดู owner ใน @RequireMenuPermission)
-   */
-  EDIT: 'EDIT',
-  /** ลบข้อมูล */
-  DELETE: 'DELETE',
-  /** จัดการทั้งหมด — ครอบคลุมทุก action */
+  /** จัดการทั้งหมด (เพิ่ม แก้ไข ลบ เปลี่ยนสถานะ ฯลฯ) — ครอบคลุม VIEW */
   MANAGE: 'MANAGE',
 } as const;
 export type MenuAction = (typeof MENU_ACTION)[keyof typeof MENU_ACTION];
@@ -61,14 +50,3 @@ export const PERMISSION_MENU_PATHS = [
   MENU_PATH.GROUP_PERMISSION,
   MENU_PATH.USER,
 ] as const;
-
-/**
- * action ที่ให้สิทธิ์ตาม action ที่ต้องการ
- *  - VIEW: null = มี action ใดก็ได้ในเมนูนั้น
- *  - อื่นๆ: ตัวมันเอง หรือ MANAGE
- */
-export function actionsGranting(required: string): string[] | null {
-  const code = required.toUpperCase();
-  if (code === MENU_ACTION.VIEW) return null;
-  return code === MENU_ACTION.MANAGE ? [code] : [code, MENU_ACTION.MANAGE];
-}

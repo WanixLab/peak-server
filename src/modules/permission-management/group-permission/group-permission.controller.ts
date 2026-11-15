@@ -99,7 +99,7 @@ export class GroupPermissionController {
   // --- Write: กลุ่ม ----------------------------------------------------------
 
   /** สร้าง group permission */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.CREATE)
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Post()
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_CREATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
@@ -111,9 +111,7 @@ export class GroupPermissionController {
   }
 
   /** แก้ไข group permission */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.EDIT, {
-    kind: 'groupPermission',
-  })
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Put(':id')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
@@ -126,9 +124,7 @@ export class GroupPermissionController {
   }
 
   /** ลบ (soft delete) group permission */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.DELETE, {
-    kind: 'groupPermission',
-  })
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Delete(':id')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_DELETED, { mode: 'errors' })
   @ApiOkResponse({ description: 'Group permission deleted successfully' })
@@ -142,7 +138,7 @@ export class GroupPermissionController {
   // --- Write: สมาชิกในกลุ่ม --------------------------------------------------
 
   /** เพิ่มคนเข้ากลุ่ม (append) — รับ array user id */
-  @RequireMenuPermission(PERMISSION_MENU_PATHS, MENU_ACTION.CREATE)
+  @RequireMenuPermission(PERMISSION_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post(':id/users')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_USERS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
@@ -155,9 +151,7 @@ export class GroupPermissionController {
   }
 
   /** sync คนในกลุ่ม — ส่งมาเท่าไหร่ = คนในกลุ่มเท่านั้น (ที่ไม่ส่ง = เอาออก) */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.EDIT, {
-    kind: 'groupPermission',
-  })
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Put(':id/users')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_USERS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
@@ -172,9 +166,7 @@ export class GroupPermissionController {
   // --- Write: เมนู/สิทธิ์ของกลุ่ม --------------------------------------------
 
   /** เพิ่มเมนูเข้ากลุ่ม (append) — รับ array ของ { menu_id, menu_action_ids } */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.EDIT, {
-    kind: 'groupPermission',
-  })
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Post(':id/menus')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_MENUS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
@@ -187,9 +179,7 @@ export class GroupPermissionController {
   }
 
   /** sync เมนูในกลุ่ม — ส่งมาเท่าไหร่ = สิทธิ์ในกลุ่มเท่านั้น (ที่ไม่ส่ง = เอาออก) */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.EDIT, {
-    kind: 'groupPermission',
-  })
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Put(':id/menus')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_MENUS_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
@@ -204,9 +194,7 @@ export class GroupPermissionController {
   // --- Write: ขอบเขตข้อมูลของกลุ่ม -------------------------------------------
 
   /** เพิ่มขอบเขตข้อมูลเข้ากลุ่ม (append) — รับ array ของ { faculty_id, department_id } */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.EDIT, {
-    kind: 'groupPermission',
-  })
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Post(':id/scopes')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
@@ -219,9 +207,7 @@ export class GroupPermissionController {
   }
 
   /** sync ขอบเขตข้อมูลในกลุ่ม — ส่งมาเท่าไหร่ = ขอบเขตในกลุ่มเท่านั้น (ที่ไม่ส่ง = เอาออก) */
-  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.EDIT, {
-    kind: 'groupPermission',
-  })
+  @RequireMenuPermission(MENU_PATH.GROUP_PERMISSION, MENU_ACTION.MANAGE)
   @Put(':id/scopes')
   @Audit(AUDIT_EVENT.GROUP_PERMISSION_SCOPES_UPDATED, { mode: 'errors' })
   @ApiServiceResponse(GroupPermissionModel)
