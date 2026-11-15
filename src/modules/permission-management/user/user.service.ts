@@ -17,7 +17,7 @@ import { AuthUser } from '../../authentication/auth/decorators/current-user.deco
 import {
   AccessScopeService,
   SYSTEM_MANAGER_USER_TYPE,
-  userTypeRank,
+  isSystemManagerType,
 } from '../../authentication/access/access-scope.service';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -345,20 +345,20 @@ export class UserService {
   }
 
   /**
-   * can_manage รายแถว ตามลำดับอำนาจ (ไม่นับสิทธิ์เมนู) — ตรงกับ assertCanManageUser
+   * can_manage รายแถว (ไม่นับสิทธิ์เมนู) — ตรงกับ assertCanManageUser
+   * บัญชี SYSTEM_MANAGER จัดการได้เฉพาะ SYSTEM_MANAGER หรือเจ้าของบัญชี
    */
   private async withAccess<T extends UserModel>(
     users: T[],
     actor: AuthUser,
   ): Promise<T[]> {
     const me = await this.access.scopeOf(actor);
-    const myRank = userTypeRank(me.userType);
     return users.map((u) => ({
       ...u,
       can_manage:
         me.isSystemManager ||
         u.id === actor.userId ||
-        userTypeRank(u.user_type.code) < myRank,
+        !isSystemManagerType(u.user_type.code),
     }));
   }
 
@@ -407,10 +407,9 @@ export class UserService {
   }
 
   /**
-   * ลำดับอำนาจ SYSTEM_MANAGER > ADMIN > ชนิดอื่น
-   *  - จัดการ (แก้/ลบ/รีเซ็ตรหัสผ่าน) บัญชีคนอื่นได้เฉพาะคนที่อำนาจต่ำกว่า
-   *    (SYSTEM_MANAGER จัดการได้ทุกคน)
-   *  - ตั้งชนิดผู้ใช้ได้เฉพาะชนิดที่ต่ำกว่าตัวเอง (SYSTEM_MANAGER ตั้งได้ทุกชนิด)
+   * SYSTEM_MANAGER ใหญ่สุด ชนิดอื่นทุกชนิดเท่ากัน
+   *  - ผู้ที่ไม่ใช่ SYSTEM_MANAGER แก้/ลบ/รีเซ็ตรหัสผ่านบัญชี SYSTEM_MANAGER คนอื่นไม่ได้
+   *    และตั้งชนิดผู้ใช้เป็น SYSTEM_MANAGER ไม่ได้
    *  - ห้ามลบบัญชีตัวเอง
    */
   private async assertCanManageUser(
@@ -424,16 +423,15 @@ export class UserService {
     }
     const me = await this.access.scopeOf(actor);
     if (me.isSystemManager) return;
-    const myRank = userTypeRank(me.userType);
 
     if (targetId && targetId !== actor.userId) {
       const target = await this.prisma.user.findFirst({
         where: { id: targetId },
         select: { user_types: { select: { code: true } } },
       });
-      if (target && userTypeRank(target.user_types.code) >= myRank) {
+      if (isSystemManagerType(target?.user_types.code)) {
         throw new ForbiddenException(
-          'You can only manage users with a lower user type than yours',
+          'Only a system manager can manage a system manager account',
         );
       }
     }
@@ -442,11 +440,9 @@ export class UserService {
         where: { id: userTypeId },
         select: { code: true },
       });
-      const isOwnType =
-        targetId === actor.userId && type?.code.toUpperCase() === me.userType;
-      if (type && !isOwnType && userTypeRank(type.code) >= myRank) {
+      if (isSystemManagerType(type?.code)) {
         throw new ForbiddenException(
-          'You can only assign a user type lower than yours',
+          'Only a system manager can assign the system manager user type',
         );
       }
     }
