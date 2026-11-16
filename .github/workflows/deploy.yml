@@ -1,0 +1,68 @@
+# ==============================================================================
+# Deploy — เลือกได้ว่าจะ deploy env ไหน (PROD / UAT / DEV) บน dekdee2
+# ------------------------------------------------------------------------------
+# กดที่แท็บ Actions > Deploy > Run workflow แล้วติ๊ก env ที่ต้องการ
+# ทำงานโดย SSH เข้า dekdee2 แล้วรัน ./deploy.sh <env...> ในโฟลเดอร์ repo
+# บน server ต้องมี .env.production / .env.uat / .env.dev ของ env ที่จะ deploy
+#
+# Secrets ที่ต้องตั้ง (Settings > Secrets and variables > Actions):
+#   DEPLOY_HOST     เช่น dekdee2.informatics.buu.ac.th
+#   DEPLOY_USER     user สำหรับ SSH
+#   DEPLOY_SSH_KEY  private key (public key ต้องอยู่ใน ~/.ssh/authorized_keys)
+#   DEPLOY_PORT     (ไม่บังคับ) พอร์ต SSH ค่าเริ่มต้น 22
+#   DEPLOY_PATH     (ไม่บังคับ) โฟลเดอร์ repo บน server ค่าเริ่มต้น ~/peak-server
+# ==============================================================================
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      prod:
+        description: 'PROD (API :9111, schema peak_prod)'
+        type: boolean
+        default: false
+      uat:
+        description: 'UAT (API :9151, schema peak_uat)'
+        type: boolean
+        default: false
+      dev:
+        description: 'DEV (API :9153, schema peak_dev)'
+        type: boolean
+        default: false
+
+# ห้าม deploy ซ้อนกันบนเครื่องเดียว
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect selected environments
+        id: envs
+        run: |
+          envs=""
+          [ "${{ inputs.prod }}" = "true" ] && envs="$envs prod"
+          [ "${{ inputs.uat }}" = "true" ]  && envs="$envs uat"
+          [ "${{ inputs.dev }}" = "true" ]  && envs="$envs dev"
+          envs="$(echo $envs)"
+          if [ -z "$envs" ]; then
+            echo "::error::ยังไม่ได้เลือก env — ติ๊กอย่างน้อยหนึ่งอัน"
+            exit 1
+          fi
+          echo "list=$envs" >> "$GITHUB_OUTPUT"
+          echo "### Deploy peak-server: $envs" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy on dekdee2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          command_timeout: 30m
+          script: |
+            set -e
+            cd ${{ secrets.DEPLOY_PATH || '~/peak-server' }}
+            bash ./deploy.sh ${{ steps.envs.outputs.list }}
