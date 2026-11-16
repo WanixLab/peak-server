@@ -34,7 +34,11 @@ deploy_one() {
   fi
 
   echo "==> [$env] build + start"
-  docker compose -f "$compose" up -d --build
+  # compose ล้ม (เช่นชื่อ container ชน, network เต็ม) ต้องหยุด env นี้ทันที
+  if ! docker compose -f "$compose" up -d --build --remove-orphans; then
+    echo "[$env] docker compose up ล้มเหลว" >&2
+    return 1
+  fi
 
   echo "==> [$env] รอ API และฐานข้อมูลตอบ"
   # ใช้ endpoint ที่ query ตาราง statuses จริง เพื่อไม่ให้ deploy ผ่านทั้งที่ต่อ DB/schema ไม่ได้
