@@ -1,7 +1,9 @@
+import { loadAppSettings } from '../config/app-settings';
+
 /**
  * Resolves the database URL and schema.
  *
- * DB_SCHEMA (optional) picks the Postgres schema, e.g. peak_dev / peak_test.
+ * DB_SCHEMA (optional, else app.setting.json database.schema for APP_ENV) picks the Postgres schema, e.g. peak_dev / peak_test.
  * When it is set it overrides `?schema=` in DATABASE_URL, so the same
  * database can be pointed at another schema by changing one variable.
  */
@@ -11,7 +13,10 @@ export function resolveDatabaseConfig(env: NodeJS.ProcessEnv = process.env) {
 
   const url = new URL(rawUrl);
   const schema =
-    env.DB_SCHEMA?.trim() || url.searchParams.get('schema') || undefined;
+    env.DB_SCHEMA?.trim() ||
+    loadAppSettings(env).database.schema ||
+    url.searchParams.get('schema') ||
+    undefined;
   if (schema && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
     throw new Error(`Invalid DB_SCHEMA: ${schema}`);
   }

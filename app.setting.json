@@ -1,0 +1,69 @@
+{
+  "$comment": "ค่าตั้งค่าที่ไม่ใช่ความลับของ peak-server เลือก env ด้วย APP_ENV (local | dev | uat | production) ค่าใน environments.<APP_ENV> ทับค่าด้านบน และ env var ทับทุกอย่าง ความลับ (DATABASE_URL, JWT_*_SECRET, VALKEY_PASSWORD, SMTP_USER, SMTP_PASS) อยู่ใน .env เท่านั้น",
+  "app": {
+    "name": "PEAK API",
+    "port": 5000,
+    "timezone": "Asia/Bangkok"
+  },
+  "cors": {
+    "origins": ["http://localhost:3000", "http://localhost:9110"]
+  },
+  "database": {
+    "schema": null
+  },
+  "redis": {
+    "host": "localhost",
+    "port": 6379
+  },
+  "jwt": {
+    "accessTtl": "15m",
+    "refreshTtl": "7d"
+  },
+  "auth": {
+    "lockout": {
+      "maxAttempts": 5,
+      "durationSec": 900,
+      "windowSec": 900
+    },
+    "idleTimeoutSec": 1800,
+    "rememberMeSec": 2592000,
+    "logStatusCode": "ACTIVE"
+  },
+  "mail": {
+    "host": "",
+    "port": 587,
+    "secure": false,
+    "from": "PEAK <no-reply@peak.local>"
+  },
+  "notification": {
+    "appUrl": "http://localhost:3000",
+    "reminderHours": 24
+  },
+  "throttle": {
+    "ttlSec": 60,
+    "limit": 100
+  },
+  "environments": {
+    "local": {},
+    "dev": {
+      "cors": { "origins": ["http://dekdee2.informatics.buu.ac.th:9152"] },
+      "database": { "schema": "peak_dev" },
+      "redis": { "host": "dekdee2.informatics.buu.ac.th", "port": 9114 },
+      "notification": { "appUrl": "http://dekdee2.informatics.buu.ac.th:9152" }
+    },
+    "uat": {
+      "cors": { "origins": ["http://dekdee2.informatics.buu.ac.th:9150"] },
+      "database": { "schema": "peak_uat" },
+      "redis": { "host": "dekdee2.informatics.buu.ac.th", "port": 9114 },
+      "auth": { "idleTimeoutSec": 18000, "rememberMeSec": 604800 },
+      "notification": { "appUrl": "http://dekdee2.informatics.buu.ac.th:9150" }
+    },
+    "production": {
+      "cors": { "origins": ["http://dekdee2.informatics.buu.ac.th:9110"] },
+      "database": { "schema": "peak_prod" },
+      "redis": { "host": "dekdee2.informatics.buu.ac.th", "port": 9114 },
+      "auth": { "idleTimeoutSec": 18000, "rememberMeSec": 604800 },
+      "notification": { "appUrl": "http://dekdee2.informatics.buu.ac.th:9110" }
+    }
+  }
+}

@@ -45,6 +45,7 @@ lerna-debug.log*
 .env.local
 .env.production
 .env.uat
+.env.dev
 .env.development.local
 .env.production.local
 .env.local

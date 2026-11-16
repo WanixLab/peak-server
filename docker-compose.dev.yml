@@ -1,50 +1,20 @@
 name: wanix-dev
 
+# DEV บน dekdee2 (hot reload) ใช้ Postgres + Valkey remote ก้อนเดียวกับ prod
+# แต่แยก schema เป็น peak_dev — ค่าเชื่อมต่ออยู่ใน .env.dev
 services:
   app:
     build:
       context: .
       target: development
-    env_file: .env.development
+    env_file: .env.dev
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/wanix?schema=public
-      REDIS_HOST: valkey
+      APP_ENV: dev   # เลือกชุดค่าใน app.setting.json (schema peak_dev)
+    network_mode: bridge
     ports:
-      - '9111:5000'   # API เข้าที่ host :9111
+      - '9153:5000'   # API เข้าที่ host :9153
     volumes:
       - ./src:/app/src
       - ./prisma:/app/prisma
       - ./test:/app/test
-    depends_on:
-      postgres:
-        condition: service_healthy
-      valkey:
-        condition: service_started
-    command: sh -c "npx prisma migrate deploy && npm run start:dev"
-
-  postgres:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: wanix
-    ports:
-      - '5432:5432'
-    volumes:
-      - pg-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres']
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  valkey:
-    image: valkey/valkey:8-alpine
-    ports:
-      - '6379:6379'
-    volumes:
-      - valkey-data:/data
-
-volumes:
-  pg-data:
-  valkey-data:
+    command: npm run start:dev
