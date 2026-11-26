@@ -20,6 +20,7 @@ export type MenuAction = (typeof MENU_ACTION)[keyof typeof MENU_ACTION];
  */
 export const MENU_PATH = {
   ACADEMIC_TERM: '/academic-data/academic-period',
+  CONSENT: '/settings/consent',
   COURSE: '/academic-data/courses',
   DASHBOARD: '/dashboard',
   EVALUATION_ASSIGNMENT: '/evaluation/assignment',

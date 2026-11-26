@@ -17,6 +17,7 @@ export const AUDIT_MODULE = {
   FORM_MANAGEMENT: 'Form Management',
   SCORING_RUBRIC: 'Scoring Rubric',
   SCORE_REPORT: 'Score Report',
+  CONSENT: 'Consent',
 } as const;
 export type AuditModuleCode = keyof typeof AUDIT_MODULE;
 
@@ -847,21 +848,37 @@ export const AUDIT_EVENT = {
     actionType: AUDIT_ACTION_TYPE.CREATE,
     entityType: 'notification',
   },
-  SCORE_APPEAL_CREATED: {
-    eventCode: 'SCORE_APPEAL_CREATED',
-    eventName: 'Create score appeal',
-    moduleCode: 'EVALUATION',
-    moduleName: AUDIT_MODULE.EVALUATION,
+  CONSENT_TOPIC_CREATED: {
+    eventCode: 'CONSENT_TOPIC_CREATED',
+    eventName: 'Create consent topic',
+    moduleCode: 'CONSENT',
+    moduleName: AUDIT_MODULE.CONSENT,
     actionType: AUDIT_ACTION_TYPE.CREATE,
-    entityType: 'score_appeal',
+    entityType: 'consent_topic',
   },
-  SCORE_APPEAL_RESPONDED: {
-    eventCode: 'SCORE_APPEAL_RESPONDED',
-    eventName: 'Respond to score appeal',
-    moduleCode: 'EVALUATION',
-    moduleName: AUDIT_MODULE.EVALUATION,
+  CONSENT_TOPIC_UPDATED: {
+    eventCode: 'CONSENT_TOPIC_UPDATED',
+    eventName: 'Update consent topic',
+    moduleCode: 'CONSENT',
+    moduleName: AUDIT_MODULE.CONSENT,
     actionType: AUDIT_ACTION_TYPE.UPDATE,
-    entityType: 'score_appeal',
+    entityType: 'consent_topic',
+  },
+  CONSENT_TOPIC_DELETED: {
+    eventCode: 'CONSENT_TOPIC_DELETED',
+    eventName: 'Delete consent topic',
+    moduleCode: 'CONSENT',
+    moduleName: AUDIT_MODULE.CONSENT,
+    actionType: AUDIT_ACTION_TYPE.DELETE,
+    entityType: 'consent_topic',
+  },
+  USER_CONSENT_SUBMITTED: {
+    eventCode: 'USER_CONSENT_SUBMITTED',
+    eventName: 'Submit consent',
+    moduleCode: 'CONSENT',
+    moduleName: AUDIT_MODULE.CONSENT,
+    actionType: AUDIT_ACTION_TYPE.CREATE,
+    entityType: 'user_consent',
   },
 } as const satisfies Record<string, AuditEventDef>;
 

@@ -84,6 +84,7 @@ INSERT INTO seed_menus VALUES
   ('กลุ่มสิทธิ์', '/permission-management/group-permission', 'Groups', 2.00, '/permission-management'),
   ('ดูผลคะแนน', '/score/view-scores', 'Dashboard', 2.00, '/score'),
   ('ตั้งค่าการแจ้งเตือน', '/settings/notification-settings', 'NotificationsActive', 2.00, '/settings'),
+  ('ความยินยอม (PDPA)', '/settings/consent', 'VerifiedUser', 3.00, '/settings'),
   ('รายวิชา', '/academic-data/courses', 'MenuBook', 3.00, '/academic-data'),
   ('ประวัติการประเมิน', '/evaluation/history', 'History', 3.00, '/evaluation'),
   ('การประเมินทีม', '/evaluation/team', 'Groups', 4.00, '/evaluation'),

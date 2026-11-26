@@ -79,7 +79,7 @@ model User {
   user_sessions          user_sessions[]
   notifications          notifications[]
   password_reset_tokens  password_reset_tokens[]
-  score_appeals          score_appeals[]          @relation("appeal_requester")
+  user_consents          user_consents[]
   statuses               statuses                 @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user_types             user_types               @relation(fields: [user_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -278,7 +278,6 @@ model group_permissions {
   description              String?
   is_system                Boolean                    @default(false)
   /// สมาชิกกลุ่มนี้เห็น/จัดการข้อมูลทุกภาควิชา (ไม่ถูกจำกัดด้วย group_permission_scopes)
-  is_full_access           Boolean                    @default(false)
   is_active                Boolean                    @default(true)
   created_by               String                     @db.VarChar(255)
   created_at               DateTime?                  @default(now()) @db.Timestamp(6)
@@ -517,7 +516,6 @@ model assignment_targets {
   groups             groups?                @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   students           students?              @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   evaluation_results evaluation_results[]
-  score_appeals      score_appeals[]
 
   @@unique([assignment_id, group_id], map: "uq_assignment_targets_assignment_group", where: raw("((is_active = true) AND (group_id IS NOT NULL))"))
   @@unique([assignment_id, student_id], map: "uq_assignment_targets_assignment_student", where: raw("((is_active = true) AND (student_id IS NOT NULL))"))
@@ -760,7 +758,6 @@ model evaluation_assignments {
   statuses                   statuses                     @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   evaluation_results         evaluation_results[]
   evaluation_series          evaluation_series?           @relation(fields: [series_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  score_appeals              score_appeals[]
 
   @@unique([series_id, round_no], map: "uq_evaluation_assignments_series_round", where: raw("((is_active = true) AND (series_id IS NOT NULL))"))
   @@index([course_id], map: "idx_evaluation_assignments_course_id")
@@ -1101,33 +1098,6 @@ model form_versions {
   @@index([status_id], map: "idx_form_versions_status_id")
 }
 
-/// คำร้องขอทบทวนคะแนน (ผู้ถูกประเมินยื่นหลังประกาศผล)
-/// status: PENDING / ACCEPTED / REJECTED
-model score_appeals {
-  id                     String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  assignment_id          String                 @db.Uuid
-  assignment_target_id   String                 @db.Uuid
-  requested_by_user_id   String                 @db.Uuid
-  reason                 String
-  status                 String                 @default("PENDING") @db.VarChar(50)
-  response               String?
-  responded_by           String?                @db.VarChar(255)
-  responded_at           DateTime?              @db.Timestamp(6)
-  is_active              Boolean                @default(true)
-  created_by             String                 @db.VarChar(255)
-  created_at             DateTime               @default(now()) @db.Timestamp(6)
-  updated_by             String?                @db.VarChar(255)
-  updated_at             DateTime?              @db.Timestamp(6)
-  evaluation_assignments evaluation_assignments @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  assignment_targets     assignment_targets     @relation(fields: [assignment_target_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users                  User                   @relation("appeal_requester", fields: [requested_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([assignment_id], map: "idx_score_appeals_assignment_id")
-  @@index([assignment_target_id], map: "idx_score_appeals_target_id")
-  @@index([requested_by_user_id], map: "idx_score_appeals_requester")
-  @@index([status], map: "idx_score_appeals_status")
-}
-
 /// การแจ้งเตือนในระบบ (และบันทึกการส่งอีเมล)
 /// dedupe_key กันส่งซ้ำ เช่น reminder:<assignment>:<user>
 model notifications {
@@ -1160,4 +1130,43 @@ model password_reset_tokens {
   users      User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([user_id], map: "idx_password_reset_tokens_user")
+}
+
+/// หัวข้อความยินยอม (PDPA) ที่ผู้ใช้ต้องตอบก่อนใช้งานระบบ
+/// แก้ title/content/is_required → version +1 ผู้ใช้ทุกคนถูกขอให้ยืนยันใหม่
+model consent_topics {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String          @unique(map: "uq_consent_topics_code", where: raw("(is_active = true)")) @db.VarChar(100)
+  title         String          @db.VarChar(500)
+  content       String
+  version       Int             @default(1)
+  /// จำเป็นต่อการใช้งาน: ต้องยอมรับจึงจะใช้ระบบได้ (false = ผู้ใช้เลือกไม่ยินยอมได้)
+  is_required   Boolean         @default(false)
+  /// เปิดให้ผู้ใช้ตอบ (false = ซ่อนไว้ ยังไม่ถามผู้ใช้)
+  is_published  Boolean         @default(true)
+  sort_order    Int             @default(1)
+  is_active     Boolean         @default(true)
+  created_by    String          @db.VarChar(255)
+  created_at    DateTime?       @default(now()) @db.Timestamp(6)
+  updated_by    String?         @db.VarChar(255)
+  updated_at    DateTime?       @db.Timestamp(6)
+  user_consents user_consents[]
+}
+
+/// คำตอบความยินยอมของผู้ใช้ — เพิ่มอย่างเดียว ไม่แก้ทับ (ใช้เป็นหลักฐาน)
+/// คำตอบปัจจุบัน = แถวล่าสุดของ (user_id, consent_topic_id)
+model user_consents {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String         @db.Uuid
+  consent_topic_id String         @db.Uuid
+  topic_version    Int
+  is_accepted      Boolean
+  ip_address       String?        @db.VarChar(100)
+  user_agent       String?
+  responded_at     DateTime       @default(now()) @db.Timestamp(6)
+  users            User           @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  consent_topics   consent_topics @relation(fields: [consent_topic_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id, consent_topic_id, responded_at(sort: Desc)], map: "idx_user_consents_user_topic")
+  @@index([consent_topic_id, topic_version], map: "idx_user_consents_topic_version")
 }
