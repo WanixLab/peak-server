@@ -10,6 +10,11 @@ services:
     env_file: .env.dev
     environment:
       APP_ENV: dev   # เลือกชุดค่าใน app.setting.json (schema peak_dev)
+      # dekdee2 เป็นเครื่องรวม inotify watcher ของ host เต็ม (EMFILE) — ใช้ polling แทน
+      CHOKIDAR_USEPOLLING: 'true'
+      CHOKIDAR_INTERVAL: '1000'
+      TSC_WATCHFILE: DynamicPriorityPolling
+      TSC_WATCHDIRECTORY: DynamicPriorityPolling
     network_mode: bridge
     ports:
       - '9153:5000'   # API เข้าที่ host :9153
