@@ -215,6 +215,13 @@ const TAG_GROUPS: {
     color: '#64748b',
     tags: [
       {
+        name: 'notification',
+        label: 'Notifications',
+        icon: 'bell',
+        description:
+          'การแจ้งเตือนในระบบของผู้ใช้ที่ล็อกอินอยู่ และส่งอีเมลทดสอบ (ข้อความ/โลโก้/ลายเซ็นของอีเมลแก้ที่ app.setting.json > mail)',
+      },
+      {
         name: 'menus',
         label: 'Menus',
         icon: 'list-dashes',

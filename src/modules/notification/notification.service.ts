@@ -18,6 +18,22 @@ export interface NotifyInput {
   dedupeKey?: string;
 }
 
+/** ข้อมูลตัวอย่างสำหรับอีเมลทดสอบ — ครอบคลุมตัวแปรของทุก template */
+const TEST_MAIL_SAMPLE = {
+  name: 'ผู้ทดสอบ ระบบ',
+  title: 'ตัวอย่างงานประเมิน',
+  course: '88812159 ตัวอย่างรายวิชา',
+  startAt: '1 ม.ค. 2569 09:00',
+  dueAt: '15 ม.ค. 2569 23:59',
+  pendingCount: 3,
+  targetName: 'ทีมตัวอย่าง',
+  requester: 'นิสิต ตัวอย่าง',
+  reason: 'ตัวอย่างเหตุผลที่ยื่นคำร้อง',
+  statusLabel: 'อนุมัติ',
+  response: 'ตัวอย่างความเห็นของผู้พิจารณา',
+  expiresIn: '30 นาที',
+};
+
 /**
  * แจ้งเตือนในระบบ + อีเมล
  * - บันทึก notifications ทันที (อยู่ใน request)
@@ -90,6 +106,69 @@ export class NotificationService {
     return created;
   }
 
+  /**
+   * ส่งอีเมลตรงโดยไม่บันทึกในกล่องแจ้งเตือน (เช่น ลืมรหัสผ่าน)
+   * link = path ฝั่ง client — คืน false ถ้าไม่ได้ตั้ง SMTP
+   */
+  async sendDirectMail(input: {
+    to: string;
+    subject?: string;
+    template: string;
+    data: TemplateData;
+    link: string;
+  }): Promise<boolean> {
+    if (!this.mail.enabled) return false;
+    const { subject, html } = this.renderer.render(
+      input.template,
+      {
+        ...input.data,
+        link: `${this.appUrl}${input.link}`,
+        appUrl: this.appUrl,
+      },
+      input.subject ?? '',
+    );
+    await this.mail.send({ to: input.to, subject, html });
+    return true;
+  }
+
+  /** รายชื่อ template อีเมลทั้งหมด (สำหรับ API ส่งทดสอบ) */
+  get mailTemplates(): string[] {
+    return this.renderer.templateNames;
+  }
+
+  /**
+   * ส่งอีเมลทดสอบด้วยข้อมูลตัวอย่าง — template ว่าง = ส่งทุกแบบ
+   * คืนผลแยกรายฉบับ (ส่งได้/ผิดพลาด) ไม่ throw
+   */
+  async sendTestMail(to: string, template?: string) {
+    const names = template ? [template] : this.renderer.templateNames;
+    const results: {
+      template: string;
+      subject: string;
+      status: string;
+      error?: string;
+    }[] = [];
+    for (const name of names) {
+      try {
+        const rendered = this.renderer.render(name, {
+          ...TEST_MAIL_SAMPLE,
+          link: this.appUrl,
+          appUrl: this.appUrl,
+        });
+        const status = await this.mail.send({ to, ...rendered });
+        results.push({ template: name, subject: rendered.subject, status });
+      } catch (error) {
+        results.push({
+          template: name,
+          subject: '',
+          status: 'FAILED',
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return results;
+  }
+
   private async deliver(
     id: string,
     to: string,
@@ -98,8 +177,8 @@ export class NotificationService {
     data: TemplateData,
   ) {
     try {
-      const html = this.renderer.render(template, subject, data);
-      const status = await this.mail.send({ to, subject, html });
+      const rendered = this.renderer.render(template, data, subject);
+      const status = await this.mail.send({ to, ...rendered });
       await this.prisma.notifications.update({
         where: { id },
         data: { email_status: status, email_sent_at: nowLocal() },
