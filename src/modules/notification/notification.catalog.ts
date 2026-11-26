@@ -10,8 +10,6 @@ export const NOTIFICATION_TYPE = {
   EXTENSION_GRANTED: 'EXTENSION_GRANTED',
   RESUBMIT_ALLOWED: 'RESUBMIT_ALLOWED',
   RESULTS_RELEASED: 'RESULTS_RELEASED',
-  APPEAL_SUBMITTED: 'APPEAL_SUBMITTED',
-  APPEAL_RESPONDED: 'APPEAL_RESPONDED',
 } as const;
 export type NotificationType =
   (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
@@ -47,16 +45,6 @@ export const NOTIFICATION_CATALOG: Record<NotificationType, CatalogEntry> = {
     template: 'results-released',
     title: (d) => `ประกาศผลคะแนน: ${d.title}`,
     message: (d) => `${d.course}`,
-  },
-  APPEAL_SUBMITTED: {
-    template: 'appeal-submitted',
-    title: (d) => `คำร้องขอทบทวนคะแนน: ${d.title}`,
-    message: (d) => `${d.requester} ยื่นคำร้องสำหรับ ${d.targetName}`,
-  },
-  APPEAL_RESPONDED: {
-    template: 'appeal-responded',
-    title: (d) => `ผลการพิจารณาคำร้อง: ${d.title}`,
-    message: (d) => `${d.statusLabel}`,
   },
 };
 

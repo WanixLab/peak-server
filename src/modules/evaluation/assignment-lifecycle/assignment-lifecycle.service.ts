@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,16 +14,10 @@ import {
   NOTIFICATION_TYPE,
 } from '../../notification/notification.catalog';
 import { NotificationService } from '../../notification/notification.service';
-import {
-  CreateScoreAppealDto,
-  ExtendEvaluatorDto,
-  RemindEvaluatorsDto,
-  RespondScoreAppealDto,
-} from './dto/lifecycle.dto';
+import { ExtendEvaluatorDto, RemindEvaluatorsDto } from './dto/lifecycle.dto';
 
 const MY_EVALUATIONS_LINK = '/evaluation/my-evaluations';
 const MY_SCORES_LINK = '/score/my-scores';
-const assignmentLink = (id: string) => `/evaluation/assignment/edit/${id}`;
 
 const submittedWhere = { is_active: true, submitted_at: { not: null } };
 
@@ -43,7 +36,7 @@ const targetSelect = {
 
 /**
  * วงจรหลังมอบหมาย: ติดตามคนค้างส่ง / เตือน / ขยายเวลา / เปิดให้แก้ /
- * ปิดรับการประเมิน (ล็อกคะแนน) / ประกาศผล / คำร้องขอทบทวนคะแนน
+ * ปิดรับการประเมิน (ล็อกคะแนน) / ประกาศผล
  */
 @Injectable()
 export class AssignmentLifecycleService {
@@ -146,9 +139,6 @@ export class AssignmentLifecycleService {
     });
     const total = evaluators.reduce((s, e) => s + e.total, 0);
     const submitted = evaluators.reduce((s, e) => s + e.submitted, 0);
-    const appealsPending = await this.prisma.score_appeals.count({
-      where: { assignment_id: id, is_active: true, status: 'PENDING' },
-    });
     return ServiceResponse.ok(
       {
         id: a.id,
@@ -165,7 +155,6 @@ export class AssignmentLifecycleService {
           tasks: total,
           submitted,
           pending: total - submitted,
-          appeals_pending: appealsPending,
         },
         evaluators,
       },
@@ -451,143 +440,6 @@ export class AssignmentLifecycleService {
   }
 
   // ==========================================================================
-  // คำร้องขอทบทวนคะแนน
-  // ==========================================================================
-
-  /** งานของคำร้อง — ใช้ตรวจขอบเขตก่อนตอบคำร้อง */
-  async assignmentIdOfAppeal(appealId: string): Promise<string> {
-    const appeal = await this.prisma.score_appeals.findFirst({
-      where: { id: appealId, is_active: true },
-      select: { assignment_id: true },
-    });
-    if (!appeal) throw new NotFoundException('Score appeal not found');
-    return appeal.assignment_id;
-  }
-
-  async listAppeals(id: string) {
-    await this.requireAssignment(id);
-    const rows = await this.prisma.score_appeals.findMany({
-      where: { assignment_id: id, is_active: true },
-      orderBy: [{ status: 'asc' }, { created_at: 'desc' }],
-      select: appealSelect,
-    });
-    return ServiceResponse.ok(
-      rows.map(toAppeal),
-      'Score appeals retrieved successfully',
-    );
-  }
-
-  async myAppeals(actor: AuthUser) {
-    const rows = await this.prisma.score_appeals.findMany({
-      where: { requested_by_user_id: actor.userId, is_active: true },
-      orderBy: { created_at: 'desc' },
-      select: appealSelect,
-    });
-    return ServiceResponse.ok(
-      rows.map(toAppeal),
-      'My score appeals retrieved successfully',
-    );
-  }
-
-  async createAppeal(dto: CreateScoreAppealDto, actor: AuthUser) {
-    const target = await this.prisma.assignment_targets.findFirst({
-      where: { id: dto.assignment_target_id, is_active: true },
-      select: { id: true, assignment_id: true, ...targetSelect },
-    });
-    if (!target) throw new NotFoundException('Evaluation target not found');
-    const a = await this.requireAssignment(target.assignment_id);
-    if (!a.results_released_at) {
-      throw new BadRequestException('Results have not been released yet');
-    }
-    const owners = await this.notifications.userIdsOfTargets([target.id]);
-    if (!owners.includes(actor.userId)) {
-      throw new ForbiddenException('You can only appeal your own results');
-    }
-    const open = await this.prisma.score_appeals.count({
-      where: {
-        assignment_target_id: target.id,
-        requested_by_user_id: actor.userId,
-        is_active: true,
-        status: 'PENDING',
-      },
-    });
-    if (open) throw new ConflictException('You already have a pending appeal');
-
-    const row = await this.prisma.score_appeals.create({
-      data: {
-        assignment_id: a.id,
-        assignment_target_id: target.id,
-        requested_by_user_id: actor.userId,
-        reason: dto.reason.trim(),
-        created_by: actor.username,
-        created_at: nowLocal(),
-      },
-      select: appealSelect,
-    });
-    await this.notifications.notify({
-      userIds: await this.notifications.userIdsOfUsernames([a.created_by]),
-      type: NOTIFICATION_TYPE.APPEAL_SUBMITTED,
-      link: assignmentLink(a.id),
-      dedupeKey: `appeal:${row.id}`,
-      data: {
-        title: a.title,
-        course: a.course,
-        requester: row.users.name,
-        targetName: targetNameOf(target),
-        reason: row.reason,
-      },
-    });
-    return ServiceResponse.created(toAppeal(row), 'Score appeal submitted');
-  }
-
-  async respondAppeal(
-    appealId: string,
-    dto: RespondScoreAppealDto,
-    actor: AuthUser,
-  ) {
-    const appeal = await this.prisma.score_appeals.findFirst({
-      where: { id: appealId, is_active: true },
-      select: {
-        id: true,
-        status: true,
-        assignment_id: true,
-        requested_by_user_id: true,
-      },
-    });
-    if (!appeal) throw new NotFoundException('Score appeal not found');
-    if (appeal.status !== 'PENDING') {
-      throw new ConflictException('This appeal has already been answered');
-    }
-    const a = await this.requireAssignment(appeal.assignment_id);
-    const now = nowLocal();
-    const row = await this.prisma.score_appeals.update({
-      where: { id: appealId },
-      data: {
-        status: dto.status,
-        response: dto.response.trim(),
-        responded_by: actor.username,
-        responded_at: now,
-        updated_by: actor.username,
-        updated_at: now,
-      },
-      select: appealSelect,
-    });
-    await this.notifications.notify({
-      userIds: [appeal.requested_by_user_id],
-      type: NOTIFICATION_TYPE.APPEAL_RESPONDED,
-      link: MY_SCORES_LINK,
-      dedupeKey: `appeal-responded:${appealId}`,
-      data: {
-        title: a.title,
-        course: a.course,
-        statusLabel: dto.status === 'ACCEPTED' ? 'รับพิจารณา' : 'ไม่รับพิจารณา',
-        response: row.response,
-      },
-    });
-    return ServiceResponse.ok(toAppeal(row), 'Score appeal answered');
-  }
-
-  // ==========================================================================
   // helpers
   // ==========================================================================
 
@@ -645,51 +497,4 @@ export class AssignmentLifecycleService {
             : r.assignments.due_at,
       }));
   }
-}
-
-const appealSelect = {
-  id: true,
-  assignment_id: true,
-  assignment_target_id: true,
-  reason: true,
-  status: true,
-  response: true,
-  responded_by: true,
-  responded_at: true,
-  created_at: true,
-  users: { select: { id: true, name: true } },
-  assignment_targets: { select: targetSelect },
-  evaluation_assignments: { select: { title: true } },
-} as const;
-
-type AppealRow = {
-  id: string;
-  assignment_id: string;
-  assignment_target_id: string;
-  reason: string;
-  status: string;
-  response: string | null;
-  responded_by: string | null;
-  responded_at: Date | null;
-  created_at: Date;
-  users: { id: string; name: string };
-  assignment_targets: TargetRow;
-  evaluation_assignments: { title: string };
-};
-
-function toAppeal(row: AppealRow) {
-  return {
-    id: row.id,
-    assignment_id: row.assignment_id,
-    assignment_title: row.evaluation_assignments.title,
-    assignment_target_id: row.assignment_target_id,
-    target_name: targetNameOf(row.assignment_targets),
-    requester: row.users,
-    reason: row.reason,
-    status: row.status,
-    response: row.response,
-    responded_by: row.responded_by,
-    responded_at: row.responded_at,
-    created_at: row.created_at,
-  };
 }

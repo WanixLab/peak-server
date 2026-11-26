@@ -18,12 +18,7 @@ import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { AssignmentLifecycleService } from './assignment-lifecycle.service';
-import {
-  CreateScoreAppealDto,
-  ExtendEvaluatorDto,
-  RemindEvaluatorsDto,
-  RespondScoreAppealDto,
-} from './dto/lifecycle.dto';
+import { ExtendEvaluatorDto, RemindEvaluatorsDto } from './dto/lifecycle.dto';
 
 const VIEW = [MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW] as const;
 
@@ -128,52 +123,5 @@ export class AssignmentLifecycleController {
   ) {
     await this.access.assertAssignment(id, actor);
     return this.lifecycle.allowResubmit(id, taskId, actor);
-  }
-
-  @Get(':id/appeals')
-  @RequireMenuPermission(...VIEW)
-  async appeals(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() actor: AuthUser,
-  ) {
-    await this.access.assertAssignment(id, actor);
-    return this.lifecycle.listAppeals(id);
-  }
-
-  @Put('appeals/:appealId')
-  @Audit(AUDIT_EVENT.SCORE_APPEAL_RESPONDED)
-  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
-  async respond(
-    @Param('appealId', ParseUUIDPipe) appealId: string,
-    @Body() dto: RespondScoreAppealDto,
-    @CurrentUser() actor: AuthUser,
-  ) {
-    await this.access.assertAssignment(
-      await this.lifecycle.assignmentIdOfAppeal(appealId),
-      actor,
-    );
-    return this.lifecycle.respondAppeal(appealId, dto, actor);
-  }
-}
-
-/** ฝั่งผู้ถูกประเมิน — ยื่น/ดูคำร้องขอทบทวนคะแนนของตัวเอง */
-@ApiTags('score-appeal')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard, MenuPermissionGuard)
-@Controller('score-appeals')
-export class ScoreAppealController {
-  constructor(private readonly lifecycle: AssignmentLifecycleService) {}
-
-  @Get('my')
-  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
-  mine(@CurrentUser() actor: AuthUser) {
-    return this.lifecycle.myAppeals(actor);
-  }
-
-  @Post()
-  @Audit(AUDIT_EVENT.SCORE_APPEAL_CREATED)
-  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
-  create(@Body() dto: CreateScoreAppealDto, @CurrentUser() actor: AuthUser) {
-    return this.lifecycle.createAppeal(dto, actor);
   }
 }

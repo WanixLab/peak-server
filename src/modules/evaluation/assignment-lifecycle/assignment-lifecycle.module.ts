@@ -1,9 +1,6 @@
 import { Injectable, Logger, Module } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import {
-  AssignmentLifecycleController,
-  ScoreAppealController,
-} from './assignment-lifecycle.controller';
+import { AssignmentLifecycleController } from './assignment-lifecycle.controller';
 import { AssignmentLifecycleService } from './assignment-lifecycle.service';
 
 /** เตือนผู้ประเมินที่ใกล้ครบกำหนดแต่ยังไม่ส่ง — ทุก 30 นาที (กันส่งซ้ำด้วย dedupe_key) */
@@ -32,7 +29,7 @@ export class AssignmentReminderScheduler {
 }
 
 @Module({
-  controllers: [AssignmentLifecycleController, ScoreAppealController],
+  controllers: [AssignmentLifecycleController],
   providers: [AssignmentLifecycleService, AssignmentReminderScheduler],
 })
 export class AssignmentLifecycleModule {}

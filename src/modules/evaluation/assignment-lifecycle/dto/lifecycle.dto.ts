@@ -1,14 +1,10 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
   IsDateString,
-  IsIn,
   IsOptional,
-  IsString,
   IsUUID,
-  MaxLength,
-  MinLength,
 } from 'class-validator';
 
 export class RemindEvaluatorsDto {
@@ -33,31 +29,4 @@ export class ExtendEvaluatorDto {
   @IsOptional()
   @IsDateString()
   extended_due_at?: string | null;
-}
-
-export class CreateScoreAppealDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  assignment_target_id!: string;
-
-  @ApiProperty({ minLength: 5, maxLength: 2000 })
-  @IsString()
-  @MinLength(5)
-  @MaxLength(2000)
-  reason!: string;
-}
-
-export const APPEAL_STATUS = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
-export type AppealStatus = (typeof APPEAL_STATUS)[number];
-
-export class RespondScoreAppealDto {
-  @ApiProperty({ enum: ['ACCEPTED', 'REJECTED'] })
-  @IsIn(['ACCEPTED', 'REJECTED'])
-  status!: 'ACCEPTED' | 'REJECTED';
-
-  @ApiProperty({ minLength: 1, maxLength: 2000 })
-  @IsString()
-  @MinLength(1)
-  @MaxLength(2000)
-  response!: string;
 }
