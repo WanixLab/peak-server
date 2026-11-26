@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
+import type { MailBranding } from '../modules/notification/mail-template.renderer';
 
 /**
  * โหลด app.setting.json (ค่าที่ไม่ใช่ความลับ) แล้ว merge ส่วน environments.<APP_ENV>
@@ -21,7 +22,16 @@ export interface AppSettings {
     rememberMeSec: number;
     logStatusCode: string;
   };
-  mail: { host: string; port: number; secure: boolean; from: string };
+  mail: {
+    host: string;
+    port: number;
+    secure: boolean;
+    from: string;
+    subjectPrefix?: string;
+    branding: MailBranding;
+    labels?: Record<string, string>;
+    templates?: Record<string, Record<string, string>>;
+  };
   notification: { appUrl: string; reminderHours: number };
   throttle: { ttlSec: number; limit: number };
 }

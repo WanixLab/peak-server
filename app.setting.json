@@ -6,7 +6,10 @@
     "timezone": "Asia/Bangkok"
   },
   "cors": {
-    "origins": ["http://localhost:3000", "http://localhost:9110"]
+    "origins": [
+      "http://localhost:3000",
+      "http://localhost:9110"
+    ]
   },
   "database": {
     "schema": null
@@ -30,10 +33,101 @@
     "logStatusCode": "ACTIVE"
   },
   "mail": {
-    "host": "",
+    "host": "smtp.gmail.com",
     "port": 587,
     "secure": false,
-    "from": "PEAK <no-reply@peak.local>"
+    "from": "PEAK <peak.notifications.noreply@gmail.com>",
+    "subjectPrefix": "[PEAK] ",
+    "branding": {
+      "$comment": "ส่วนประกอบของทุกอีเมล logoUrl: ขึ้นต้น / = ต่อท้าย notification.appUrl ของแต่ละ env, ขึ้นต้น http = ใช้ตรงๆ, ว่าง = ไม่แสดงโลโก้ ทุกข้อความใช้ {{appUrl}} {{year}} ได้",
+      "logoUrl": "/PEAK-icon.png",
+      "logoSize": 32,
+      "brandName": "PEAK",
+      "tagline": "ระบบประเมินผล",
+      "salutation": "เรียน คุณ",
+      "signOff": "ขอแสดงความนับถือ",
+      "signature": "ระบบ PEAK – Project Evaluation & Assessment Kit",
+      "footerNote": "อีเมลฉบับนี้ส่งโดยอัตโนมัติ กรุณาอย่าตอบกลับ หากมีข้อสงสัยโปรดติดต่อผู้ดูแลรายวิชา",
+      "linkFallback": "หากปุ่มไม่ทำงาน คัดลอกลิงก์นี้ไปเปิดในเบราว์เซอร์",
+      "copyright": "© {{year}} PEAK สงวนลิขสิทธิ์",
+      "colors": {
+        "header": "#2e1065",
+        "primary": "#6d28d9",
+        "accent": "#c4b5fd",
+        "background": "#f5f5f7"
+      }
+    },
+    "labels": {
+      "$comment": "หัวข้อในกล่องรายละเอียดของอีเมล",
+      "title": "งานประเมิน",
+      "course": "รายวิชา",
+      "startAt": "เปิดประเมิน",
+      "dueAt": "ครบกำหนด",
+      "newDueAt": "กำหนดส่งใหม่",
+      "resubmitDueAt": "ส่งได้ถึง",
+      "pendingCount": "คงเหลือ",
+      "pendingUnit": "รายการ",
+      "targetName": "ผู้ถูกประเมิน",
+      "requester": "ผู้ยื่นคำร้อง",
+      "statusLabel": "ผลการพิจารณา",
+      "reason": "เหตุผลที่ยื่นคำร้อง",
+      "response": "ความเห็นของผู้พิจารณา"
+    },
+    "templates": {
+      "$comment": "ข้อความของแต่ละอีเมล subject = หัวเรื่อง (ต่อท้าย subjectPrefix), heading = หัวข้อในอีเมล ใช้ตัวแปรของแต่ละ template ได้ เช่น {{title}} {{course}} {{dueAt}} {{expiresIn}}",
+      "password-reset": {
+        "subject": "ตั้งรหัสผ่านใหม่",
+        "heading": "ตั้งรหัสผ่านใหม่",
+        "intro": "ระบบได้รับคำขอตั้งรหัสผ่านใหม่สำหรับบัญชีผู้ใช้ของท่าน กรุณากดปุ่มด้านล่างเพื่อกำหนดรหัสผ่านใหม่",
+        "button": "ตั้งรหัสผ่านใหม่",
+        "note": "ลิงก์นี้ใช้ได้ครั้งเดียวและจะหมดอายุภายใน {{expiresIn}} หากท่านไม่ได้เป็นผู้ร้องขอ โปรดละเว้นอีเมลฉบับนี้ รหัสผ่านเดิมจะยังใช้งานได้ตามปกติ"
+      },
+      "assignment-assigned": {
+        "subject": "มีงานประเมินใหม่: {{title}}",
+        "heading": "มีงานประเมินใหม่: {{title}}",
+        "intro": "ท่านได้รับมอบหมายให้เป็นผู้ประเมินในงานประเมินดังรายละเอียดต่อไปนี้",
+        "closing": "กรุณาดำเนินการประเมินให้แล้วเสร็จภายในกำหนดเวลา",
+        "button": "เข้าสู่งานประเมิน"
+      },
+      "due-reminder": {
+        "subject": "เตือนส่งการประเมิน: {{title}}",
+        "heading": "เตือนส่งการประเมิน: {{title}}",
+        "intro": "ระบบขอแจ้งเตือนว่าท่านยังดำเนินการประเมินไม่ครบถ้วน รายละเอียดดังนี้",
+        "note": "เมื่อพ้นกำหนดแล้วจะไม่สามารถส่งผลการประเมินได้ กรุณาดำเนินการก่อนเวลาที่กำหนด",
+        "button": "ประเมินตอนนี้"
+      },
+      "extension-granted": {
+        "subject": "ขยายเวลาประเมิน: {{title}}",
+        "heading": "ขยายเวลาประเมิน: {{title}}",
+        "intro": "ผู้ดูแลได้อนุมัติการขยายระยะเวลาการประเมินให้แก่ท่าน รายละเอียดดังนี้",
+        "button": "เข้าสู่งานประเมิน"
+      },
+      "resubmit-allowed": {
+        "subject": "เปิดให้แก้ไขการประเมิน: {{title}}",
+        "heading": "เปิดให้แก้ไขการประเมิน: {{title}}",
+        "intro": "ผู้ดูแลได้เปิดสิทธิ์ให้ท่านแก้ไขผลการประเมินที่ส่งแล้วได้อีกครั้ง รายละเอียดดังนี้",
+        "button": "แก้ไขการประเมิน"
+      },
+      "results-released": {
+        "subject": "ประกาศผลคะแนน: {{title}}",
+        "heading": "ประกาศผลคะแนน: {{title}}",
+        "intro": "ระบบขอแจ้งให้ทราบว่าผลคะแนนการประเมินของท่านได้รับการประกาศแล้ว",
+        "note": "หากมีข้อสงสัยเกี่ยวกับผลคะแนน ท่านสามารถยื่นคำร้องขอทบทวนคะแนนได้จากหน้าผลคะแนน ภายในระยะเวลาที่ผู้ดูแลกำหนด",
+        "button": "ดูผลคะแนน"
+      },
+      "appeal-submitted": {
+        "subject": "คำร้องขอทบทวนคะแนน: {{title}}",
+        "heading": "คำร้องขอทบทวนคะแนน: {{title}}",
+        "intro": "มีคำร้องขอทบทวนคะแนนรอการพิจารณาจากท่าน รายละเอียดดังนี้",
+        "button": "พิจารณาคำร้อง"
+      },
+      "appeal-responded": {
+        "subject": "ผลการพิจารณาคำร้อง: {{title}}",
+        "heading": "ผลการพิจารณาคำร้อง: {{title}}",
+        "intro": "คำร้องขอทบทวนคะแนนของท่านได้รับการพิจารณาแล้ว รายละเอียดดังนี้",
+        "button": "ดูผลคะแนน"
+      }
+    }
   },
   "notification": {
     "appUrl": "http://localhost:3000",
@@ -46,24 +140,63 @@
   "environments": {
     "local": {},
     "dev": {
-      "cors": { "origins": ["http://dekdee2.informatics.buu.ac.th:9152"] },
-      "database": { "schema": "peak_dev" },
-      "redis": { "host": "dekdee2.informatics.buu.ac.th", "port": 9114 },
-      "notification": { "appUrl": "http://dekdee2.informatics.buu.ac.th:9152" }
+      "cors": {
+        "origins": [
+          "http://dekdee2.informatics.buu.ac.th:9152"
+        ]
+      },
+      "database": {
+        "schema": "peak_dev"
+      },
+      "redis": {
+        "host": "dekdee2.informatics.buu.ac.th",
+        "port": 9114
+      },
+      "notification": {
+        "appUrl": "http://dekdee2.informatics.buu.ac.th:9152"
+      }
     },
     "uat": {
-      "cors": { "origins": ["http://dekdee2.informatics.buu.ac.th:9150"] },
-      "database": { "schema": "peak_uat" },
-      "redis": { "host": "dekdee2.informatics.buu.ac.th", "port": 9114 },
-      "auth": { "idleTimeoutSec": 18000, "rememberMeSec": 604800 },
-      "notification": { "appUrl": "http://dekdee2.informatics.buu.ac.th:9150" }
+      "cors": {
+        "origins": [
+          "http://dekdee2.informatics.buu.ac.th:9150"
+        ]
+      },
+      "database": {
+        "schema": "peak_uat"
+      },
+      "redis": {
+        "host": "dekdee2.informatics.buu.ac.th",
+        "port": 9114
+      },
+      "auth": {
+        "idleTimeoutSec": 18000,
+        "rememberMeSec": 604800
+      },
+      "notification": {
+        "appUrl": "http://dekdee2.informatics.buu.ac.th:9150"
+      }
     },
     "production": {
-      "cors": { "origins": ["http://dekdee2.informatics.buu.ac.th:9110"] },
-      "database": { "schema": "peak_prod" },
-      "redis": { "host": "dekdee2.informatics.buu.ac.th", "port": 9114 },
-      "auth": { "idleTimeoutSec": 18000, "rememberMeSec": 604800 },
-      "notification": { "appUrl": "http://dekdee2.informatics.buu.ac.th:9110" }
+      "cors": {
+        "origins": [
+          "http://dekdee2.informatics.buu.ac.th:9110"
+        ]
+      },
+      "database": {
+        "schema": "peak_prod"
+      },
+      "redis": {
+        "host": "dekdee2.informatics.buu.ac.th",
+        "port": 9114
+      },
+      "auth": {
+        "idleTimeoutSec": 18000,
+        "rememberMeSec": 604800
+      },
+      "notification": {
+        "appUrl": "http://dekdee2.informatics.buu.ac.th:9110"
+      }
     }
   }
 }

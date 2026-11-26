@@ -73,6 +73,13 @@ export default () => {
       user: process.env.SMTP_USER || undefined,
       pass: process.env.SMTP_PASS || undefined,
       from: process.env.MAIL_FROM ?? s.mail.from,
+      // Brevo Transactional API — ตั้ง BREVO_API_KEY แล้วจะส่งผ่าน Brevo แทน SMTP
+      brevoApiKey: process.env.BREVO_API_KEY || undefined,
+      // หน้าตา/ข้อความของอีเมล — แก้ที่ app.setting.json เท่านั้น
+      subjectPrefix: s.mail.subjectPrefix ?? '',
+      branding: s.mail.branding,
+      labels: s.mail.labels ?? {},
+      templates: s.mail.templates ?? {},
     },
     notification: {
       // URL หน้าเว็บ (client) สำหรับลิงก์ในอีเมล

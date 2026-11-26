@@ -45,4 +45,5 @@ export const validationSchema = Joi.object({
   SMTP_PORT: Joi.number().optional(),
   SMTP_USER: Joi.string().allow('').optional(),
   SMTP_PASS: Joi.string().allow('').optional(),
+  BREVO_API_KEY: Joi.string().allow('').optional(),
 });

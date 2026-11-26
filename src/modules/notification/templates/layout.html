@@ -1,85 +1,166 @@
 <!doctype html>
 <!--
-  โครงอีเมลหลักของทุกฉบับ — แก้สี/โลโก้/ท้ายอีเมลที่ไฟล์นี้ไฟล์เดียว
-  ตัวแปร: {{title}} {{content}} (เนื้อหาจากไฟล์ template แต่ละแบบ, ไม่ escape) {{appUrl}} {{year}}
-  ใช้ {{name}} = ใส่ค่าแบบ escape HTML, {{{name}}} = ใส่ค่าดิบ (ใช้กับ HTML ที่ระบบสร้างเองเท่านั้น)
+  โครงอีเมลหลักของทุกฉบับ
+  ข้อความ/โลโก้/ลายเซ็น/สี แก้ที่ app.setting.json > mail.branding (ไม่ต้องแก้ไฟล์นี้)
+  ตัวแปร: {{title}} {{heading}} {{content}} (เนื้อหาจาก template แต่ละแบบ) {{appUrl}} {{year}}
+          {{brand.*}} {{color.*}} {{label.*}} {{text.*}} — ดู mail-template.renderer.ts
+  {{name}} = escape HTML, {{{name}}} = ค่าดิบ (ใช้กับ HTML ที่ระบบสร้างเองเท่านั้น)
+  ชิ้นส่วนใน template: กล่องข้อมูล (ตาราง หัวข้อ/ค่า), กล่องข้อความอ้างอิง, กล่องหมายเหตุ, ปุ่ม
 -->
 <html lang="th">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
     <title>{{title}}</title>
   </head>
   <body
-    style="
-      margin: 0;
-      padding: 0;
-      background: #f4f6fb;
-      font-family: 'Sarabun', 'Noto Sans Thai', Tahoma, Arial, sans-serif;
-      color: #1f2937;
-    "
+    style="margin: 0; padding: 0; background: {{color.background}}; font-family: 'Sarabun', 'Noto Sans Thai', 'Leelawadee UI', Tahoma, Arial, sans-serif; color: #1f2937"
   >
     <table
       role="presentation"
       width="100%"
       cellpadding="0"
       cellspacing="0"
-      style="background: #f4f6fb; padding: 24px 12px"
+      style="background: {{color.background}}"
     >
       <tr>
-        <td align="center">
+        <td align="center" style="padding: 32px 12px">
           <table
             role="presentation"
             width="100%"
             cellpadding="0"
             cellspacing="0"
-            style="
-              max-width: 600px;
-              background: #ffffff;
-              border-radius: 12px;
-              overflow: hidden;
-            "
+            style="max-width: 600px"
           >
+            <!-- หัวอีเมล -->
             <tr>
               <td
-                style="
-                  background: #3b5bdb;
-                  padding: 20px 28px;
-                  color: #ffffff;
-                  font-size: 20px;
-                  font-weight: 700;
-                "
+                style="background: {{color.header}}; border-radius: 10px 10px 0 0; padding: 22px 32px"
               >
-                PEAK
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                >
+                  <tr>
+                    <td style="vertical-align: middle">
+                      <img
+                        src="{{brand.logoUrl}}"
+                        width="{{brand.logoSize}}"
+                        height="{{brand.logoSize}}"
+                        alt=""
+                        style="display: {{brand.logoDisplay}}; vertical-align: middle; border: 0; border-radius: 6px; background: #ffffff; margin-right: 10px"
+                      />
+                      <span
+                        style="
+                          display: inline-block;
+                          vertical-align: middle;
+                          color: #ffffff;
+                          font-size: 18px;
+                          font-weight: 700;
+                          letter-spacing: 2px;
+                        "
+                        >{{{brand.name}}}</span
+                      >
+                    </td>
+                    <td
+                      align="right"
+                      style="vertical-align: middle; color: {{color.accent}}; font-size: 12px; letter-spacing: 0.5px"
+                    >
+                      {{{brand.tagline}}}
+                    </td>
+                  </tr>
+                </table>
               </td>
             </tr>
             <tr>
-              <td style="padding: 28px">
+              <td
+                style="height: 4px; line-height: 4px; font-size: 0; background: {{color.primary}}"
+              >
+                &nbsp;
+              </td>
+            </tr>
+            <!-- เนื้อหา -->
+            <tr>
+              <td
+                style="
+                  background: #ffffff;
+                  padding: 36px 32px 32px;
+                  border-left: 1px solid #e7e5ee;
+                  border-right: 1px solid #e7e5ee;
+                "
+              >
                 <h1
                   style="
-                    margin: 0 0 16px;
-                    font-size: 20px;
-                    line-height: 1.4;
-                    color: #111827;
+                    margin: 0 0 8px;
+                    font-size: 21px;
+                    line-height: 1.45;
+                    font-weight: 700;
+                    color: #1e1b4b;
                   "
                 >
-                  {{title}}
+                  {{{heading}}}
                 </h1>
-                {{{content}}}
+                <table
+                  role="presentation"
+                  cellpadding="0"
+                  cellspacing="0"
+                  style="margin: 0 0 24px"
+                >
+                  <tr>
+                    <td
+                      style="width: 40px; height: 2px; line-height: 2px; font-size: 0; background: {{color.primary}}"
+                    >
+                      &nbsp;
+                    </td>
+                  </tr>
+                </table>
+                <div style="font-size: 15px; line-height: 1.75; color: #374151">
+                  {{{content}}}
+                </div>
+                <p
+                  style="
+                    margin: 32px 0 0;
+                    font-size: 15px;
+                    line-height: 1.75;
+                    color: #374151;
+                  "
+                >
+                  {{{brand.signOff}}}<br /><strong style="color: #1e1b4b"
+                    >{{{brand.signature}}}</strong
+                  >
+                </p>
+              </td>
+            </tr>
+            <!-- ท้ายอีเมล -->
+            <tr>
+              <td
+                style="
+                  background: #faf9fc;
+                  border: 1px solid #e7e5ee;
+                  border-radius: 0 0 10px 10px;
+                  padding: 20px 32px;
+                  font-size: 12px;
+                  line-height: 1.7;
+                  color: #6b7280;
+                "
+              >
+                {{{brand.footerNote}}}<br />
+                <a
+                  href="{{appUrl}}"
+                  style="color: {{color.primary}}; text-decoration: none"
+                  >{{appUrl}}</a
+                >
               </td>
             </tr>
             <tr>
               <td
-                style="
-                  padding: 16px 28px;
-                  background: #f9fafb;
-                  color: #6b7280;
-                  font-size: 12px;
-                  line-height: 1.6;
-                "
+                align="center"
+                style="padding: 18px 0 0; font-size: 11px; color: #9ca3af"
               >
-                อีเมลนี้ส่งอัตโนมัติจากระบบ PEAK กรุณาอย่าตอบกลับ<br />
-                <a href="{{appUrl}}" style="color: #3b5bdb">{{appUrl}}</a>
+                {{{brand.copyright}}}
               </td>
             </tr>
           </table>
