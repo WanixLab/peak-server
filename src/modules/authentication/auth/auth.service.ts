@@ -3,13 +3,14 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import {
   AUDIT_ACTOR_TYPE,
   AUDIT_EVENT,
@@ -40,13 +41,22 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { LockoutConfig, RequestMeta } from './interfaces/auth.interface';
+import { NotificationService } from '../../notification/notification.service';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
 
 // จำนวนรอบ salt ของ bcrypt (มาตรฐาน 10)
 const BCRYPT_SALT_ROUNDS = 10;
 
+// อายุลิงก์ลืมรหัสผ่าน
+const RESET_TOKEN_TTL_MIN = 30;
+const hashResetToken = (token: string) =>
+  createHash('sha256').update(token).digest('hex');
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly lockout: LockoutConfig;
   private readonly idleTimeoutSec: number;
   private readonly rememberMeSec: number;
@@ -56,6 +66,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly auditLog: AuditLogService,
+    private readonly notification: NotificationService,
   ) {
     this.lockout = this.config.get<LockoutConfig>('auth.lockout')!;
     this.idleTimeoutSec = this.config.get<number>('auth.idleTimeoutSec')!;
@@ -586,6 +597,95 @@ export class AuthService {
         updated_at: nowLocal(),
       },
     });
+  }
+
+  // --- Forgot password -----------------------------------------------------
+  // ตอบสำเร็จเสมอ ไม่บอกว่ามีบัญชีหรือไม่ (กันการเดาอีเมล)
+  async requestPasswordReset(dto: ForgotPasswordDto): Promise<void> {
+    const identifier = dto.identifier.trim();
+    const user = await this.prisma.user.findFirst({
+      where: {
+        is_active: true,
+        OR: [
+          { email: { equals: identifier, mode: 'insensitive' } },
+          { username: identifier },
+        ],
+      },
+      select: { id: true, name: true, email: true },
+    });
+    if (!user?.email) return;
+
+    const token = randomBytes(32).toString('hex');
+    await this.prisma.$transaction([
+      // ลิงก์เก่าที่ยังไม่ใช้ถือว่าใช้ไม่ได้แล้ว
+      this.prisma.password_reset_tokens.updateMany({
+        where: { user_id: user.id, used_at: null },
+        data: { used_at: nowLocal() },
+      }),
+      this.prisma.password_reset_tokens.create({
+        data: {
+          user_id: user.id,
+          token_hash: hashResetToken(token),
+          expires_at: localAfterSeconds(RESET_TOKEN_TTL_MIN * 60),
+          created_at: nowLocal(),
+        },
+      }),
+    ]);
+
+    try {
+      const sent = await this.notification.sendDirectMail({
+        to: user.email,
+        subject: 'ตั้งรหัสผ่านใหม่',
+        template: 'password-reset',
+        data: { name: user.name, expiresIn: `${RESET_TOKEN_TTL_MIN} นาที` },
+        link: `/reset-password?token=${token}`,
+      });
+      if (!sent) this.logger.warn('SMTP is not set; password reset email skipped');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Password reset email failed: ${message}`);
+    }
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const row = await this.prisma.password_reset_tokens.findUnique({
+      where: { token_hash: hashResetToken(dto.token) },
+      select: {
+        id: true,
+        used_at: true,
+        expires_at: true,
+        users: { select: { id: true, username: true, is_active: true } },
+      },
+    });
+    if (
+      !row ||
+      row.used_at ||
+      row.expires_at <= nowLocal() ||
+      !row.users.is_active
+    ) {
+      throw new BadRequestException('Reset link is invalid or has expired');
+    }
+
+    const userId = row.users.id;
+    await this.prisma.$transaction([
+      this.prisma.password_reset_tokens.update({
+        where: { id: row.id },
+        data: { used_at: nowLocal() },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          password: await this.hashPassword(dto.newPassword),
+          password_changed_at: nowLocal(),
+          must_change_password: false,
+          failed_login_attempts: 0,
+          locked_until: null,
+          updated_by: row.users.username,
+          updated_at: nowLocal(),
+        },
+      }),
+    ]);
+    await this.revokeUserSessions(userId, SESSION_REVOKE_REASON.PASSWORD_RESET);
   }
 
   // --- Verify password (ยืนยันรหัสผ่านก่อนทำ action สำคัญ) -------------------

@@ -42,6 +42,8 @@ export const SESSION_REVOKE_REASON = {
   LOGOUT: 'LOGOUT',
   /** ถูกเตะออกเพราะมี login ใหม่ (single session) */
   NEW_LOGIN: 'NEW_LOGIN',
+  /** ตั้งรหัสผ่านใหม่ผ่านลิงก์ลืมรหัสผ่าน */
+  PASSWORD_RESET: 'PASSWORD_RESET',
 } as const;
 export type SessionRevokeReason =
   (typeof SESSION_REVOKE_REASON)[keyof typeof SESSION_REVOKE_REASON];

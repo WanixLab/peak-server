@@ -343,6 +343,14 @@ export const AUDIT_EVENT = {
     actionType: AUDIT_ACTION_TYPE.UPDATE,
     entityType: 'user',
   },
+  PASSWORD_RESET: {
+    eventCode: 'PASSWORD_RESET',
+    eventName: 'Reset forgotten password',
+    moduleCode: 'AUTH',
+    moduleName: AUDIT_MODULE.AUTH,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'user',
+  },
   ACCOUNT_LOCKED: {
     eventCode: 'ACCOUNT_LOCKED',
     eventName: 'Lock account',

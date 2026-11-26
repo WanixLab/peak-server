@@ -78,6 +78,7 @@ model User {
   user_auth_logs         user_auth_logs[]
   user_sessions          user_sessions[]
   notifications          notifications[]
+  password_reset_tokens  password_reset_tokens[]
   score_appeals          score_appeals[]          @relation("appeal_requester")
   statuses               statuses                 @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user_types             user_types               @relation(fields: [user_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1146,4 +1147,17 @@ model notifications {
 
   @@unique([user_id, dedupe_key], map: "uq_notifications_user_dedupe")
   @@index([user_id, read_at], map: "idx_notifications_user_read")
+}
+
+/// token ลืมรหัสผ่าน — เก็บเฉพาะ sha256 ของ token, ใช้ได้ครั้งเดียว
+model password_reset_tokens {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String    @db.Uuid
+  token_hash String    @unique(map: "uq_password_reset_tokens_hash") @db.VarChar(64)
+  expires_at DateTime  @db.Timestamp(6)
+  used_at    DateTime? @db.Timestamp(6)
+  created_at DateTime  @default(now()) @db.Timestamp(6)
+  users      User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_password_reset_tokens_user")
 }
