@@ -42,7 +42,7 @@ export class MyEvaluationAssignmentModel {
 
   @ApiPropertyOptional({
     nullable: true,
-    description: 'ปิดงวดแล้ว = ส่ง/แก้ไม่ได้',
+    description: 'ปิดรับการประเมินแล้ว = ส่ง/แก้ไม่ได้',
   })
   closed_at!: Date | null;
 

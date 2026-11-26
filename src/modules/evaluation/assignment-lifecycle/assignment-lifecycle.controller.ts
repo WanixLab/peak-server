@@ -38,7 +38,7 @@ export class AssignmentLifecycleController {
     private readonly access: AccessScopeService,
   ) {}
 
-  /** สถานะปิดงวด/ประกาศผล + ความคืบหน้ารายผู้ประเมิน */
+  /** สถานะปิดรับการประเมิน/ประกาศผล + ความคืบหน้ารายผู้ประเมิน */
   @Get(':id/progress')
   @RequireMenuPermission(...VIEW)
   async progress(
