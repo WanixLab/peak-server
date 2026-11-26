@@ -44,8 +44,8 @@ export class UserController {
   )
   @Get()
   @ApiPaginatedResponse(UserModel)
-  findAll(@Query() query: UserListQueryDto, @CurrentUser() actor: AuthUser) {
-    return this.userService.findAll(query, actor);
+  findAll(@Query() query: UserListQueryDto) {
+    return this.userService.findAll(query);
   }
 
   @Get('types')
@@ -57,8 +57,8 @@ export class UserController {
   @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.VIEW)
   @Get(':id')
   @ApiServiceResponse(UserModel)
-  findOne(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
-    return this.userService.findOne(id, actor);
+  findOne(@Param('id') id: string) {
+    return this.userService.findOne(id);
   }
 
   @RequireMenuPermission(MENU_PATH.USER, MENU_ACTION.MANAGE)

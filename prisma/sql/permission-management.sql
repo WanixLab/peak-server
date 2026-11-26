@@ -229,7 +229,9 @@ LANGUAGE sql STABLE AS $$
         vg.created_at DESC NULLS LAST, vg.name ASC, vg.id
       ) AS row_no
     FROM v_group_permissions vg, keyword kw
-    WHERE kw.pattern IS NULL OR vg.name ILIKE kw.pattern
+    -- system groups are managed outside the list page
+    WHERE NOT vg.is_system
+      AND (kw.pattern IS NULL OR vg.name ILIKE kw.pattern)
   )
   SELECT
     r.id, r.name, r.description, r.is_system, r.is_active,
@@ -350,9 +352,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- Full-access group: members see every department's data (data scope bypass).
--- Safe to re-run; only sets the flag on the Super Administrator group.
+-- is_full_access was removed: data scope now comes from group scopes only.
+-- Safe to re-run.
 -- ---------------------------------------------------------------------------
-UPDATE group_permissions
-SET is_full_access = true
-WHERE is_active AND name = 'ผู้ดูแลระบบสูงสุด (Super Administrator)' AND NOT is_full_access;
+ALTER TABLE group_permissions DROP COLUMN IF EXISTS is_full_access;

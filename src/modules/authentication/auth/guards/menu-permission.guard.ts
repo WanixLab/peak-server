@@ -8,7 +8,6 @@ import {
 import { Reflector } from '@nestjs/core';
 import { MENU_ACTION } from '../../../../constants';
 import { PrismaService } from '../../../../database/prisma.service';
-import { AccessScopeService } from '../../access/access-scope.service';
 import type { AuthUser } from '../decorators/current-user.decorator';
 import {
   MENU_PERMISSION_KEY,
@@ -19,7 +18,6 @@ import {
  * ตรวจ effective permission ของผู้ใช้จากฐานข้อมูลตาม @RequireMenuPermission()
  *
  * - ต้องวางหลัง JwtAuthGuard (ใช้ req.user จาก session) — ไม่เชื่อสิทธิ์ที่ client ส่งมา
- * - SYSTEM_MANAGER ผ่านทุกเมนู ไม่ขึ้นกับกลุ่มสิทธิ์
  * - นับเฉพาะ membership / กลุ่มที่ active และกลุ่มสถานะ ACTIVE (กลุ่ม DRAFT ไม่ให้สิทธิ์)
  *   ตรงกับ GroupPermissionService.findByUserId ที่หน้าบ้านใช้ render เมนู
  * - VIEW: มี VIEW หรือ MANAGE ในเมนูนั้น, MANAGE: ต้องมี MANAGE
@@ -31,7 +29,6 @@ export class MenuPermissionGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
-    private readonly access: AccessScopeService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -44,8 +41,6 @@ export class MenuPermissionGuard implements CanActivate {
 
     const user = context.switchToHttp().getRequest<{ user?: AuthUser }>().user;
     if (!user) throw new UnauthorizedException();
-
-    if ((await this.access.scopeOf(user)).isSystemManager) return true;
 
     const actions =
       requirement.action === MENU_ACTION.MANAGE

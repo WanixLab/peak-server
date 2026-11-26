@@ -14,11 +14,7 @@ import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
-import {
-  AccessScopeService,
-  SYSTEM_MANAGER_USER_TYPE,
-  isSystemManagerType,
-} from '../../authentication/access/access-scope.service';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -100,7 +96,6 @@ export class UserService {
 
   async findAll(
     query: UserListQueryDto,
-    actor: AuthUser,
   ): Promise<ServiceResponse<PagedUserModel>> {
     const and: Prisma.UserWhereInput[] = [{ is_active: true }];
     if (query.keyword) {
@@ -126,21 +121,63 @@ export class UserService {
       );
     }
     const where: Prisma.UserWhereInput = { AND: and };
+    const orderBy = [...userOrderBy(query), { username: 'asc' as const }];
+    const skip = query.page * query.page_size;
+    const take = query.page_size;
+    const pinned = query.pinned_ids ?? [];
 
-    const [users, total_count] = await Promise.all([
-      this.prisma.user.findMany({
-        where,
-        orderBy: [...userOrderBy(query), { username: 'asc' }],
-        select: userSelect,
-        skip: query.page * query.page_size,
-        take: query.page_size,
-      }),
-      this.prisma.user.count({ where }),
+    if (!pinned.length) {
+      const [users, total_count] = await Promise.all([
+        this.prisma.user.findMany({
+          where,
+          orderBy,
+          select: userSelect,
+          skip,
+          take,
+        }),
+        this.prisma.user.count({ where }),
+      ]);
+      return ServiceResponse.ok(
+        { items: this.withAccess(users.map(toUserModel)), total_count },
+        'Users retrieved successfully',
+      );
+    }
+
+    // คนใน pinned_ids ขึ้นก่อน แล้วต่อด้วยคนอื่น — แบ่งหน้าข้ามสองชุดนี้
+    const pinnedWhere = { AND: [...and, { id: { in: pinned } }] };
+    const restWhere = { AND: [...and, { id: { notIn: pinned } }] };
+    const [pinnedCount, restCount] = await Promise.all([
+      this.prisma.user.count({ where: pinnedWhere }),
+      this.prisma.user.count({ where: restWhere }),
     ]);
+    const pinnedTake = Math.max(0, Math.min(take, pinnedCount - skip));
+    const restTake = take - pinnedTake;
+    const [pinnedUsers, restUsers] = await Promise.all([
+      pinnedTake
+        ? this.prisma.user.findMany({
+            where: pinnedWhere,
+            orderBy,
+            select: userSelect,
+            skip,
+            take: pinnedTake,
+          })
+        : [],
+      restTake
+        ? this.prisma.user.findMany({
+            where: restWhere,
+            orderBy,
+            select: userSelect,
+            skip: Math.max(0, skip - pinnedCount),
+            take: restTake,
+          })
+        : [],
+    ]);
+    const users = [...pinnedUsers, ...restUsers];
+    const total_count = pinnedCount + restCount;
 
     return ServiceResponse.ok(
       {
-        items: await this.withAccess(users.map(toUserModel), actor),
+        items: this.withAccess(users.map(toUserModel)),
         total_count,
       },
       'Users retrieved successfully',
@@ -156,16 +193,13 @@ export class UserService {
     return ServiceResponse.ok(userTypes, 'User types retrieved successfully');
   }
 
-  async findOne(
-    id: string,
-    actor: AuthUser,
-  ): Promise<ServiceResponse<UserModel>> {
+  async findOne(id: string): Promise<ServiceResponse<UserModel>> {
     const user = await this.prisma.user.findFirst({
       where: { id, is_active: true },
       select: userSelect,
     });
     if (!user) throw new NotFoundException('User not found');
-    const [model] = await this.withAccess([toUserModel(user)], actor);
+    const [model] = this.withAccess([toUserModel(user)]);
     return ServiceResponse.ok(model, 'User retrieved successfully');
   }
 
@@ -173,7 +207,6 @@ export class UserService {
     input: CreateUserDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
-    await this.assertCanManageUser(actor, null, input.user_type_id);
     const dto = await resolveStatusCodes(this.prisma, input);
     const { password, ...safeChanges } = dto;
     const user = await this.auditLog.track(
@@ -223,12 +256,6 @@ export class UserService {
     input: UpdateUserDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
-    await this.assertCanManageUser(actor, id, input.user_type_id);
-    await this.assertKeepsSystemManager(id, {
-      userTypeId: input.user_type_id,
-      statusCode: input.status_code,
-      deactivating: input.is_active === false,
-    });
     const dto = await resolveStatusCodes(this.prisma, input);
     const before = await this.prisma.user.findUnique({ where: { id } });
     const user = await this.auditLog.track(
@@ -268,8 +295,9 @@ export class UserService {
     id: string,
     actor: AuthUser,
   ): Promise<ServiceResponse<UserModel>> {
-    await this.assertCanManageUser(actor, id, undefined, true);
-    await this.assertKeepsSystemManager(id, { deactivating: true });
+    if (id === actor.userId) {
+      throw new ForbiddenException('You cannot delete your own account');
+    }
     const user = await this.auditLog.track(
       {
         ...AUDIT_EVENT.USER_DELETED,
@@ -302,7 +330,6 @@ export class UserService {
     id: string,
     actor: AuthUser,
   ): Promise<ServiceResponse<{ temporary_password: string }>> {
-    await this.assertCanManageUser(actor, id);
     const temporaryPassword = `${randomBytes(9).toString('base64url')}Aa1!`;
 
     await this.auditLog.track(
@@ -344,108 +371,9 @@ export class UserService {
     );
   }
 
-  /**
-   * can_manage รายแถว (ไม่นับสิทธิ์เมนู) — ตรงกับ assertCanManageUser
-   * บัญชี SYSTEM_MANAGER จัดการได้เฉพาะ SYSTEM_MANAGER หรือเจ้าของบัญชี
-   */
-  private async withAccess<T extends UserModel>(
-    users: T[],
-    actor: AuthUser,
-  ): Promise<T[]> {
-    const me = await this.access.scopeOf(actor);
-    return users.map((u) => ({
-      ...u,
-      can_manage:
-        me.isSystemManager ||
-        u.id === actor.userId ||
-        !isSystemManagerType(u.user_type.code),
-    }));
-  }
-
-  /** ห้ามทำให้ระบบไม่เหลือ SYSTEM_MANAGER ที่ใช้งานได้ */
-  private async assertKeepsSystemManager(
-    targetId: string,
-    change: {
-      userTypeId?: string;
-      statusCode?: string;
-      deactivating?: boolean;
-    },
-  ): Promise<void> {
-    const target = await this.prisma.user.findFirst({
-      where: { id: targetId, is_active: true },
-      select: { user_types: { select: { code: true } } },
-    });
-    if (target?.user_types.code.toUpperCase() !== SYSTEM_MANAGER_USER_TYPE)
-      return;
-
-    let losing =
-      Boolean(change.deactivating) ||
-      (change.statusCode !== undefined &&
-        change.statusCode.toUpperCase() !== 'ACTIVE');
-    if (!losing && change.userTypeId) {
-      const type = await this.prisma.user_types.findFirst({
-        where: { id: change.userTypeId },
-        select: { code: true },
-      });
-      losing = type?.code.toUpperCase() !== SYSTEM_MANAGER_USER_TYPE;
-    }
-    if (!losing) return;
-
-    const others = await this.prisma.user.count({
-      where: {
-        id: { not: targetId },
-        is_active: true,
-        user_types: { code: SYSTEM_MANAGER_USER_TYPE },
-        statuses: { code: 'ACTIVE' },
-      },
-    });
-    if (!others) {
-      throw new ForbiddenException(
-        'The system must keep at least one active system manager',
-      );
-    }
-  }
-
-  /**
-   * SYSTEM_MANAGER ใหญ่สุด ชนิดอื่นทุกชนิดเท่ากัน
-   *  - ผู้ที่ไม่ใช่ SYSTEM_MANAGER แก้/ลบ/รีเซ็ตรหัสผ่านบัญชี SYSTEM_MANAGER คนอื่นไม่ได้
-   *    และตั้งชนิดผู้ใช้เป็น SYSTEM_MANAGER ไม่ได้
-   *  - ห้ามลบบัญชีตัวเอง
-   */
-  private async assertCanManageUser(
-    actor: AuthUser,
-    targetId: string | null,
-    userTypeId?: string,
-    deleting = false,
-  ): Promise<void> {
-    if (deleting && targetId === actor.userId) {
-      throw new ForbiddenException('You cannot delete your own account');
-    }
-    const me = await this.access.scopeOf(actor);
-    if (me.isSystemManager) return;
-
-    if (targetId && targetId !== actor.userId) {
-      const target = await this.prisma.user.findFirst({
-        where: { id: targetId },
-        select: { user_types: { select: { code: true } } },
-      });
-      if (isSystemManagerType(target?.user_types.code)) {
-        throw new ForbiddenException(
-          'Only a system manager can manage a system manager account',
-        );
-      }
-    }
-    if (userTypeId) {
-      const type = await this.prisma.user_types.findFirst({
-        where: { id: userTypeId },
-        select: { code: true },
-      });
-      if (isSystemManagerType(type?.code)) {
-        throw new ForbiddenException(
-          'Only a system manager can assign the system manager user type',
-        );
-      }
-    }
+  /** can_manage รายแถว — ทุกแถวจัดการได้ (สิทธิ์มาจากเมนูของกลุ่มสิทธิ์) */
+  private withAccess<T extends UserModel>(users: T[]): T[] {
+    return users.map((u) => ({ ...u, can_manage: true }));
   }
 }
 

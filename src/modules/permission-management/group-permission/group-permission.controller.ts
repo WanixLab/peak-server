@@ -58,8 +58,8 @@ export class GroupPermissionController {
   @RequireMenuPermission(PERMISSION_MENU_PATHS, MENU_ACTION.VIEW)
   @Get()
   @ApiPaginatedResponse(GroupPermissionListItemModel)
-  findAll(@Query() query: PaginationQueryDto, @CurrentUser() actor: AuthUser) {
-    return this.groupPermissionService.findAll(query, actor);
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.groupPermissionService.findAll(query);
   }
 
   /** แคตตาล็อกเมนูทั้งหมด (+ ทุก action) จัดเป็น tree ไว้ตอนตั้งสิทธิ์ */
@@ -89,11 +89,8 @@ export class GroupPermissionController {
   @RequireMenuPermission(PERMISSION_MENU_PATHS, MENU_ACTION.VIEW)
   @Get(':id')
   @ApiServiceResponse(GroupPermissionModel)
-  findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() actor: AuthUser,
-  ) {
-    return this.groupPermissionService.findOne(id, actor);
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.groupPermissionService.findOne(id);
   }
 
   // --- Write: กลุ่ม ----------------------------------------------------------

@@ -9,14 +9,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type { AuthUser } from '../auth/decorators/current-user.decorator';
 
-/** ชนิดผู้ใช้ที่ทำได้ทุกอย่าง ไม่ขึ้นกับกลุ่มสิทธิ์ (ทั้งเมนูและขอบเขตข้อมูล) */
-export const SYSTEM_MANAGER_USER_TYPE = 'SYSTEM_MANAGER';
+/** ชนิดผู้ใช้ที่เห็นข้อมูลทุกภาควิชา (สิทธิ์เมนูยังมาจากกลุ่มสิทธิ์) */
 export const ADMIN_USER_TYPE = 'ADMIN';
-
-/** ชนิดผู้ใช้นี้เป็น SYSTEM_MANAGER ไหม — ชนิดอื่นทุกชนิดมีอำนาจเท่ากัน */
-export function isSystemManagerType(code: string | null | undefined): boolean {
-  return code?.toUpperCase() === SYSTEM_MANAGER_USER_TYPE;
-}
 
 /** ภาควิชาที่เห็นได้ — null = ทุกภาควิชา */
 export type DepartmentScope = string[] | null;
@@ -35,13 +29,9 @@ export interface AccessScope {
   userType: string;
   /**
    * ผู้ดูแลระบบ = เห็น/จัดการข้อมูลได้ทุกภาควิชา ทุกงาน ทุกแบบฟอร์ม
-   * (SYSTEM_MANAGER, ADMIN หรืออยู่กลุ่ม is_full_access) — นิยามเดียวที่ทุกที่ต้องใช้
+   * (ชนิดผู้ใช้ ADMIN) — นิยามเดียวที่ทุกที่ต้องใช้
    */
   isAdmin: boolean;
-  /** ชนิดผู้ใช้ SYSTEM_MANAGER — ข้ามกลุ่มสิทธิ์ทั้งหมด */
-  isSystemManager: boolean;
-  /** อยู่ในกลุ่มสิทธิ์ที่เปิด is_full_access */
-  isFullAccess: boolean;
   /** ภาควิชาจาก group_permission_scopes ของกลุ่มสิทธิ์ที่ผู้ใช้อยู่ */
   departmentIds: string[];
 }
@@ -93,7 +83,6 @@ export class AccessScopeService {
           select: {
             group_permissions: {
               select: {
-                is_full_access: true,
                 group_permission_scopes: {
                   where: { is_active: true },
                   select: { department_id: true },
@@ -106,17 +95,11 @@ export class AccessScopeService {
     });
     if (!user) throw new ForbiddenException('Active user not found');
     const userType = user.user_types.code.toUpperCase();
-    const isFullAccess = user.group_permission_users.some(
-      (m) => m.group_permissions.is_full_access,
-    );
-    const isSystemManager = userType === SYSTEM_MANAGER_USER_TYPE;
     return {
       userId: actor.userId,
       username: user.username,
       userType,
-      isSystemManager,
-      isFullAccess,
-      isAdmin: isSystemManager || userType === ADMIN_USER_TYPE || isFullAccess,
+      isAdmin: userType === ADMIN_USER_TYPE,
       departmentIds: [
         ...new Set(
           user.group_permission_users.flatMap((m) =>

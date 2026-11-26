@@ -105,14 +105,14 @@ const USERS: TestUser[] = [
     name: 'ทดสอบ ผู้จัดการระบบ',
     type: 'SYSTEM_MANAGER',
     groups: [GROUP.ADMIN],
-    scenario: 'SYSTEM_MANAGER: ทุกภาควิชา (ตามชนิดผู้ใช้)',
+    scenario: 'SYSTEM_MANAGER + กลุ่ม Administrator: สิทธิ์ตามกลุ่มสิทธิ์',
   },
   {
     username: 'test.fullaccess.teacher',
     name: 'ทดสอบ อาจารย์ในกลุ่ม Super Admin',
     type: 'TEACHER',
     groups: [GROUP.SUPER_ADMIN],
-    scenario: 'TEACHER แต่อยู่กลุ่ม Super Admin (is_full_access): ทุกภาควิชา',
+    scenario: 'TEACHER แต่อยู่กลุ่ม Super Admin: สิทธิ์ตามกลุ่มสิทธิ์',
   },
   {
     username: 'test.academic',

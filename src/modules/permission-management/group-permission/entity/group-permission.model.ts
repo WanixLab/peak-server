@@ -134,15 +134,9 @@ export class GroupPermissionModel {
 
   @ApiProperty({
     default: false,
-    description: 'กลุ่มระบบ — แก้ได้เฉพาะ SYSTEM_MANAGER และลบไม่ได้',
+    description: 'กลุ่มระบบ — ไม่แสดงในหน้ารายการ และลบไม่ได้',
   })
   is_system!: boolean;
-
-  @ApiProperty({
-    default: false,
-    description: 'เห็นข้อมูลทุกภาควิชา (ตั้งได้เฉพาะ SYSTEM_MANAGER)',
-  })
-  is_full_access!: boolean;
 
   @ApiPropertyOptional({
     description:
@@ -198,7 +192,6 @@ export class GroupPermissionListItemModel extends PickType(
     'name',
     'description',
     'is_system',
-    'is_full_access',
     'can_manage',
     'is_active',
     'status',
@@ -317,11 +310,6 @@ export class UserPermissionModel {
 
   @ApiProperty({ example: 'TEACHER', description: 'รหัสชนิดผู้ใช้' })
   user_type!: string;
-
-  @ApiProperty({
-    description: 'SYSTEM_MANAGER = เห็น/ทำได้ทุกอย่าง ไม่ขึ้นกับกลุ่มสิทธิ์',
-  })
-  is_system_manager!: boolean;
 
   @ApiProperty({
     type: UserDataScopeModel,

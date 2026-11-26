@@ -225,7 +225,6 @@ export function toGroupPermissionListItemModel(
     name: row.name,
     description: row.description,
     is_system: row.is_system,
-    is_full_access: false,
     is_active: row.is_active,
     status: { id: row.status_id, code: row.status_code, name: row.status_name },
     summary: {
@@ -269,7 +268,6 @@ export function toGroupPermissionModel(
     name: row.name,
     description: row.description,
     is_system: row.is_system,
-    is_full_access: false,
     is_active: row.is_active,
     status: { id: row.status_id, code: row.status_code, name: row.status_name },
     summary: {
@@ -302,7 +300,7 @@ export function toUserPermissionModel(
     } | null;
   }[],
   menus: MenuTreeRow[],
-): Omit<UserPermissionModel, 'user_type' | 'is_system_manager' | 'data_scope'> {
+): Omit<UserPermissionModel, 'user_type' | 'data_scope'> {
   const menuMap = toMenuMap(menus);
   const actionsByMenu = aggregateAclActions(details);
 

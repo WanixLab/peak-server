@@ -640,7 +640,8 @@ export class AuthService {
         data: { name: user.name, expiresIn: `${RESET_TOKEN_TTL_MIN} นาที` },
         link: `/reset-password?token=${token}`,
       });
-      if (!sent) this.logger.warn('SMTP is not set; password reset email skipped');
+      if (!sent)
+        this.logger.warn('SMTP is not set; password reset email skipped');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Password reset email failed: ${message}`);
