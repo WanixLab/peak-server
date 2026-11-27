@@ -13,6 +13,12 @@ export class RefModel {
   name!: string;
 }
 
+/** ประเภทผู้ใช้ + kind (USER = ประเภทหลัก, GROUP_ROLE = บทบาทในกลุ่ม, SYSTEM) */
+export class UserTypeRefModel extends RefModel {
+  @ApiProperty({ enum: ['USER', 'GROUP_ROLE', 'SYSTEM'] })
+  kind!: string;
+}
+
 export class UserModel {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -20,8 +26,8 @@ export class UserModel {
   @ApiProperty({ type: RefModel })
   status!: RefModel;
 
-  @ApiProperty({ type: RefModel })
-  user_type!: RefModel;
+  @ApiProperty({ type: UserTypeRefModel })
+  user_type!: UserTypeRefModel;
 
   @ApiPropertyOptional({
     description: 'ผู้เรียกจัดการบัญชีนี้ได้ไหมตามลำดับอำนาจ (ไม่นับสิทธิ์เมนู)',

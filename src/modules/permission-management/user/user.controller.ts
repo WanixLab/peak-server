@@ -25,7 +25,7 @@ import { ApiServiceResponse } from '../../../response';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserListQueryDto } from './dto/user-list-query.dto';
-import { RefModel, UserModel } from './entity/user.model';
+import { UserTypeRefModel, UserModel } from './entity/user.model';
 import { UserService } from './user.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
@@ -49,7 +49,7 @@ export class UserController {
   }
 
   @Get('types')
-  @ApiServiceResponse(RefModel, { isArray: true })
+  @ApiServiceResponse(UserTypeRefModel, { isArray: true })
   findTypes() {
     return this.userService.findTypes();
   }

@@ -187,7 +187,7 @@ export class UserService {
   async findTypes(): Promise<ServiceResponse<RefModel[]>> {
     const userTypes = await this.prisma.user_types.findMany({
       where: { is_active: true },
-      select: { id: true, code: true, name: true },
+      select: { id: true, code: true, name: true, kind: true },
       orderBy: { name: 'asc' },
     });
     return ServiceResponse.ok(userTypes, 'User types retrieved successfully');

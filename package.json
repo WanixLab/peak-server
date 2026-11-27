@@ -28,7 +28,8 @@
     "db:sql:audit-log-result": "prisma db execute --file prisma/sql/audit-log-result.sql",
     "db:sql:menu-actions": "prisma db execute --file prisma/sql/menu-actions.sql",
     "db:sql:consent": "prisma db execute --file prisma/sql/consent.sql",
-    "db:setup": "prisma db push && npm run db:sql:master-data && npm run db:sql:form-management && npm run db:sql:evaluation-series && npm run db:sql:permission-management && npm run db:sql:audit-log-result && npm run db:sql:menu-actions && npm run db:sql:consent",
+    "db:sql:user-type-kind": "prisma db execute --file prisma/sql/user-type-kind.sql",
+    "db:setup": "prisma db push && npm run db:sql:master-data && npm run db:sql:form-management && npm run db:sql:evaluation-series && npm run db:sql:permission-management && npm run db:sql:audit-log-result && npm run db:sql:menu-actions && npm run db:sql:consent && npm run db:sql:user-type-kind",
     "db:seed:test-users": "ts-node prisma/seed-test-users.ts",
     "db:seed:demo-rounds": "ts-node prisma/seed-demo-round-evaluation.ts"
   },

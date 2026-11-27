@@ -38,6 +38,8 @@ model user_types {
   code                       String                       @unique(map: "uq_user_types_code", where: raw("(is_active = true)")) @db.VarChar(100)
   name                       String                       @db.VarChar(500)
   description                String?
+  /// USER = ประเภทผู้ใช้หลักของระบบ, GROUP_ROLE = บทบาทใน group_members, SYSTEM = บัญชีจัดการระบบ
+  kind                       String                       @default("USER") @db.VarChar(20)
   is_active                  Boolean                      @default(true)
   created_by                 String                       @db.VarChar(255)
   created_at                 DateTime?                    @default(now()) @db.Timestamp(6)
