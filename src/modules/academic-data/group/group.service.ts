@@ -16,6 +16,14 @@ import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service
 import { CourseScopeDto } from './dto/course-scope.dto';
 import { ListGroupMembersDto } from './dto/list-group-members.dto';
 import { ListCourseGroupsDto } from './dto/list-course-groups.dto';
+import { MemberPreviewsQueryDto } from './dto/member-previews.dto';
+import {
+  CourseGroupRowModel,
+  GroupMemberPreviewModel,
+} from './entity/group.model';
+
+/** จำนวน avatar ต่อแถวในหน้ากลุ่ม/ทีม */
+const COURSE_GROUP_AVATARS = 6;
 import {
   CreateGroupDto,
   GroupMemberInputDto,
@@ -164,6 +172,128 @@ export class GroupService {
   }
 
   /**
+   * ตัวอย่างสมาชิก (avatar) ของหลายกลุ่มในคำขอเดียว — ส่งเฉพาะสมาชิกไม่เกิน limit คน
+   * (เรียงที่ปรึกษา หัวหน้า แล้วสมาชิก) พร้อมจำนวนทั้งหมด แทนการโหลดทุกกลุ่มของรายวิชา
+   * คู่ที่อยู่นอกขอบเขตภาควิชาหรือไม่มีสมาชิกจะไม่ถูกส่งกลับ
+   */
+  async findMemberPreviews(
+    query: MemberPreviewsQueryDto,
+    departments: DepartmentScope = null,
+  ): Promise<ServiceResponse<GroupMemberPreviewModel[]>> {
+    const pairs = [...new Set(query.pairs)].map((pair) => {
+      const [group_id, course_id] = pair.split(':');
+      return { group_id, course_id };
+    });
+    const previews = await this.memberPreviewsOf(
+      pairs,
+      query.limit,
+      departments,
+    );
+    return ServiceResponse.ok(
+      [...previews.values()],
+      'Group member previews retrieved successfully',
+    );
+  }
+
+  /**
+   * สมาชิกไม่เกิน limit คนต่อคู่ (กลุ่ม, รายวิชา) เรียงที่ปรึกษา หัวหน้า แล้วสมาชิก
+   * พร้อมจำนวนทั้งหมดและจำนวนแยกบทบาท — 2 query ไม่ว่าจะกี่คู่
+   * key ของ Map = `${group_id}:${course_id}`; คู่นอกขอบเขตหรือไม่มีสมาชิกจะไม่อยู่ใน Map
+   */
+  private async memberPreviewsOf(
+    pairs: { group_id: string; course_id: string }[],
+    limit: number,
+    departments: DepartmentScope = null,
+  ): Promise<Map<string, GroupMemberPreviewModel>> {
+    const previews = new Map<string, GroupMemberPreviewModel>();
+    if (!pairs.length) return previews;
+    const pairFilter = Prisma.join(
+      pairs.map((p) => Prisma.sql`(${p.group_id}::uuid, ${p.course_id}::uuid)`),
+    );
+    const scopeFilter = !departments
+      ? Prisma.empty
+      : departments.length
+        ? Prisma.sql`AND c.department_id IN (${Prisma.join(departments.map((id) => Prisma.sql`${id}::uuid`))})`
+        : Prisma.sql`AND FALSE`;
+    const from = Prisma.sql`
+      FROM group_members gm
+      JOIN groups g      ON g.id = gm.group_id AND g.is_active
+      JOIN courses c     ON c.id = gm.course_id AND c.is_active
+      JOIN users u       ON u.id = gm.user_id AND u.is_active
+      JOIN user_types ut ON ut.id = gm.role_id
+      LEFT JOIN students s ON s.user_id = u.id AND s.is_active
+      WHERE gm.is_active AND (gm.group_id, gm.course_id) IN (${pairFilter}) ${scopeFilter}`;
+
+    const [rows, roleCounts] = await Promise.all([
+      this.prisma.$queryRaw<
+        {
+          id: string;
+          group_id: string;
+          course_id: string;
+          role_code: string;
+          user_id: string;
+          username: string;
+          user_name: string;
+          profile_url: string | null;
+          student_code: string | null;
+          student_name: string | null;
+        }[]
+      >`
+        SELECT * FROM (
+          SELECT gm.id, gm.group_id, gm.course_id, ut.code AS role_code,
+                 u.id AS user_id, u.username, u.name AS user_name, u.profile_url,
+                 s.student_code, s.name AS student_name,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY gm.group_id, gm.course_id
+                   ORDER BY CASE ut.code WHEN 'ADVISOR' THEN 0 WHEN 'LEADER' THEN 1 ELSE 2 END, gm.created_at
+                 ) AS rn
+          ${from}
+        ) t
+        WHERE rn <= ${limit}
+        ORDER BY group_id, course_id, rn`,
+      this.prisma.$queryRaw<
+        { group_id: string; course_id: string; code: string; n: bigint }[]
+      >`
+        SELECT gm.group_id, gm.course_id, ut.code, count(*) AS n
+        ${from}
+        GROUP BY gm.group_id, gm.course_id, ut.code`,
+    ]);
+
+    for (const row of roleCounts) {
+      const key = `${row.group_id}:${row.course_id}`;
+      const preview = previews.get(key) ?? {
+        group_id: row.group_id,
+        course_id: row.course_id,
+        member_count: 0,
+        role_counts: {},
+        members: [],
+      };
+      preview.role_counts[row.code] = Number(row.n);
+      preview.member_count += Number(row.n);
+      previews.set(key, preview);
+    }
+    for (const row of rows) {
+      previews.get(`${row.group_id}:${row.course_id}`)?.members.push({
+        id: row.id,
+        user: {
+          id: row.user_id,
+          username: row.username,
+          name: row.user_name,
+          profile_url: row.profile_url,
+        },
+        student: row.student_code
+          ? {
+              student_code: row.student_code,
+              name: row.student_name ?? row.user_name,
+            }
+          : null,
+        role: { code: row.role_code },
+      });
+    }
+    return previews;
+  }
+
+  /**
    * หน้ากลุ่ม/ทีม: คู่ (กลุ่ม, รายวิชา) ทีละหน้า + ตัวเลขสรุปของขอบเขตเดียวกัน (ไม่ขึ้นกับคำค้น)
    * ไม่ระบุรายวิชา = ทุกรายวิชาที่ประเมินเป็นกลุ่มได้
    */
@@ -208,27 +338,35 @@ export class GroupService {
         FROM (SELECT count(*) AS size ${scope} GROUP BY gm.group_id, gm.course_id) sizes`,
     ]);
 
-    // รายละเอียดของคู่ในหน้านี้ — get_group_member_detail() ใน DB ทีละคู่ (คงลำดับเดียวกับ SQL)
+    // คู่ในหน้านี้ — ส่งแค่ที่ตารางแสดง: ชื่อกลุ่ม รายวิชา avatar ไม่กี่คน และจำนวนตามบทบาท
     const courseIds = [...new Set(pairs.map((pair) => pair.course_id))];
-    const [courses, details] = await Promise.all([
+    const groupIds = [...new Set(pairs.map((pair) => pair.group_id))];
+    const [courses, groups, previews] = await Promise.all([
       Promise.all(courseIds.map((courseId) => this.getCourseRef(courseId))),
-      Promise.all(
-        pairs.map(async (pair) => {
-          const [row] = await this.prisma.$queryRaw<GroupFnRow[]>`
-            SELECT * FROM get_group_member_detail(
-              ${pair.group_id}::uuid, ${pair.course_id}::uuid)`;
-          return row ? { row, courseId: pair.course_id } : null;
-        }),
-      ),
+      this.prisma.groups.findMany({
+        where: { id: { in: groupIds } },
+        select: { id: true, name: true },
+      }),
+      this.memberPreviewsOf(pairs, COURSE_GROUP_AVATARS),
     ]);
     const courseOf = new Map(courses.map((course) => [course.id, course]));
-    const found = details.filter((detail) => detail !== null);
-    const profileUrls = await this.profileUrlsOfGroups(
-      found.map((detail) => detail.row),
-    );
-    const items = found.map(({ row, courseId }) =>
-      toGroupWithMembersModelFromFn(row, courseOf.get(courseId)!, profileUrls),
-    );
+    const nameOf = new Map(groups.map((group) => [group.id, group.name]));
+    const items: CourseGroupRowModel[] = pairs.flatMap((pair) => {
+      const preview = previews.get(`${pair.group_id}:${pair.course_id}`);
+      const course = courseOf.get(pair.course_id);
+      const name = nameOf.get(pair.group_id);
+      if (!preview || !course || name === undefined) return [];
+      return [
+        {
+          id: pair.group_id,
+          name,
+          course,
+          member_count: preview.member_count,
+          role_counts: preview.role_counts,
+          members: preview.members,
+        },
+      ];
+    });
 
     return ServiceResponse.ok(
       {
@@ -506,7 +644,7 @@ export class GroupService {
     }
     const roleCodes = [...new Set(members.map((member) => member.role_code))];
     const roles = await this.prisma.user_types.findMany({
-      where: { code: { in: roleCodes }, is_active: true },
+      where: { code: { in: roleCodes }, kind: 'GROUP_ROLE', is_active: true },
       select: { id: true, code: true },
     });
     return members.map((member) => {
