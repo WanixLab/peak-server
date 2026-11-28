@@ -1,8 +1,9 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { AuditLogService } from './audit-log.service';
 import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
+import { PurgeLogsDto } from './dto/purge-logs.dto';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 
@@ -25,6 +26,19 @@ export class AuditLogController {
   @Get('events')
   catalog() {
     return this.auditLogService.catalog();
+  }
+
+  // เครื่องมือ dev: นับ/ลบ log ตามช่วงเวลา (ADMIN เท่านั้น) — ต้องอยู่ก่อน :id
+  // GET /audit-log/purge/summary?from=...&to=...
+  @Get('purge/summary')
+  purgeSummary(@Query() query: PurgeLogsDto, @CurrentUser() actor: AuthUser) {
+    return this.auditLogService.purgeSummary(query, actor);
+  }
+
+  // DELETE /audit-log/purge?from=...&to=...&target=audit|auth|all
+  @Delete('purge')
+  purge(@Query() query: PurgeLogsDto, @CurrentUser() actor: AuthUser) {
+    return this.auditLogService.purge(query, actor);
   }
 
   // 3) ประวัติของ record หนึ่ง ๆ (timeline)

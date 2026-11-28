@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -17,6 +18,7 @@ import {
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
+import { PurgeLogsDto } from './dto/purge-logs.dto';
 import { toAuditLogModel } from './mapper/audit-log.mapper';
 import type { AuditActorUserModel } from './entity/audit-log.model';
 import { RecordAuditLogInput } from './interfaces/record-audit-log.interface';
@@ -244,6 +246,75 @@ export class AuditLogService {
       ...this.buildWhere(query),
       ...(await this.visibilityWhere(actor)),
     };
+  }
+
+  // ==========================================================================
+  // ล้าง log — เครื่องมือ dev/tester (เฉพาะ ADMIN)
+  // ==========================================================================
+
+  /** นับจำนวน log ในช่วงเวลา (ใช้แสดงก่อนกดลบ) */
+  async purgeSummary(query: PurgeLogsDto, actor: AuthUser) {
+    await this.assertAdmin(actor);
+    const created_at = this.purgeRange(query);
+    const [audit, auth, oldest] = await Promise.all([
+      this.prisma.audit_logs.count({ where: { created_at } }),
+      this.prisma.user_auth_logs.count({ where: { created_at } }),
+      this.prisma.audit_logs.findFirst({
+        orderBy: { created_at: 'asc' },
+        select: { created_at: true },
+      }),
+    ]);
+    return ServiceResponse.ok(
+      { audit, auth, oldest_audit_at: oldest?.created_at ?? null },
+      'Log summary retrieved successfully',
+    );
+  }
+
+  /** ลบ log ในช่วงเวลา (audit_log_details ถูกลบตามไปด้วย) */
+  async purge(query: PurgeLogsDto, actor: AuthUser) {
+    await this.assertAdmin(actor);
+    const created_at = this.purgeRange(query);
+    const target = query.target ?? 'all';
+    const result = await this.prisma.$transaction(async (tx) => {
+      let audit = 0;
+      let auth = 0;
+      if (target !== 'auth') {
+        await tx.audit_log_details.deleteMany({
+          where: { audit_logs: { created_at } },
+        });
+        audit = (await tx.audit_logs.deleteMany({ where: { created_at } }))
+          .count;
+      }
+      if (target !== 'audit') {
+        auth = (await tx.user_auth_logs.deleteMany({ where: { created_at } }))
+          .count;
+      }
+      return { audit, auth };
+    });
+    this.logger.warn(
+      `Logs purged by ${actor.username}: audit=${result.audit} auth=${result.auth}`,
+    );
+    return ServiceResponse.ok(result, 'Logs purged successfully');
+  }
+
+  private purgeRange(query: PurgeLogsDto): Prisma.DateTimeFilter {
+    const range: Prisma.DateTimeFilter = {};
+    if (query.from) range.gte = toLocalTime(new Date(query.from));
+    if (query.to) range.lte = toLocalTime(new Date(query.to));
+    if (range.gte && range.lte && range.gte > range.lte) {
+      throw new BadRequestException('from must be before to');
+    }
+    return range;
+  }
+
+  private async assertAdmin(actor: AuthUser): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: actor.userId },
+      select: { user_types: { select: { code: true } } },
+    });
+    if (user?.user_types.code.toUpperCase() !== 'ADMIN') {
+      throw new ForbiddenException('Only ADMIN can purge logs');
+    }
   }
 
   /** ผู้ดูแลเห็นทั้งหมด ส่วน user type อื่นถูกบังคับให้เห็นเฉพาะ actor_id ของตัวเอง */
