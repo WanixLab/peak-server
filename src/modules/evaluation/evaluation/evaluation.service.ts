@@ -56,13 +56,15 @@ export class EvaluationService {
 
   /**
    * ประวัติการประเมินที่ส่งแล้ว (เรียงล่าสุดก่อน) + แบ่งหน้า/ค้นหา/กรอง + ตัวเลขสรุปตามตัวกรอง
-   * ผู้ใช้ทั่วไปเห็นเฉพาะที่ตัวเองส่ง ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) เห็นทั้งหมด
+   * ค่าเริ่มต้นเห็นเฉพาะของตัวเอง ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) ขอดูทั้งหมดได้ด้วย scope=all
    */
   async findHistory(
     query: ListEvaluationHistoryDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<EvaluationHistoryModel>> {
-    const seesAll = await this.seesAllTasks(actor.userId);
+    const canSeeAll = await this.seesAllTasks(actor.userId);
+    // ค่าเริ่มต้นเห็นเฉพาะของตัวเอง — ดูของทุกคนต้องขอ scope=all และมีสิทธิ์
+    const seesAll = canSeeAll && query.scope === 'all';
     const where = historyWhere(query, seesAll ? undefined : actor.userId);
 
     const [rows, total_count, all] = await Promise.all([
@@ -93,6 +95,7 @@ export class EvaluationService {
             matches.map((m) => m.assignment_evaluators.user_id),
           ).size,
         },
+        can_see_all: canSeeAll,
       },
       'Evaluation history retrieved successfully',
     );
@@ -100,13 +103,15 @@ export class EvaluationService {
 
   /**
    * งานที่ผู้ใช้ต้องประเมิน + schema ของแบบฟอร์มที่งานเหล่านั้นใช้
-   * ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) เห็นงานของทุกคน แต่ประเมินได้เฉพาะงานของตัวเอง
+   * ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) ขอดูงานของทุกคนได้ด้วย scope=all แต่ประเมินได้เฉพาะงานของตัวเอง
    */
   async findMine(
     query: ListMyTasksDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<PagedMyEvaluationsModel>> {
-    const seesAll = await this.seesAllTasks(actor.userId);
+    const canSeeAll = await this.seesAllTasks(actor.userId);
+    // ค่าเริ่มต้นเห็นเฉพาะงานที่ตัวเองเป็นผู้ประเมิน — ดูของทุกคนต้องขอ scope=all และมีสิทธิ์
+    const seesAll = canSeeAll && query.scope === 'all';
     const now = nowLocal();
     const base: Prisma.evaluation_tasksWhereInput = myTaskWhere(
       seesAll ? undefined : actor.userId,
@@ -127,7 +132,7 @@ export class EvaluationService {
           assignment_targets:
             query.target_type === 'group'
               ? { group_id: { not: null } }
-              : { student_id: { not: null } },
+              : { group_id: null },
         },
       });
     }
@@ -159,6 +164,7 @@ export class EvaluationService {
               },
             },
             { assignment_targets: { groups: { name: contains } } },
+            { assignment_targets: { users: { name: contains } } },
           ],
         },
       });
@@ -208,6 +214,7 @@ export class EvaluationService {
         ...payload,
         total_count,
         summary: { all, pending, draft, submitted },
+        can_see_all: canSeeAll,
         filter_options: {
           evaluation_types: types.map((row) => row.evaluation_type),
           courses: courses.map((course) => ({

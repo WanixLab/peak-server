@@ -14,7 +14,10 @@ export class ListMyTasksDto extends PaginationQueryDto {
   @IsUUID()
   course_id?: string;
 
-  @ApiPropertyOptional({ enum: ['group', 'student'] })
+  @ApiPropertyOptional({
+    enum: ['group', 'student'],
+    description: 'student = รายบุคคล (รวมผู้ใช้ที่ไม่ใช่นิสิต)',
+  })
   @IsOptional()
   @IsIn(['group', 'student'])
   target_type?: 'group' | 'student';
@@ -26,4 +29,14 @@ export class ListMyTasksDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['pending', 'draft', 'submitted'])
   status?: 'pending' | 'draft' | 'submitted';
+
+  @ApiPropertyOptional({
+    enum: ['mine', 'all'],
+    default: 'mine',
+    description:
+      'mine = เฉพาะงานที่ตัวเองเป็นผู้ประเมิน (ค่าเริ่มต้น), all = งานของทุกคน (ใช้ได้เฉพาะ ADMIN / SYSTEM_MANAGER — ผู้ใช้อื่นจะถูกบังคับเป็น mine)',
+  })
+  @IsOptional()
+  @IsIn(['mine', 'all'])
+  scope?: 'mine' | 'all';
 }

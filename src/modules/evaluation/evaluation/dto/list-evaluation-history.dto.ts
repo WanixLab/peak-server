@@ -39,4 +39,14 @@ export class ListEvaluationHistoryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['asc', 'desc'])
   sort_order?: 'asc' | 'desc';
+
+  @ApiPropertyOptional({
+    enum: ['mine', 'all'],
+    default: 'mine',
+    description:
+      'mine = เฉพาะงานที่ตัวเองเป็นผู้ประเมิน (ค่าเริ่มต้น), all = งานของทุกคน (ใช้ได้เฉพาะ ADMIN / SYSTEM_MANAGER — ผู้ใช้อื่นจะถูกบังคับเป็น mine)',
+  })
+  @IsOptional()
+  @IsIn(['mine', 'all'])
+  scope?: 'mine' | 'all';
 }

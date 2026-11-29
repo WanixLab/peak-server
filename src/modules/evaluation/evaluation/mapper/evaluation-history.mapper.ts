@@ -60,7 +60,12 @@ export function toEvaluationHistoryItem(
     course: `${assignment.courses.course_code} ${assignment.courses.name}`,
     form_name: assignment.form_versions.forms.name,
     form_version_no: assignment.form_versions.version_no,
-    evaluator: { id: evaluator.user_id, name: evaluator.users.name },
+    evaluator: {
+      id: evaluator.user_id,
+      name: evaluator.users.name,
+      profile_url: evaluator.users.profile_url,
+      user_type_code: evaluator.users.user_types.code,
+    },
     is_mine: evaluator.user_id === userId,
     target: target.students
       ? {
@@ -68,7 +73,9 @@ export function toEvaluationHistoryItem(
           code: target.students.student_code,
           name: target.students.name,
         }
-      : { type: 'group', code: '', name: target.groups?.name ?? '' },
+      : target.users
+        ? { type: 'user', code: target.users.username, name: target.users.name }
+        : { type: 'group', code: '', name: target.groups?.name ?? '' },
     answered_count: response.evaluation_response_values.length,
     score:
       storedScoreOf(response) ?? scoreOf(response.evaluation_response_values),

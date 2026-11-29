@@ -92,4 +92,10 @@ export class EvaluationHistoryModel {
 
   @ApiProperty({ type: EvaluationHistorySummaryModel })
   summary!: EvaluationHistorySummaryModel;
+
+  @ApiProperty({
+    description:
+      'ผู้ใช้ดูงานของทุกคนได้ (ADMIN / SYSTEM_MANAGER) — ใช้ตัดสินว่าจะแสดงสวิตช์ "ดูของทุกคน"',
+  })
+  can_see_all!: boolean;
 }

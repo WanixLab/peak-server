@@ -91,6 +91,7 @@ export function historyWhere(
                     },
                   },
                   { groups: { name: contains } },
+                  { users: { name: contains } },
                 ],
               },
             },
@@ -108,12 +109,22 @@ export const historyTaskSelect = {
     select: {
       assignment_id: true,
       assignment_evaluators: {
-        select: { user_id: true, users: { select: { name: true } } },
+        select: {
+          user_id: true,
+          users: {
+            select: {
+              name: true,
+              profile_url: true,
+              user_types: { select: { code: true } },
+            },
+          },
+        },
       },
       assignment_targets: {
         select: {
           students: { select: { student_code: true, name: true } },
           groups: { select: { name: true } },
+          users: { select: { username: true, name: true } },
         },
       },
       evaluation_assignments: {

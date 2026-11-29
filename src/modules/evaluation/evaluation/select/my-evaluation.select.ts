@@ -29,7 +29,13 @@ export const myTaskSelect = {
         select: {
           user_id: true,
           extended_due_at: true,
-          users: { select: { name: true } },
+          users: {
+            select: {
+              name: true,
+              profile_url: true,
+              user_types: { select: { code: true } },
+            },
+          },
           assignment_evaluator_criteria: {
             where: { is_active: true },
             select: {
@@ -48,7 +54,26 @@ export const myTaskSelect = {
       assignment_targets: {
         select: {
           target_type: true,
-          students: { select: { student_code: true, name: true } },
+          students: {
+            select: {
+              student_code: true,
+              name: true,
+              users: {
+                select: {
+                  profile_url: true,
+                  user_types: { select: { code: true } },
+                },
+              },
+            },
+          },
+          users: {
+            select: {
+              username: true,
+              name: true,
+              profile_url: true,
+              user_types: { select: { code: true } },
+            },
+          },
           groups: {
             select: {
               name: true,
