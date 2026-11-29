@@ -185,8 +185,10 @@ export class UserService {
   }
 
   async findTypes(): Promise<ServiceResponse<RefModel[]>> {
+    // ประเภทผู้ใช้ที่ระบบให้เลือก/กรอง = เฉพาะ kind USER
+    // (GROUP_ROLE ใช้กับ group_members เท่านั้น, SYSTEM เป็นบัญชีจัดการระบบ)
     const userTypes = await this.prisma.user_types.findMany({
-      where: { is_active: true },
+      where: { is_active: true, kind: 'USER' },
       select: { id: true, code: true, name: true, kind: true },
       orderBy: { name: 'asc' },
     });

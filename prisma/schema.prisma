@@ -84,6 +84,7 @@ model User {
   user_consents          user_consents[]
   statuses               statuses                 @relation(fields: [status_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user_types             user_types               @relation(fields: [user_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignment_targets     assignment_targets[]     @relation("assignment_target_user")
 
   @@index([status_id], map: "idx_users_status_id")
   @@index([user_type_id], map: "idx_users_user_type_id")
@@ -508,6 +509,8 @@ model assignment_targets {
   target_type        String                 @db.VarChar(100)
   student_id         String?                @db.Uuid
   group_id           String?                @db.Uuid
+  /// ผู้ใช้ในรายวิชาที่ไม่ใช่นักศึกษา (target_type = 'user')
+  user_id            String?                @db.Uuid
   is_active          Boolean                @default(true)
   created_by         String                 @db.VarChar(255)
   created_at         DateTime               @default(now()) @db.Timestamp(6)
@@ -517,13 +520,16 @@ model assignment_targets {
   assignments        evaluation_assignments @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   groups             groups?                @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   students           students?              @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users              User?                  @relation("assignment_target_user", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   evaluation_results evaluation_results[]
 
   @@unique([assignment_id, group_id], map: "uq_assignment_targets_assignment_group", where: raw("((is_active = true) AND (group_id IS NOT NULL))"))
   @@unique([assignment_id, student_id], map: "uq_assignment_targets_assignment_student", where: raw("((is_active = true) AND (student_id IS NOT NULL))"))
   @@index([assignment_id], map: "idx_assignment_targets_assignment_id")
   @@index([group_id], map: "idx_assignment_targets_group_id")
+  @@unique([assignment_id, user_id], map: "uq_assignment_targets_assignment_user", where: raw("((is_active = true) AND (user_id IS NOT NULL))"))
   @@index([student_id], map: "idx_assignment_targets_student_id")
+  @@index([user_id], map: "idx_assignment_targets_user_id")
 }
 
 model assignment_evaluator_criteria {

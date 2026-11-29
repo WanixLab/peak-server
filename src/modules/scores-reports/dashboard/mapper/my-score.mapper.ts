@@ -120,7 +120,7 @@ export function toMyScoreItem(
     },
     target: {
       id: row.id,
-      entity_id: (row.student_id ?? row.group_id) as string,
+      entity_id: (row.student_id ?? row.user_id ?? row.group_id) as string,
       type: row.target_type,
     },
     result: released ? resultOf(row, evaluators, scores) : null,

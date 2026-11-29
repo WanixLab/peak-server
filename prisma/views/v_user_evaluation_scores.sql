@@ -26,6 +26,12 @@ WITH target_users AS (
       JOIN students st ON st.id = t.student_id
      WHERE t.is_active AND t.student_id IS NOT NULL
     UNION ALL
+    -- target แบบผู้ใช้รายคนที่ไม่ใช่นักศึกษา
+    SELECT t.id, t.target_type, t.user_id,
+           NULL::uuid, NULL::varchar
+      FROM assignment_targets t
+     WHERE t.is_active AND t.user_id IS NOT NULL
+    UNION ALL
     -- target แบบกลุ่ม -> สมาชิกทุกคนในกลุ่ม
     SELECT t.id, t.target_type, gm.user_id, g.id, g.name
       FROM assignment_targets t

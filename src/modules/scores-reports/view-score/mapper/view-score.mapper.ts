@@ -33,8 +33,8 @@ export function toViewScoreItem(
     },
     target: {
       ...item.target,
-      name: row.students?.name ?? row.groups?.name ?? '',
-      code: row.students?.student_code ?? '',
+      name: row.students?.name ?? row.users?.name ?? row.groups?.name ?? '',
+      code: row.students?.student_code ?? row.users?.username ?? '',
     },
   };
 }

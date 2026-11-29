@@ -76,6 +76,13 @@ export class AssignmentFormOptionModel {
 // ---------------------------------------------------------------------------
 
 export class AssignmentEvaluatorCandidateModel {
+  @ApiPropertyOptional({
+    type: () => CandidateUserTypeModel,
+    nullable: true,
+    description: 'ประเภทผู้ใช้ (กลุ่ม = null)',
+  })
+  user_type?: CandidateUserTypeModel | null;
+
   @ApiProperty({ format: 'uuid', description: 'users.id' })
   id!: string;
 
@@ -95,10 +102,23 @@ export class AssignmentEvaluatorCandidateModel {
 }
 
 export class AssignmentTargetCandidateModel {
+  @ApiPropertyOptional({ nullable: true, description: 'URL รูปโปรไฟล์' })
+  profile_url?: string | null;
+
+  @ApiPropertyOptional({
+    type: () => CandidateUserTypeModel,
+    nullable: true,
+    description: 'ประเภทผู้ใช้ (กลุ่ม = null)',
+  })
+  user_type?: CandidateUserTypeModel | null;
+
   @ApiProperty({ enum: TARGET_TYPES })
   type!: string;
 
-  @ApiProperty({ format: 'uuid', description: 'students.id หรือ groups.id' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'students.id, groups.id หรือ users.id',
+  })
   id!: string;
 
   @ApiProperty()
@@ -379,4 +399,23 @@ export class PagedEvaluatorAssignmentModel extends PagedResult(
 ) {
   @ApiProperty({ type: EvaluatorAssignmentSummaryModel })
   summary!: EvaluatorAssignmentSummaryModel;
+}
+
+export class PagedEvaluatorCandidateModel extends PagedResult(
+  AssignmentEvaluatorCandidateModel,
+) {}
+export class PagedTargetCandidateModel extends PagedResult(
+  AssignmentTargetCandidateModel,
+) {}
+
+/** ประเภทผู้ใช้ของผู้เลือกได้ ใช้ทำสี avatar */
+export class CandidateUserTypeModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
 }

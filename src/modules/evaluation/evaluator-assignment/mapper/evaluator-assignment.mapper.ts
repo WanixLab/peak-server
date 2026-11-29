@@ -131,6 +131,15 @@ export function toEvaluatorAssignmentModel(
             submitted_count: submittedBy.get(t.id) ?? 0,
           };
         }
+        if (t.users) {
+          return {
+            type: 'user',
+            id: t.users.id,
+            name: t.users.name,
+            code: t.users.username,
+            submitted_count: submittedBy.get(t.id) ?? 0,
+          };
+        }
         if (t.groups) {
           return {
             type: 'group',
@@ -189,12 +198,19 @@ export function toAssignmentResultRow(
           name: row.students.name,
           code: row.students.student_code,
         }
-      : {
-          type: 'group',
-          id: row.groups?.id ?? row.id,
-          name: row.groups?.name ?? '-',
-          code: null,
-        },
+      : row.users
+        ? {
+            type: 'user',
+            id: row.users.id,
+            name: row.users.name,
+            code: row.users.username,
+          }
+        : {
+            type: 'group',
+            id: row.groups?.id ?? row.id,
+            name: row.groups?.name ?? '-',
+            code: null,
+          },
     task_count: tasks.length,
     submitted_count: tasks.filter((task) =>
       SUBMITTED_TASK_CODES.includes(task.statuses.code),

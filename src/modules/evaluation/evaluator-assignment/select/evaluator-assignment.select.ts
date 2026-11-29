@@ -145,6 +145,7 @@ export const evaluatorAssignmentSelect = {
       target_type: true,
       students: { select: { id: true, name: true, student_code: true } },
       groups: { select: { id: true, name: true } },
+      users: { select: { id: true, name: true, username: true } },
     },
   },
   assignment_matches: {
@@ -169,6 +170,7 @@ export const assignmentResultTargetSelect = {
   target_type: true,
   students: { select: { id: true, name: true, student_code: true } },
   groups: { select: { id: true, name: true } },
+  users: { select: { id: true, name: true, username: true } },
   assignment_matches: {
     where: { is_active: true, assignment_evaluators: { is_active: true } },
     select: {

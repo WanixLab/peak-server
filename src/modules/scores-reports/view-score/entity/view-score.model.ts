@@ -169,7 +169,7 @@ export class ScoreExportRowModel {
   @ApiProperty()
   target_name!: string;
 
-  @ApiProperty({ enum: ['student', 'group'] })
+  @ApiProperty({ enum: ['student', 'group', 'user'] })
   target_type!: string;
 
   @ApiProperty({

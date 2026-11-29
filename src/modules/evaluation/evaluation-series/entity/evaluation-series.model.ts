@@ -122,7 +122,7 @@ export class SeriesRoundScoreModel {
 }
 
 export class SeriesTargetScoreModel {
-  @ApiProperty({ enum: ['student', 'group'] })
+  @ApiProperty({ enum: ['student', 'group', 'user'] })
   target_type!: string;
 
   @ApiProperty({ format: 'uuid', description: 'students.id หรือ groups.id' })

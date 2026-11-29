@@ -13,7 +13,7 @@ export class MyScoreTargetOptionModel {
   })
   entity_id!: string;
 
-  @ApiProperty({ enum: ['student', 'group'] })
+  @ApiProperty({ enum: ['student', 'group', 'user'] })
   type!: string;
 
   @ApiProperty()
@@ -184,7 +184,7 @@ export class MyScoreTargetModel {
   @ApiProperty({ format: 'uuid', description: 'students.id หรือ groups.id' })
   entity_id!: string;
 
-  @ApiProperty({ enum: ['student', 'group'] })
+  @ApiProperty({ enum: ['student', 'group', 'user'] })
   type!: string;
 }
 
