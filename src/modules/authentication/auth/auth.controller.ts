@@ -45,6 +45,22 @@ export class AuthController {
     return this.authService.login(dto, { ip, userAgent });
   }
 
+  // Dev-only: รายชื่อ user ทั้งหมด + เข้าสู่ระบบเป็น user ใดก็ได้ (404 ใน production)
+  @Get('dev/users')
+  devUsers() {
+    return this.authService.devListUsers();
+  }
+
+  @Post('dev/login/:userId')
+  @HttpCode(HttpStatus.OK)
+  devLogin(
+    @Param('userId') userId: string,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.devLogin(userId, { ip, userAgent });
+  }
+
   // ข้อมูล session ปัจจุบันของโทเคนที่แนบมา (frontend เรียกหลัง login / ตอนเปิดแอป)
   @Get('me')
   @ApiBearerAuth()

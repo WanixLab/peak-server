@@ -178,6 +178,22 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    return this.completeLogin(user, dto.rememberMe ?? false, meta);
+  }
+
+  // ออก session + token หลังยืนยันตัวตนแล้ว (ใช้ร่วมกับ login ปกติและ dev login)
+  private async completeLogin(
+    user: {
+      id: string;
+      username: string;
+      name: string;
+      email: string;
+      profile_url: string | null;
+      must_change_password: boolean;
+    },
+    rememberMe: boolean,
+    meta: RequestMeta,
+  ) {
     // Success — reset counters and stamp last login.
     await this.prisma.user.update({
       where: { id: user.id },
@@ -192,7 +208,6 @@ export class AuthService {
     // (login ที่ใหม่ = เตะที่เก่าออก)
     await this.revokeUserSessions(user.id, SESSION_REVOKE_REASON.NEW_LOGIN);
 
-    const rememberMe = dto.rememberMe ?? false;
     const sessionSec = rememberMe ? this.rememberMeSec : this.idleTimeoutSec;
 
     // สร้าง session id เองเพื่อฝังลงในโทเคน (sid) — ใช้เช็คว่า session ยัง active ไหม
@@ -234,6 +249,40 @@ export class AuthService {
       },
       'Login successful',
     );
+  }
+
+  // --- Dev-only login (NODE_ENV !== 'production') ---------------------------
+  private assertDevMode(): void {
+    if (process.env.NODE_ENV === 'production') throw new NotFoundException();
+  }
+
+  async devListUsers() {
+    this.assertDevMode();
+    const users = await this.prisma.user.findMany({
+      where: { is_active: true },
+      select: {
+        id: true,
+        username: true,
+        name: true,
+        email: true,
+        profile_url: true,
+        statuses: { select: { code: true } },
+      },
+      orderBy: { username: 'asc' },
+    });
+    return ServiceResponse.ok(
+      users.map(({ statuses, ...u }) => ({ ...u, status: statuses.code })),
+      'Dev users',
+    );
+  }
+
+  async devLogin(userId: string, meta: RequestMeta = {}) {
+    this.assertDevMode();
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, is_active: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return this.completeLogin(user, true, meta);
   }
 
   async refresh(refreshToken: string, meta: RequestMeta = {}) {
