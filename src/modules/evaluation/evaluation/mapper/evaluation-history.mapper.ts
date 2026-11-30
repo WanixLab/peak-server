@@ -1,4 +1,5 @@
 import {
+  EvaluationHistoryFieldScoreModel,
   EvaluationHistoryItemModel,
   EvaluationHistoryScoreModel,
 } from '../entity/evaluation-history.model';
@@ -39,6 +40,27 @@ export function scoreOf(
   return { raw, max, percent: Math.round((raw / max) * 1000) / 10 };
 }
 
+/** คะแนนรายข้อ (เฉพาะช่องที่เปิดให้คะแนน) — หลักเดียวกับ scoreOf */
+export function fieldScoresOf(
+  values: ResponseValue[],
+): EvaluationHistoryFieldScoreModel[] {
+  return values.flatMap((value) => {
+    const score = scoreOf([value]);
+    return score
+      ? [{ field_id: value.field_id, raw: score.raw, max: score.max }]
+      : [];
+  });
+}
+
+/** คะแนนของคำตอบ 1 ครั้ง: ค่าที่บันทึกไว้ตอนส่ง หรือคิดจากคำตอบถ้าไม่มี */
+export function responseScoreOf(
+  response: HistoryTaskRow['evaluation_responses'][number],
+): EvaluationHistoryScoreModel | null {
+  return (
+    storedScoreOf(response) ?? scoreOf(response.evaluation_response_values)
+  );
+}
+
 /** แปลงงานที่ส่งแล้ว → แถวของตารางประวัติ */
 export function toEvaluationHistoryItem(
   row: HistoryTaskRow,
@@ -77,8 +99,7 @@ export function toEvaluationHistoryItem(
         ? { type: 'user', code: target.users.username, name: target.users.name }
         : { type: 'group', code: '', name: target.groups?.name ?? '' },
     answered_count: response.evaluation_response_values.length,
-    score:
-      storedScoreOf(response) ?? scoreOf(response.evaluation_response_values),
+    score: responseScoreOf(response),
   };
 }
 

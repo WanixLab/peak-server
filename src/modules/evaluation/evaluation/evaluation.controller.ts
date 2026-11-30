@@ -19,7 +19,11 @@ import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permi
 import { ListMyTasksDto } from './dto/list-my-tasks.dto';
 import { ListEvaluationHistoryDto } from './dto/list-evaluation-history.dto';
 import { SaveMyEvaluationResponseDto } from './dto/save-my-evaluation-response.dto';
-import { EvaluationHistoryModel } from './entity/evaluation-history.model';
+import { EvaluationHistoryDetailDto } from './dto/evaluation-history-detail.dto';
+import {
+  EvaluationHistoryDetailModel,
+  EvaluationHistoryModel,
+} from './entity/evaluation-history.model';
 import {
   MyEvaluationsModel,
   PagedMyEvaluationsModel,
@@ -45,6 +49,27 @@ export class EvaluationController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.evaluationService.findHistory(query, actor);
+  }
+
+  /** หน้า evaluation/history/view/:id — คำตอบของครั้งที่เลือก + ครั้งอื่น ๆ + ผู้ประเมินคนอื่น + ก่อนหน้า/ถัดไป */
+  @Get('history/:id/detail')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_HISTORY, MENU_ACTION.VIEW)
+  @ApiServiceResponse(EvaluationHistoryDetailModel)
+  findHistoryDetail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: EvaluationHistoryDetailDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.evaluationService.findHistoryDetail(id, query, actor);
+  }
+
+  @Get('history/:id')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_HISTORY, MENU_ACTION.VIEW)
+  findHistoryOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.evaluationService.findHistoryOne(id, actor);
   }
 
   /** งานประเมินของผู้ใช้ที่ login อยู่ (ผู้ดูแลระบบเห็นทุกงาน) — หน้า evaluation/my-evaluations */

@@ -152,6 +152,7 @@ export const historyTaskSelect = {
       evaluation_response_values: {
         where: { is_active: true },
         select: {
+          field_id: true,
           value_number: true,
           form_fields: {
             select: {
