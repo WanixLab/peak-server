@@ -27,9 +27,11 @@ export type MyMembershipRow = Prisma.group_membersGetPayload<{
 export function myTargetWhere(
   studentId: string | null,
   memberships: MyMembershipRow[],
+  userId?: string,
 ) {
   const or: Prisma.assignment_targetsWhereInput[] = [
     ...(studentId ? [{ target_type: 'student', student_id: studentId }] : []),
+    ...(userId ? [{ target_type: 'user', user_id: userId }] : []),
     ...memberships.map((m) => ({
       target_type: 'group',
       group_id: m.group_id,
@@ -84,6 +86,7 @@ export const myTargetSelect = {
   id: true,
   target_type: true,
   student_id: true,
+  user_id: true,
   group_id: true,
   assignments: {
     select: {

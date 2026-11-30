@@ -19,7 +19,7 @@ export const userSelect = {
   updated_by: true,
   updated_at: true,
   statuses: { select: { id: true, code: true, name: true } },
-  user_types: { select: { id: true, code: true, name: true } },
+  user_types: { select: { id: true, code: true, name: true, kind: true } },
 } satisfies Prisma.UserSelect;
 
 // row ที่ได้จาก prisma ตาม userSelect ด้านบน

@@ -12,14 +12,22 @@ import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 import { ListMyTasksDto } from './dto/list-my-tasks.dto';
 import { ListEvaluationHistoryDto } from './dto/list-evaluation-history.dto';
+import { EvaluationHistoryDetailDto } from './dto/evaluation-history-detail.dto';
 import { SaveMyEvaluationResponseDto } from './dto/save-my-evaluation-response.dto';
-import { EvaluationHistoryModel } from './entity/evaluation-history.model';
+import {
+  EvaluationHistoryDetailModel,
+  EvaluationHistoryModel,
+} from './entity/evaluation-history.model';
 import {
   MyEvaluationsModel,
   PagedMyEvaluationsModel,
   MyEvaluationTaskModel,
 } from './entity/my-evaluation.model';
-import { toEvaluationHistoryItem } from './mapper/evaluation-history.mapper';
+import {
+  fieldScoresOf,
+  responseScoreOf,
+  toEvaluationHistoryItem,
+} from './mapper/evaluation-history.mapper';
 import { toMyEvaluationTask } from './mapper/my-evaluation.mapper';
 import { EvaluationScoringService } from './scoring/evaluation-scoring.service';
 import {
@@ -56,13 +64,15 @@ export class EvaluationService {
 
   /**
    * ประวัติการประเมินที่ส่งแล้ว (เรียงล่าสุดก่อน) + แบ่งหน้า/ค้นหา/กรอง + ตัวเลขสรุปตามตัวกรอง
-   * ผู้ใช้ทั่วไปเห็นเฉพาะที่ตัวเองส่ง ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) เห็นทั้งหมด
+   * ค่าเริ่มต้นเห็นเฉพาะของตัวเอง ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) ขอดูทั้งหมดได้ด้วย scope=all
    */
   async findHistory(
     query: ListEvaluationHistoryDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<EvaluationHistoryModel>> {
-    const seesAll = await this.seesAllTasks(actor.userId);
+    const canSeeAll = await this.seesAllTasks(actor.userId);
+    // ค่าเริ่มต้นเห็นเฉพาะของตัวเอง — ดูของทุกคนต้องขอ scope=all และมีสิทธิ์
+    const seesAll = canSeeAll && query.scope === 'all';
     const where = historyWhere(query, seesAll ? undefined : actor.userId);
 
     const [rows, total_count, all] = await Promise.all([
@@ -93,20 +103,144 @@ export class EvaluationService {
             matches.map((m) => m.assignment_evaluators.user_id),
           ).size,
         },
+        can_see_all: canSeeAll,
       },
       'Evaluation history retrieved successfully',
     );
   }
 
+  /** ประวัติการประเมิน 1 รายการ (id = evaluation task) — หน้า evaluation/history/[id] */
+  async findHistoryOne(id: string, actor: AuthUser) {
+    const canSeeAll = await this.seesAllTasks(actor.userId);
+    const where: Prisma.evaluation_tasksWhereInput = {
+      ...historyWhere(
+        {} as ListEvaluationHistoryDto,
+        canSeeAll ? undefined : actor.userId,
+      ),
+      id,
+    };
+    const row = await this.prisma.evaluation_tasks.findFirst({
+      where,
+      select: historyTaskSelect,
+    });
+    if (!row) throw new NotFoundException('ไม่พบประวัติการประเมิน');
+    return ServiceResponse.ok(
+      toEvaluationHistoryItem(row, actor.userId),
+      'Evaluation history retrieved successfully',
+    );
+  }
+
+  /**
+   * หน้า evaluation/history/view/:id — คำตอบของครั้งที่เลือก (ไม่ส่ง attempt = ครั้งล่าสุด),
+   * ทุกครั้งที่ส่ง, คะแนนรายข้อ และผลของผู้ประเมินคนอื่นที่ประเมินเป้าหมายเดียวกัน
+   */
+  async findHistoryDetail(
+    id: string,
+    query: EvaluationHistoryDetailDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<EvaluationHistoryDetailModel>> {
+    const canSeeAll = await this.seesAllTasks(actor.userId);
+    const visible = historyWhere(
+      {} as ListEvaluationHistoryDto,
+      canSeeAll ? undefined : actor.userId,
+    );
+    const submitted = {
+      is_active: true,
+      submitted_at: { not: null },
+      ...(query.attempt ? { attempt_no: query.attempt } : {}),
+    };
+
+    const [row, taskRow, allAttempts, match] = await Promise.all([
+      this.prisma.evaluation_tasks.findFirst({
+        where: { ...visible, id },
+        select: {
+          ...historyTaskSelect,
+          evaluation_responses: {
+            ...historyTaskSelect.evaluation_responses,
+            where: submitted,
+          },
+        },
+      }),
+      this.prisma.evaluation_tasks.findFirst({
+        where: { ...visible, id },
+        select: {
+          ...myTaskSelect,
+          evaluation_responses: {
+            ...myTaskSelect.evaluation_responses,
+            where: submitted,
+          },
+        },
+      }),
+      this.prisma.evaluation_responses.findMany({
+        where: {
+          evaluation_task_id: id,
+          is_active: true,
+          submitted_at: { not: null },
+        },
+        orderBy: { attempt_no: 'asc' },
+        select: historyTaskSelect.evaluation_responses.select,
+      }),
+      this.prisma.evaluation_tasks.findUnique({
+        where: { id },
+        select: {
+          assignment_matches: {
+            select: { assignment_id: true, assignment_target_id: true },
+          },
+        },
+      }),
+    ]);
+    if (!row?.evaluation_responses.length || !taskRow || !match) {
+      throw new NotFoundException('ไม่พบประวัติการประเมิน');
+    }
+
+    const peerRows = await this.prisma.evaluation_tasks.findMany({
+      where: {
+        is_active: true,
+        assignment_matches: {
+          is_active: true,
+          assignment_id: match.assignment_matches.assignment_id,
+          assignment_target_id: match.assignment_matches.assignment_target_id,
+          assignment_evaluators: { is_active: true },
+        },
+        evaluation_responses: {
+          some: { is_active: true, submitted_at: { not: null } },
+        },
+      },
+      orderBy: { created_at: 'asc' },
+      select: historyTaskSelect,
+    });
+
+    return ServiceResponse.ok(
+      {
+        item: toEvaluationHistoryItem(row, actor.userId),
+        evaluation: await this.toMyTasksPayload([taskRow], actor.userId),
+        attempts: allAttempts.map((response) => ({
+          attempt_no: response.attempt_no,
+          submitted_at: response.submitted_at as Date,
+          score: responseScoreOf(response),
+        })),
+        field_scores: fieldScoresOf(
+          row.evaluation_responses[0].evaluation_response_values,
+        ),
+        peers: peerRows.map((peer) =>
+          toEvaluationHistoryItem(peer, actor.userId),
+        ),
+      },
+      'Evaluation history detail retrieved successfully',
+    );
+  }
+
   /**
    * งานที่ผู้ใช้ต้องประเมิน + schema ของแบบฟอร์มที่งานเหล่านั้นใช้
-   * ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) เห็นงานของทุกคน แต่ประเมินได้เฉพาะงานของตัวเอง
+   * ผู้ดูแลระบบ (ADMIN / SYSTEM_MANAGER) ขอดูงานของทุกคนได้ด้วย scope=all แต่ประเมินได้เฉพาะงานของตัวเอง
    */
   async findMine(
     query: ListMyTasksDto,
     actor: AuthUser,
   ): Promise<ServiceResponse<PagedMyEvaluationsModel>> {
-    const seesAll = await this.seesAllTasks(actor.userId);
+    const canSeeAll = await this.seesAllTasks(actor.userId);
+    // ค่าเริ่มต้นเห็นเฉพาะงานที่ตัวเองเป็นผู้ประเมิน — ดูของทุกคนต้องขอ scope=all และมีสิทธิ์
+    const seesAll = canSeeAll && query.scope === 'all';
     const now = nowLocal();
     const base: Prisma.evaluation_tasksWhereInput = myTaskWhere(
       seesAll ? undefined : actor.userId,
@@ -127,7 +261,7 @@ export class EvaluationService {
           assignment_targets:
             query.target_type === 'group'
               ? { group_id: { not: null } }
-              : { student_id: { not: null } },
+              : { group_id: null },
         },
       });
     }
@@ -159,6 +293,7 @@ export class EvaluationService {
               },
             },
             { assignment_targets: { groups: { name: contains } } },
+            { assignment_targets: { users: { name: contains } } },
           ],
         },
       });
@@ -208,6 +343,7 @@ export class EvaluationService {
         ...payload,
         total_count,
         summary: { all, pending, draft, submitted },
+        can_see_all: canSeeAll,
         filter_options: {
           evaluation_types: types.map((row) => row.evaluation_type),
           courses: courses.map((course) => ({

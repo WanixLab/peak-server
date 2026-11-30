@@ -177,12 +177,12 @@ LANGUAGE sql STABLE AS $$
   targets AS (
     SELECT DISTINCT
       t.target_type,
-      coalesce(t.student_id, t.group_id) AS target_id
+      coalesce(t.student_id, t.user_id, t.group_id) AS target_id
     FROM assignment_targets t
     JOIN rounds r ON r.id = t.assignment_id
     WHERE t.is_active
       AND (filter_target_id IS NULL
-           OR coalesce(t.student_id, t.group_id) = filter_target_id)
+           OR coalesce(t.student_id, t.user_id, t.group_id) = filter_target_id)
   ),
   cells AS (
     SELECT
@@ -207,7 +207,7 @@ LANGUAGE sql STABLE AS $$
       ON t.assignment_id = r.id
      AND t.is_active
      AND t.target_type = tg.target_type
-     AND coalesce(t.student_id, t.group_id) = tg.target_id
+     AND coalesce(t.student_id, t.user_id, t.group_id) = tg.target_id
     LEFT JOIN evaluation_results er
       ON er.assignment_id = r.id
      AND er.assignment_target_id = t.id
@@ -235,8 +235,8 @@ LANGUAGE sql STABLE AS $$
   SELECT
     c.target_type,
     c.target_id,
-    st.student_code::varchar                 AS target_code,
-    coalesce(st.name, g.name)::varchar       AS target_name,
+    coalesce(st.student_code, u.username)::varchar AS target_code,
+    coalesce(st.name, u.name, g.name)::varchar     AS target_name,
     c.round_no,
     c.assignment_id,
     c.assignment_title,
@@ -266,5 +266,6 @@ LANGUAGE sql STABLE AS $$
     ON tt.target_type = c.target_type AND tt.target_id = c.target_id
   LEFT JOIN students st ON c.target_type = 'student' AND st.id = c.target_id
   LEFT JOIN groups g    ON c.target_type = 'group'   AND g.id = c.target_id
+  LEFT JOIN users u     ON c.target_type = 'user'    AND u.id = c.target_id
   ORDER BY target_name, c.target_id, c.round_no;
 $$;

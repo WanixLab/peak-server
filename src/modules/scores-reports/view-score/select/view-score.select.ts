@@ -15,6 +15,7 @@ export const viewTargetSelect = {
   ...myTargetSelect,
   students: { select: { student_code: true, name: true } },
   groups: { select: { name: true } },
+  users: { select: { name: true, username: true } },
   assignments: {
     select: {
       ...myTargetSelect.assignments.select,

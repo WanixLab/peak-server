@@ -301,7 +301,12 @@ export class EvaluationSeriesService {
         },
         assignment_targets: {
           where: { is_active: true },
-          select: { target_type: true, student_id: true, group_id: true },
+          select: {
+            target_type: true,
+            student_id: true,
+            group_id: true,
+            user_id: true,
+          },
         },
       },
     });
@@ -331,7 +336,7 @@ export class EvaluationSeriesService {
         ),
         targets: previous.assignment_targets.map((t) => ({
           type: t.target_type as TargetType,
-          id: (t.student_id ?? t.group_id)!,
+          id: (t.student_id ?? t.user_id ?? t.group_id)!,
         })),
         start_at: dto.start_at,
         due_at: dto.due_at,

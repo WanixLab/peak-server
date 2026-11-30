@@ -27,8 +27,11 @@ export const EVALUATION_TYPES = [
 ] as const;
 export type EvaluationType = (typeof EVALUATION_TYPES)[number];
 
-/** ผู้ถูกประเมินเป็นนิสิตรายคน หรือทั้งกลุ่ม (assignment_targets.target_type) */
-export const TARGET_TYPES = ['student', 'group'] as const;
+/**
+ * ผู้ถูกประเมิน (assignment_targets.target_type): นิสิตรายคน ทั้งกลุ่ม
+ * หรือผู้ใช้ในรายวิชาที่ไม่ใช่นิสิต (user)
+ */
+export const TARGET_TYPES = ['student', 'group', 'user'] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
 
 export class AssignmentTargetInputDto {
@@ -36,7 +39,10 @@ export class AssignmentTargetInputDto {
   @IsIn(TARGET_TYPES)
   type!: TargetType;
 
-  @ApiProperty({ format: 'uuid', description: 'students.id หรือ groups.id' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'students.id, groups.id หรือ users.id',
+  })
   @IsUUID()
   id!: string;
 }

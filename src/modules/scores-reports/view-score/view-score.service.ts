@@ -201,7 +201,7 @@ export class ViewScoreService {
     if (!rows.length) return [];
 
     const ids = rows.map((row) => row.id);
-    const [targets, matches, extras] = await Promise.all([
+    const [rawTargets, matches, extras] = await Promise.all([
       this.prisma.$queryRaw<ReportTargetFnRow[]>`
         SELECT * FROM get_score_report_target_list(${ids}::uuid[])`,
       this.prisma.$queryRaw<ReportMatchFnRow[]>`
@@ -212,6 +212,7 @@ export class ViewScoreService {
       }),
     ]);
 
+    const targets = await this.withUserTargetNames(rawTargets);
     const extraOf = new Map(extras.map((extra) => [extra.id, extra]));
     const targetsOf = groupBy(targets, (t) => t.assignment_id);
     const matchesOf = groupBy(matches, (m) => m.assignment_id);
@@ -584,6 +585,30 @@ export class ViewScoreService {
     });
 
     return buildViewScoreExportFile(items, evaluatorRows, now, options);
+  }
+  /**
+   * get_score_report_target_list() รู้จักแค่นิสิต/กลุ่ม — target แบบผู้ใช้
+   * (target_type = 'user') เติม entity_id/ชื่อ/username จากตาราง users
+   */
+  private async withUserTargetNames(
+    targets: ReportTargetFnRow[],
+  ): Promise<ReportTargetFnRow[]> {
+    const userTargets = targets.filter((t) => t.target_type === 'user');
+    if (!userTargets.length) return targets;
+    const rows = await this.prisma.assignment_targets.findMany({
+      where: { id: { in: userTargets.map((t) => t.id) } },
+      select: {
+        id: true,
+        users: { select: { id: true, name: true, username: true } },
+      },
+    });
+    const userOf = new Map(rows.map((row) => [row.id, row.users]));
+    return targets.map((t) => {
+      const user = t.target_type === 'user' ? userOf.get(t.id) : null;
+      return user
+        ? { ...t, entity_id: user.id, name: user.name, code: user.username }
+        : t;
+    });
   }
 }
 

@@ -21,10 +21,13 @@ import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { CreateEvaluatorAssignmentDto } from './dto/create-evaluator-assignment.dto';
 import { ListAssignmentCandidatesDto } from './dto/list-assignment-candidates.dto';
+import { ListCandidatePageDto } from './dto/list-candidate-page.dto';
 import { ListEvaluatorAssignmentsDto } from './dto/list-evaluator-assignments.dto';
 import { UpdateEvaluatorAssignmentDto } from './dto/update-evaluator-assignment.dto';
 import {
   AssignmentCandidatesModel,
+  AssignmentEvaluatorCandidateModel,
+  AssignmentTargetCandidateModel,
   AssignmentFormOptionModel,
   AssignmentResultRowModel,
   CreatedEvaluatorAssignmentModel,
@@ -67,6 +70,30 @@ export class EvaluatorAssignmentController {
   @ApiServiceResponse(AssignmentFormOptionModel, { isArray: true })
   findOptions() {
     return this.evaluatorAssignmentService.findOptions();
+  }
+
+  /** ผู้ประเมินที่เลือกได้ แบบแบ่งหน้า (ตารางในขั้นที่ 2) */
+  @Get('candidates/evaluators')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiPaginatedResponse(AssignmentEvaluatorCandidateModel)
+  async findEvaluatorCandidates(
+    @Query() query: ListCandidatePageDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertCourse(query.course_id, actor);
+    return this.evaluatorAssignmentService.findEvaluatorCandidates(query);
+  }
+
+  /** ผู้ถูกประเมินของรายวิชา แบบแบ่งหน้า (ตารางในขั้นที่ 2) */
+  @Get('candidates/targets')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiPaginatedResponse(AssignmentTargetCandidateModel)
+  async findTargetCandidates(
+    @Query() query: ListCandidatePageDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertCourse(query.course_id, actor);
+    return this.evaluatorAssignmentService.findTargetCandidates(query);
   }
 
   /** ผู้ประเมิน / ผู้ถูกประเมินของรายวิชา สำหรับขั้นที่ 2 */

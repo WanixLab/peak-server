@@ -10,11 +10,9 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { GroupPermissionListQueryDto } from './dto/group-permission-list-query.dto';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import {
-  ApiPaginatedResponse,
-  PaginationQueryDto,
-} from '../../../common/dto/pagination.dto';
+import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
 import { ApiServiceResponse } from '../../../response';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
@@ -58,7 +56,7 @@ export class GroupPermissionController {
   @RequireMenuPermission(PERMISSION_MENU_PATHS, MENU_ACTION.VIEW)
   @Get()
   @ApiPaginatedResponse(GroupPermissionListItemModel)
-  findAll(@Query() query: PaginationQueryDto) {
+  findAll(@Query() query: GroupPermissionListQueryDto) {
     return this.groupPermissionService.findAll(query);
   }
 

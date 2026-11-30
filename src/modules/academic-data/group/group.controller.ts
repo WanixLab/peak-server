@@ -24,9 +24,11 @@ import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { CourseScopeDto } from './dto/course-scope.dto';
 import { ListGroupMembersDto } from './dto/list-group-members.dto';
+import { MemberPreviewsQueryDto } from './dto/member-previews.dto';
 import { CreateGroupDto, UpdateGroupDto } from './dto/save-group.dto';
 import {
   GroupMemberModel,
+  GroupMemberPreviewModel,
   GroupModel,
   GroupWithMembersModel,
   PagedCourseGroupsModel,
@@ -67,6 +69,19 @@ export class GroupController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.groupService.findCourseGroups(
+      query,
+      await this.access.academicScope(actor),
+    );
+  }
+
+  /** avatar สมาชิกของหลายกลุ่ม (หน้ารายละเอียดนักศึกษา) — ส่งแค่ไม่กี่คนพร้อมจำนวนรวม */
+  @Get('member-previews')
+  @ApiServiceResponse(GroupMemberPreviewModel, { isArray: true })
+  async findMemberPreviews(
+    @Query() query: MemberPreviewsQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.groupService.findMemberPreviews(
       query,
       await this.access.academicScope(actor),
     );

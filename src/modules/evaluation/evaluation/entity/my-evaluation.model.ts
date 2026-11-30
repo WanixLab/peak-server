@@ -74,7 +74,7 @@ export class MyEvaluationTargetMemberModel {
 }
 
 export class MyEvaluationTargetModel {
-  @ApiProperty({ enum: ['student', 'group'] })
+  @ApiProperty({ enum: ['student', 'group', 'user'] })
   type!: string;
 
   @ApiProperty({ description: 'รหัสนิสิต (กลุ่มเป็นค่าว่าง)' })
@@ -88,6 +88,18 @@ export class MyEvaluationTargetModel {
     description: 'สมาชิกของกลุ่มในรายวิชาของงานประเมิน (เฉพาะเป้าหมายแบบกลุ่ม)',
   })
   members?: MyEvaluationTargetMemberModel[];
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'users.profile_url ของนิสิต (เฉพาะเป้าหมายแบบนิสิต)',
+  })
+  profile_url?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'user_types.code ของนิสิต — ใช้เลือกสี avatar',
+  })
+  user_type_code?: string;
 }
 
 export class MyEvaluationEvaluatorModel {
@@ -96,6 +108,16 @@ export class MyEvaluationEvaluatorModel {
 
   @ApiProperty()
   name!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'users.profile_url',
+  })
+  profile_url!: string | null;
+
+  @ApiProperty({ description: 'user_types.code — ใช้เลือกสี avatar' })
+  user_type_code!: string;
 }
 
 export class MyEvaluationValueModel {
@@ -225,4 +247,10 @@ export class PagedMyEvaluationsModel extends MyEvaluationsModel {
   summary!: MyEvaluationsSummaryModel;
   @ApiProperty({ type: MyEvaluationsFilterOptionsModel })
   filter_options!: MyEvaluationsFilterOptionsModel;
+
+  @ApiProperty({
+    description:
+      'ผู้ใช้ดูงานของทุกคนได้ (ADMIN / SYSTEM_MANAGER) — ใช้ตัดสินว่าจะแสดงสวิตช์ "ดูของทุกคน"',
+  })
+  can_see_all!: boolean;
 }

@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  MyEvaluationsModel,
   MyEvaluationEvaluatorModel,
   MyEvaluationTargetModel,
 } from './my-evaluation.model';
@@ -92,4 +93,67 @@ export class EvaluationHistoryModel {
 
   @ApiProperty({ type: EvaluationHistorySummaryModel })
   summary!: EvaluationHistorySummaryModel;
+
+  @ApiProperty({
+    description:
+      'ผู้ใช้ดูงานของทุกคนได้ (ADMIN / SYSTEM_MANAGER) — ใช้ตัดสินว่าจะแสดงสวิตช์ "ดูของทุกคน"',
+  })
+  can_see_all!: boolean;
+}
+
+export class EvaluationHistoryAttemptModel {
+  @ApiProperty()
+  attempt_no!: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  submitted_at!: Date;
+
+  @ApiProperty({ type: EvaluationHistoryScoreModel, nullable: true })
+  score!: EvaluationHistoryScoreModel | null;
+}
+
+export class EvaluationHistoryFieldScoreModel {
+  @ApiProperty({ format: 'uuid' })
+  field_id!: string;
+
+  @ApiProperty()
+  raw!: number;
+
+  @ApiProperty()
+  max!: number;
+}
+
+/** หน้า evaluation/history/view/:id — คำตอบของครั้งที่เลือก + บริบทสำหรับดูผล */
+export class EvaluationHistoryDetailModel {
+  @ApiProperty({
+    type: EvaluationHistoryItemModel,
+    description: 'ข้อมูลของครั้งที่เลือก',
+  })
+  item!: EvaluationHistoryItemModel;
+
+  @ApiProperty({
+    type: MyEvaluationsModel,
+    description:
+      'งาน + schema ฟอร์ม (โครงเดียวกับ my-tasks/:id) โดย response คือคำตอบของครั้งที่เลือก',
+  })
+  evaluation!: MyEvaluationsModel;
+
+  @ApiProperty({
+    type: [EvaluationHistoryAttemptModel],
+    description: 'ทุกครั้งที่ส่ง เรียงจากครั้งแรก',
+  })
+  attempts!: EvaluationHistoryAttemptModel[];
+
+  @ApiProperty({
+    type: [EvaluationHistoryFieldScoreModel],
+    description: 'คะแนนรายข้อของครั้งที่เลือก',
+  })
+  field_scores!: EvaluationHistoryFieldScoreModel[];
+
+  @ApiProperty({
+    type: [EvaluationHistoryItemModel],
+    description:
+      'ผลของผู้ประเมินทุกคนที่ประเมินเป้าหมายเดียวกันในการมอบหมายนี้ (ครั้งล่าสุดของแต่ละคน รวมรายการนี้)',
+  })
+  peers!: EvaluationHistoryItemModel[];
 }

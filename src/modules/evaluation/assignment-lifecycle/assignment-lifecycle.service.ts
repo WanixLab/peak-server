@@ -24,14 +24,16 @@ const submittedWhere = { is_active: true, submitted_at: { not: null } };
 type TargetRow = {
   students: { name: string; student_code: string } | null;
   groups: { name: string } | null;
+  users: { name: string } | null;
 };
 const targetNameOf = (t: TargetRow) =>
   t.students
     ? `${t.students.student_code} ${t.students.name}`
-    : (t.groups?.name ?? '-');
+    : (t.users?.name ?? t.groups?.name ?? '-');
 const targetSelect = {
   students: { select: { name: true, student_code: true } },
   groups: { select: { name: true } },
+  users: { select: { name: true } },
 } as const;
 
 /**

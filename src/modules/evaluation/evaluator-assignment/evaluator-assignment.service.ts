@@ -22,6 +22,7 @@ import {
   CreateEvaluatorAssignmentDto,
 } from './dto/create-evaluator-assignment.dto';
 import { ListAssignmentCandidatesDto } from './dto/list-assignment-candidates.dto';
+import { ListCandidatePageDto } from './dto/list-candidate-page.dto';
 import { ListEvaluatorAssignmentsDto } from './dto/list-evaluator-assignments.dto';
 import { UpdateEvaluatorAssignmentDto } from './dto/update-evaluator-assignment.dto';
 import {
@@ -31,6 +32,8 @@ import {
   CreatedEvaluatorAssignmentModel,
   EvaluatorAssignmentModel,
   PagedEvaluatorAssignmentModel,
+  PagedEvaluatorCandidateModel,
+  PagedTargetCandidateModel,
 } from './entity/evaluator-assignment.model';
 import {
   assignmentStateOf,
@@ -226,6 +229,205 @@ export class EvaluatorAssignmentService {
   }
 
   /** ผู้ประเมิน = ผู้ใช้ที่ active ทั้งหมด, ผู้ถูกประเมิน = นิสิต/กลุ่มของรายวิชา */
+  /** ผู้ประเมินที่เลือกได้ (ผู้ใช้ที่ใช้งานอยู่) แบบแบ่งหน้า */
+  async findEvaluatorCandidates(
+    query: ListCandidatePageDto,
+  ): Promise<ServiceResponse<PagedEvaluatorCandidateModel>> {
+    await this.ensureCourseExists(query.course_id);
+    const keyword = query.keyword?.trim();
+    const selected = query.selected ?? [];
+    const where: Prisma.UserWhereInput = {
+      is_active: true,
+      ...(keyword
+        ? {
+            OR: [
+              { name: { contains: keyword, mode: 'insensitive' } },
+              { username: { contains: keyword, mode: 'insensitive' } },
+              { email: { contains: keyword, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+      ...(query.user_type_id ? { user_type_id: query.user_type_id } : {}),
+      ...(query.selection === 'only' ? { id: { in: selected } } : {}),
+      ...(query.selection === 'exclude' && selected.length
+        ? { id: { notIn: selected } }
+        : {}),
+    };
+    const [items, total_count] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: query.page * query.page_size,
+        take: query.page_size,
+        select: {
+          id: true,
+          name: true,
+          profile_url: true,
+          user_types: { select: { id: true, code: true, name: true } },
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return ServiceResponse.ok(
+      {
+        items: items.map(({ user_types, ...user }) => ({
+          ...user,
+          user_type: user_types,
+        })),
+        total_count,
+      },
+      'Evaluator candidates retrieved successfully',
+    );
+  }
+
+  /**
+   * ผู้ถูกประเมินของรายวิชา แบบแบ่งหน้า: กลุ่มก่อน แล้วผู้ใช้ทุกคนในรายวิชา
+   * ผู้ใช้ที่มีข้อมูลนิสิตเป็น `student:<students.id>` คนอื่นเป็น `user:<users.id>`
+   */
+  async findTargetCandidates(
+    query: ListCandidatePageDto,
+  ): Promise<ServiceResponse<PagedTargetCandidateModel>> {
+    await this.ensureCourseExists(query.course_id);
+    const keyword = query.keyword?.trim();
+    const contains = keyword
+      ? { contains: keyword, mode: 'insensitive' as const }
+      : undefined;
+    const selected = query.selected ?? [];
+    const idsOf = (type: string) =>
+      selected
+        .filter((key) => key.startsWith(`${type}:`))
+        .map((key) => key.slice(type.length + 1));
+    const inCourse = {
+      group_members: { some: { course_id: query.course_id, is_active: true } },
+    };
+    const activeStudent = { is_active: true };
+
+    const groupWhere: Prisma.groupsWhereInput = {
+      is_active: true,
+      ...inCourse,
+      ...(contains ? { name: contains } : {}),
+      ...(query.selection === 'only'
+        ? { id: { in: idsOf('group') } }
+        : query.selection === 'exclude' && idsOf('group').length
+          ? { id: { notIn: idsOf('group') } }
+          : {}),
+    };
+    // key ที่เลือกของผู้ใช้: นิสิตอ้างด้วย students.id คนอื่นอ้างด้วย users.id
+    const pickedUser: Prisma.UserWhereInput = {
+      OR: [
+        { id: { in: idsOf('user') } },
+        {
+          students: { is: { ...activeStudent, id: { in: idsOf('student') } } },
+        },
+      ],
+    };
+    const userWhere: Prisma.UserWhereInput = {
+      AND: [
+        { is_active: true, ...inCourse },
+        query.user_type_id ? { user_type_id: query.user_type_id } : {},
+        query.type === 'student' ? { students: { is: activeStudent } } : {},
+        query.type === 'user'
+          ? { NOT: { students: { is: activeStudent } } }
+          : {},
+        contains
+          ? {
+              OR: [
+                { name: contains },
+                { username: contains },
+                {
+                  students: {
+                    is: { ...activeStudent, student_code: contains },
+                  },
+                },
+              ],
+            }
+          : {},
+        query.selection === 'only' ? pickedUser : {},
+        query.selection === 'exclude' && selected.length
+          ? { NOT: pickedUser }
+          : {},
+      ],
+    };
+    const skipGroups =
+      query.type === 'student' || query.type === 'user' || !!query.user_type_id;
+    const [groupCount, userCount] = await Promise.all([
+      query.type === 'group' || !skipGroups
+        ? this.prisma.groups.count({ where: groupWhere })
+        : 0,
+      query.type === 'group' ? 0 : this.prisma.user.count({ where: userWhere }),
+    ]);
+
+    // กลุ่มมาก่อนผู้ใช้: หน้าที่คร่อมสองตารางจะดึงต่อกัน
+    const offset = query.page * query.page_size;
+    const groupTake = Math.max(
+      0,
+      Math.min(query.page_size, groupCount - offset),
+    );
+    const userSkip = Math.max(0, offset - groupCount);
+    const userTake = query.page_size - groupTake;
+    const [groups, users] = await Promise.all([
+      groupTake
+        ? this.prisma.groups.findMany({
+            where: groupWhere,
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            skip: offset,
+            take: groupTake,
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([] as { id: string; name: string }[]),
+      this.prisma.user.findMany({
+        where: userWhere,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: userSkip,
+        take: userCount ? userTake : 0,
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          profile_url: true,
+          user_types: { select: { id: true, code: true, name: true } },
+          students: {
+            select: { id: true, student_code: true, is_active: true },
+          },
+        },
+      }),
+    ]);
+    return ServiceResponse.ok(
+      {
+        items: [
+          ...groups.map((g) => ({
+            type: 'group',
+            id: g.id,
+            name: g.name,
+            code: null,
+            user_type: null,
+          })),
+          ...users.map((u) =>
+            u.students?.is_active
+              ? {
+                  type: 'student',
+                  id: u.students.id,
+                  name: u.name,
+                  profile_url: u.profile_url,
+                  code: u.students.student_code,
+                  user_type: u.user_types,
+                }
+              : {
+                  type: 'user',
+                  id: u.id,
+                  name: u.name,
+                  profile_url: u.profile_url,
+                  code: u.username,
+                  user_type: u.user_types,
+                },
+          ),
+        ],
+        total_count: groupCount + userCount,
+      },
+      'Target candidates retrieved successfully',
+    );
+  }
+
   async findCandidates(
     query: ListAssignmentCandidatesDto,
   ): Promise<ServiceResponse<AssignmentCandidatesModel>> {
@@ -348,6 +550,7 @@ export class EvaluatorAssignmentService {
               target_type: target.type,
               student_id: target.type === 'student' ? target.id : null,
               group_id: target.type === 'group' ? target.id : null,
+              user_id: target.type === 'user' ? target.id : null,
               ...audit,
             })),
             select: { id: true },
@@ -523,6 +726,7 @@ export class EvaluatorAssignmentService {
             target_type: true,
             student_id: true,
             group_id: true,
+            user_id: true,
           },
         },
       },
@@ -576,7 +780,7 @@ export class EvaluatorAssignmentService {
       `${type}:${targetId}`;
     const keepTargets = new Set(targets.map((t) => keyOf(t.type, t.id)));
     const currentTargetKeys = current.assignment_targets.map((t) =>
-      keyOf(t.target_type, t.student_id ?? t.group_id),
+      keyOf(t.target_type, t.student_id ?? t.user_id ?? t.group_id),
     );
     const removedTargetIds = current.assignment_targets
       .filter((_, i) => !keepTargets.has(currentTargetKeys[i]))
@@ -653,6 +857,7 @@ export class EvaluatorAssignmentService {
               target_type: target.type,
               student_id: target.type === 'student' ? target.id : null,
               group_id: target.type === 'group' ? target.id : null,
+              user_id: target.type === 'user' ? target.id : null,
               ...created,
             })),
           });
@@ -1120,8 +1325,9 @@ export class EvaluatorAssignmentService {
       .filter((t) => t.type === 'student')
       .map((t) => t.id);
     const groupIds = targets.filter((t) => t.type === 'group').map((t) => t.id);
+    const userIds = targets.filter((t) => t.type === 'user').map((t) => t.id);
 
-    const [students, groups] = await Promise.all([
+    const [students, groups, users] = await Promise.all([
       studentIds.length
         ? this.prisma.students.count({
             where: { id: { in: studentIds }, is_active: true, users: inCourse },
@@ -1132,8 +1338,17 @@ export class EvaluatorAssignmentService {
             where: { id: { in: groupIds }, is_active: true, ...inCourse },
           })
         : 0,
+      userIds.length
+        ? this.prisma.user.count({
+            where: { id: { in: userIds }, is_active: true, ...inCourse },
+          })
+        : 0,
     ]);
-    if (students !== studentIds.length || groups !== groupIds.length) {
+    if (
+      students !== studentIds.length ||
+      groups !== groupIds.length ||
+      users !== userIds.length
+    ) {
       throw new BadRequestException(
         'Some targets were not found in the selected course',
       );

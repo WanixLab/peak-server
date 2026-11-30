@@ -28,7 +28,7 @@ export class DashboardService {
    * และงานของกลุ่มที่เป็นสมาชิก (เฉพาะงานในวิชาเดียวกับที่เป็นสมาชิกกลุ่ม)
    */
   async findMyScores(actor: AuthUser): Promise<ServiceResponse<MyScoresModel>> {
-    const [student, memberships] = await Promise.all([
+    const [student, memberships, me, userTargetCount] = await Promise.all([
       this.prisma.students.findFirst({
         where: { user_id: actor.userId, is_active: true },
         select: { id: true, student_code: true, name: true },
@@ -36,6 +36,13 @@ export class DashboardService {
       this.prisma.group_members.findMany({
         where: myMembershipWhere(actor.userId),
         select: myMembershipSelect,
+      }),
+      this.prisma.user.findUnique({
+        where: { id: actor.userId },
+        select: { name: true, username: true },
+      }),
+      this.prisma.assignment_targets.count({
+        where: { is_active: true, target_type: 'user', user_id: actor.userId },
       }),
     ]);
 
@@ -61,10 +68,21 @@ export class DashboardService {
             },
           ]
         : []),
+      // ผู้ใช้ที่ไม่ใช่นิสิตแต่ถูกประเมินรายคน
+      ...(userTargetCount && me
+        ? [
+            {
+              entity_id: actor.userId,
+              type: 'user',
+              name: me.name,
+              code: me.username,
+            },
+          ]
+        : []),
       ...groups.values(),
     ];
 
-    const where = myTargetWhere(student?.id ?? null, memberships);
+    const where = myTargetWhere(student?.id ?? null, memberships, actor.userId);
     const rows = where
       ? await this.prisma.assignment_targets.findMany({
           where,

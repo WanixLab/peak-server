@@ -206,12 +206,13 @@ export class NotificationService {
       where: { id: { in: targetIds } },
       select: {
         students: { select: { user_id: true } },
+        user_id: true,
         group_id: true,
         assignments: { select: { course_id: true } },
       },
     });
     const ids = targets.flatMap((t) =>
-      t.students ? [t.students.user_id] : [],
+      t.students ? [t.students.user_id] : t.user_id ? [t.user_id] : [],
     );
     const groups = targets.filter((t) => t.group_id);
     if (groups.length) {

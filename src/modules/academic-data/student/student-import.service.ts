@@ -210,7 +210,11 @@ export class StudentImportService {
       status_code: DEFAULT_STATUS_CODE,
     });
     const roles = await this.prisma.user_types.findMany({
-      where: { code: { in: ['LEADER', 'MEMBER'] }, is_active: true },
+      where: {
+        code: { in: ['LEADER', 'MEMBER'] },
+        kind: 'GROUP_ROLE',
+        is_active: true,
+      },
       select: { id: true, code: true },
     });
     const roleIds = new Map(roles.map((role) => [role.code, role.id]));

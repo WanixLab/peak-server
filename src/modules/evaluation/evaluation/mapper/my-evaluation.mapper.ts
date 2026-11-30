@@ -78,14 +78,29 @@ export function toMyEvaluationTask(
           type: 'student',
           code: target.students.student_code,
           name: target.students.name,
+          profile_url: target.students.users.profile_url,
+          user_type_code: target.students.users.user_types.code,
         }
-      : {
-          type: 'group',
-          code: '',
-          name: target.groups?.name ?? '',
-          members: membersOf(target.groups, assignment.course_id),
-        },
-    evaluator: { id: evaluator.user_id, name: evaluator.users.name },
+      : target.users
+        ? {
+            type: 'user',
+            code: target.users.username,
+            name: target.users.name,
+            profile_url: target.users.profile_url,
+            user_type_code: target.users.user_types.code,
+          }
+        : {
+            type: 'group',
+            code: '',
+            name: target.groups?.name ?? '',
+            members: membersOf(target.groups, assignment.course_id),
+          },
+    evaluator: {
+      id: evaluator.user_id,
+      name: evaluator.users.name,
+      profile_url: evaluator.users.profile_url,
+      user_type_code: evaluator.users.user_types.code,
+    },
     submitted_count: row._count.evaluation_responses,
     is_mine: evaluator.user_id === userId,
     hidden_field_ids: hiddenFieldIds,

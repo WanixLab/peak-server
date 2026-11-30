@@ -170,6 +170,7 @@ WHERE gu.is_active;
 
 DROP FUNCTION IF EXISTS get_group_permission_list(text, int, int);
 DROP FUNCTION IF EXISTS get_group_permission_list(text, text, text, int, int);
+DROP FUNCTION IF EXISTS get_group_permission_list(text, text, text, int, int, text);
 DROP FUNCTION IF EXISTS get_group_permission_detail(uuid);
 DROP FUNCTION IF EXISTS get_user_permission_details(uuid);
 
@@ -183,7 +184,8 @@ CREATE FUNCTION get_group_permission_list(
   sort_by         text DEFAULT 'created_at',
   sort_direction  text DEFAULT 'desc',
   page_index      int  DEFAULT 0,
-  page_size       int  DEFAULT 25
+  page_size       int  DEFAULT 25,
+  filter_status_code text DEFAULT NULL
 )
 RETURNS TABLE (
   id             uuid,
@@ -232,6 +234,7 @@ LANGUAGE sql STABLE AS $$
     -- system groups are managed outside the list page
     WHERE NOT vg.is_system
       AND (kw.pattern IS NULL OR vg.name ILIKE kw.pattern)
+      AND (nullif(filter_status_code, '') IS NULL OR vg.status_code = filter_status_code)
   )
   SELECT
     r.id, r.name, r.description, r.is_system, r.is_active,

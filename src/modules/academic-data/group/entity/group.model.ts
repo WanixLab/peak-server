@@ -147,9 +147,70 @@ export class CourseGroupsSummaryModel {
 }
 
 export class PagedCourseGroupsModel {
-  @ApiProperty({ type: GroupWithMembersModel, isArray: true })
-  items!: GroupWithMembersModel[];
+  @ApiProperty({ type: () => CourseGroupRowModel, isArray: true })
+  items!: CourseGroupRowModel[];
   @ApiProperty() total_count!: number;
   @ApiProperty({ type: CourseGroupsSummaryModel })
   summary!: CourseGroupsSummaryModel;
+}
+
+// ---------------------------------------------------------------------------
+// ตัวอย่างสมาชิก (avatar) ของหลายกลุ่ม (GET /groups/member-previews)
+// ---------------------------------------------------------------------------
+
+export class MemberPreviewUserModel {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() username!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true }) profile_url!: string | null;
+}
+
+export class MemberPreviewStudentModel {
+  @ApiProperty() student_code!: string;
+  @ApiProperty() name!: string;
+}
+
+export class MemberPreviewRoleModel {
+  @ApiProperty() code!: string;
+}
+
+export class MemberPreviewModel {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ type: MemberPreviewUserModel }) user!: MemberPreviewUserModel;
+  @ApiProperty({ type: MemberPreviewStudentModel, nullable: true })
+  student!: MemberPreviewStudentModel | null;
+  @ApiProperty({ type: MemberPreviewRoleModel }) role!: MemberPreviewRoleModel;
+}
+
+export class GroupMemberPreviewModel {
+  @ApiProperty({ format: 'uuid' }) group_id!: string;
+  @ApiProperty({ format: 'uuid' }) course_id!: string;
+  @ApiProperty({ description: 'จำนวนสมาชิกทั้งหมดของกลุ่มในรายวิชานี้' })
+  member_count!: number;
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'number' },
+    description: 'จำนวนสมาชิกแยกตามรหัสบทบาท',
+  })
+  role_counts!: Record<string, number>;
+  @ApiProperty({
+    type: [MemberPreviewModel],
+    description: 'สมาชิกไม่เกิน limit คน เรียงที่ปรึกษา หัวหน้า แล้วสมาชิก',
+  })
+  members!: MemberPreviewModel[];
+}
+
+/** 1 แถวของหน้ากลุ่ม/ทีม — เฉพาะที่ตารางแสดง */
+export class CourseGroupRowModel {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ type: GroupMemberRefModel }) course!: GroupMemberRefModel;
+  @ApiProperty() member_count!: number;
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } })
+  role_counts!: Record<string, number>;
+  @ApiProperty({
+    type: [MemberPreviewModel],
+    description: 'avatar ไม่เกิน 6 คน',
+  })
+  members!: MemberPreviewModel[];
 }

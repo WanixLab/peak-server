@@ -1,4 +1,5 @@
 import { resolveStatusCodes } from '../../../common/resolve-status-codes';
+import type { GroupPermissionListQueryDto } from './dto/group-permission-list-query.dto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -6,7 +7,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { nowLocal } from '../../../common/time.util';
 import { AUDIT_ACTOR_TYPE, AUDIT_EVENT, MENU_ACTION } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
@@ -61,9 +61,9 @@ export class GroupPermissionService {
 
   /** 1) รายการ group permission (พร้อม users, menus tree, summary) + แบ่งหน้า/ค้นหา */
   async findAll(
-    query: PaginationQueryDto,
+    query: GroupPermissionListQueryDto,
   ): Promise<ServiceResponse<PagedGroupPermissionModel>> {
-    const filters = Prisma.sql`search_keyword => ${query.keyword ?? null}::text`;
+    const filters = Prisma.sql`search_keyword => ${query.keyword ?? null}::text, filter_status_code => ${query.status_code ?? null}::text`;
     const rows = await this.prisma.$queryRaw<GroupPermissionListRow[]>`
       SELECT * FROM get_group_permission_list(
         ${filters},
