@@ -294,12 +294,22 @@ curl -sS -o /dev/null -w "docs HTTP %{http_code}\n" http://localhost:9111/docs
 
 ## 8. Deploy เวอร์ชันใหม่
 
-หลัง merge และ push โค้ดขึ้น `main` แล้ว ให้ SSH เข้า dekdee2 และรัน:
+แต่ละ env build จาก branch ของตัวเอง:
+
+| env | branch | client | server |
+| --- | --- | --- | --- |
+| DEV | `develop` | `:9152` | `:9153` |
+| UAT | `uat` | `:9150` | `:9151` |
+| PROD | `main` | `:9110` | `:9111` |
+
+หลัง merge และ push โค้ดเข้า branch ของ env แล้ว ให้ต่อ VPN, SSH เข้า dekdee2 และรัน:
 
 ```bash
-cd ~/peak-server && ./deploy.sh
-cd ~/peak-client && ./deploy.sh
+cd ~/peak-server && ./deploy.sh dev      # prod | uat | dev | all (ไม่ใส่ = prod)
+cd ~/peak-client && ./deploy.sh dev
 ```
+
+`deploy.sh` จะ fetch แล้ว checkout branch ของ env นั้นก่อน build ทุกครั้ง
 
 หากเปลี่ยนเฉพาะ repository เดียว deploy เฉพาะตัวนั้นได้ ยกเว้นการเปลี่ยน API contract
 หรือ environment ที่ต้องอัปเดตทั้งคู่
