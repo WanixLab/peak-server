@@ -45,6 +45,7 @@ import { NotificationService } from '../../notification/notification.service';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.util';
+import { resolveAppEnv } from '../../../config/app-settings';
 
 // จำนวนรอบ salt ของ bcrypt (มาตรฐาน 10)
 const BCRYPT_SALT_ROUNDS = 10;
@@ -251,9 +252,10 @@ export class AuthService {
     );
   }
 
-  // --- Dev-only login (NODE_ENV !== 'production') ---------------------------
+  // --- Dev-only login (every APP_ENV except production) ----------------------
+  // Gate on APP_ENV, not NODE_ENV: every built image runs with NODE_ENV=production.
   private assertDevMode(): void {
-    if (process.env.NODE_ENV === 'production') throw new NotFoundException();
+    if (resolveAppEnv() === 'production') throw new NotFoundException();
   }
 
   async devListUsers() {

@@ -35,7 +35,8 @@ import { AccessScopeModule } from './modules/authentication/access/access-scope.
     LoggerModule.forRoot({
       pinoHttp: {
         transport:
-          process.env.NODE_ENV !== 'production'
+          // pino-pretty เป็น devDependency ไม่มีใน image target production (prod, uat)
+          !['production', 'uat'].includes(process.env.NODE_ENV ?? '')
             ? { target: 'pino-pretty', options: { singleLine: true } }
             : undefined,
         redact: ['req.headers.authorization', 'req.body.password'],

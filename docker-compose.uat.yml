@@ -10,6 +10,7 @@ services:
     env_file: .env.uat
     environment:
       APP_ENV: uat   # เลือกชุดค่าใน app.setting.json (schema peak_uat)
+      NODE_ENV: uat   # ตรงกับ env ที่ deploy (ทับค่าใน .env.uat)
     restart: unless-stopped
     network_mode: bridge
     ports:
