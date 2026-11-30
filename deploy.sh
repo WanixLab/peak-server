@@ -5,27 +5,43 @@
 # ใช้:  ./deploy.sh [prod|uat|dev ...]     (ไม่ใส่ = prod)
 #       ./deploy.sh uat dev                 deploy หลาย env ต่อกัน
 #       ./deploy.sh all                     deploy ทุก env
+# branch: prod=main, uat=uat, dev=develop (แต่ละ env build จาก branch ของตัวเอง)
 # ทำ:   ดึงโค้ดล่าสุด -> build image ใหม่ -> รัน -> เช็คทั้ง API และฐานข้อมูล
 # ==============================================================================
 set -euo pipefail
 
-cd "$(dirname "$0")"
+# สคริปต์นี้ checkout branch อื่นระหว่างรัน ซึ่งเปลี่ยนตัวไฟล์นี้ด้วย
+# จึงคัดลอกไปรันจากไฟล์ชั่วคราว ไม่ให้ bash อ่านโค้ดที่ถูกเปลี่ยนกลางทาง
+REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")" && pwd)}"
+if [ -z "${DEPLOY_SELF_COPY:-}" ]; then
+  tmp="$(mktemp)"
+  cp "$0" "$tmp"
+  REPO_DIR="$REPO_DIR" DEPLOY_SELF_COPY=1 exec bash "$tmp" "$@"
+fi
+cd "$REPO_DIR"
 
 envs=("$@")
 [ ${#envs[@]} -eq 0 ] && envs=(prod)
 [ "${envs[0]}" = "all" ] && envs=(prod uat dev)
 
 echo "==> ดึงโค้ดล่าสุด"
-git pull --ff-only
+git fetch --prune origin
 
 deploy_one() {
-  local env=$1 compose port env_file
+  local env=$1 compose port env_file branch
   case "$env" in
-    prod) compose=docker-compose.prod.yml; port=9111; env_file=.env.production ;;
-    uat)  compose=docker-compose.uat.yml;  port=9151; env_file=.env.uat ;;
-    dev)  compose=docker-compose.dev.yml;  port=9153; env_file=.env.dev ;;
+    prod) compose=docker-compose.prod.yml; port=9111; env_file=.env.production; branch=main ;;
+    uat)  compose=docker-compose.uat.yml;  port=9151; env_file=.env.uat; branch=uat ;;
+    dev)  compose=docker-compose.dev.yml;  port=9153; env_file=.env.dev; branch=develop ;;
     *) echo "ไม่รู้จัก env: $env (ใช้ prod | uat | dev | all)" >&2; return 1 ;;
   esac
+
+  echo "==> [$env] checkout origin/$branch"
+  if ! git checkout -f -B "$branch" "origin/$branch"; then
+    echo "[$env] checkout branch $branch ไม่ได้" >&2
+    return 1
+  fi
+  echo "[$env] build จาก $(git log -1 --oneline)"
 
   # ตรวจก่อนว่ามีไฟล์ env ไม่งั้น container จะขึ้นแล้วตายเงียบ ๆ
   if [ ! -f "$env_file" ]; then

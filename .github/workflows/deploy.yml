@@ -1,7 +1,8 @@
 # ==============================================================================
-# Deploy — เลือกได้ว่าจะ deploy env ไหน (PROD / UAT / DEV) บน dekdee2
+# Deploy — deploy ตาม branch บน dekdee2
 # ------------------------------------------------------------------------------
-# กดที่แท็บ Actions > Deploy > Run workflow แล้วติ๊ก env ที่ต้องการ
+# push เข้า develop -> DEV, uat -> UAT, main -> PROD (อัตโนมัติ)
+# หรือกด Actions > Deploy > Run workflow แล้วเลือก env (จะ deploy จาก branch ของ env นั้นเสมอ)
 # ทำงานโดย SSH เข้า dekdee2 แล้วรัน ./deploy.sh <env...> ในโฟลเดอร์ repo
 # บน server ต้องมี .env.production / .env.uat / .env.dev ของ env ที่จะ deploy
 #
@@ -15,20 +16,15 @@
 name: Deploy
 
 on:
+  push:
+    branches: [develop, uat, main]
   workflow_dispatch:
     inputs:
-      prod:
-        description: 'PROD (API :9111, schema peak_prod)'
-        type: boolean
-        default: false
-      uat:
-        description: 'UAT (API :9151, schema peak_uat)'
-        type: boolean
-        default: false
-      dev:
-        description: 'DEV (API :9153, schema peak_dev)'
-        type: boolean
-        default: false
+      env:
+        description: 'env ที่จะ deploy (prod=main, uat=uat, dev=develop)'
+        type: choice
+        options: [dev, uat, prod, all]
+        default: dev
 
 # ห้าม deploy ซ้อนกันบนเครื่องเดียว
 concurrency:
@@ -39,17 +35,18 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Collect selected environments
+      - name: Resolve environment
         id: envs
         run: |
-          envs=""
-          [ "${{ inputs.prod }}" = "true" ] && envs="$envs prod"
-          [ "${{ inputs.uat }}" = "true" ]  && envs="$envs uat"
-          [ "${{ inputs.dev }}" = "true" ]  && envs="$envs dev"
-          envs="$(echo $envs)"
-          if [ -z "$envs" ]; then
-            echo "::error::ยังไม่ได้เลือก env — ติ๊กอย่างน้อยหนึ่งอัน"
-            exit 1
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            envs="${{ inputs.env }}"
+          else
+            case "${{ github.ref_name }}" in
+              main)    envs=prod ;;
+              uat)     envs=uat ;;
+              develop) envs=dev ;;
+              *) echo "::error::branch ${{ github.ref_name }} ไม่ได้ผูกกับ env"; exit 1 ;;
+            esac
           fi
           echo "list=$envs" >> "$GITHUB_OUTPUT"
           echo "### Deploy peak-server: $envs" >> "$GITHUB_STEP_SUMMARY"
