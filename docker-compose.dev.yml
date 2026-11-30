@@ -10,6 +10,7 @@ services:
     env_file: .env.dev
     environment:
       APP_ENV: dev   # เลือกชุดค่าใน app.setting.json (schema peak_dev)
+      NODE_ENV: development   # ตรงกับ env ที่ deploy (ทับค่าใน .env.dev)
       # dekdee2 เป็นเครื่องรวม inotify watcher ของ host เต็ม (EMFILE) — ใช้ polling แทน
       CHOKIDAR_USEPOLLING: 'true'
       CHOKIDAR_INTERVAL: '1000'
