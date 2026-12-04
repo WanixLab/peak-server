@@ -29,8 +29,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # prisma.config.ts ต้องมี DATABASE_URL แต่ generate ไม่ได้ต่อฐานข้อมูลจริง ใส่ค่าหลอกไว้พอ
       - name: Generate Prisma client
         run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
 
       # npm run lint ใส่ --fix ไว้ (แก้ไฟล์) ใน CI เลยเรียก eslint ตรง ๆ แบบอ่านอย่างเดียว
       - name: Lint
