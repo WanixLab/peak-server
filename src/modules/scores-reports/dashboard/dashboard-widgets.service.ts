@@ -129,7 +129,9 @@ export class DashboardWidgetsService {
     const stats = this.statsOf(await this.assignmentsOf(actor, filter), now);
     const sum = (pick: (s: AssignmentStat) => number, rows = stats) =>
       rows.reduce((acc, s) => acc + pick(s), 0);
-    const open = stats.filter((s) => s.assignment.status.code !== 'CLOSED');
+    // สถานะ CLOSED จาก DB รวมงานที่แค่พ้นกำหนดส่งด้วย — ถ้าใช้สถานะ งานเลยกำหนดจะถูกตัดออกหมดและช่องเลยกำหนดเป็น 0 เสมอ
+    // จึงนับเฉพาะงานที่ยังไม่ถูกปิดรับจริง (ปิดผ่านหน้าติดตามแล้วจะมี closed_at)
+    const open = stats.filter((s) => !s.assignment.closed_at);
     const total = sum((s) => s.total);
     const completed = sum((s) => s.completed);
     const inProgress = sum((s) => s.inProgress);
