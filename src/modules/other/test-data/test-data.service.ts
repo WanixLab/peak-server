@@ -321,6 +321,33 @@ export class TestDataService {
     }
     await remove('group_permission_users', `user_id IN ${ids('purge_users')}`);
     await remove('group_permissions', `id IN ${ids('purge_permissions')}`);
+    // ถึงตรงนี้แถวที่จะลบถูกลบไปแล้ว — สาขา / คณะที่ยังมีแถวอื่นอ้างถึงอยู่ (เช่น แบบฟอร์มที่บัญชีอื่นสร้างไว้ใต้สาขาทดสอบ)
+    // ต้องเก็บไว้ ไม่งั้น foreign key ทำให้ทั้ง transaction ล้มและไม่มีอะไรถูกลบเลย
+    const keepReferenced = async (purgeSet: string, refs: string[][]) => {
+      for (const [table, column, extra = ''] of refs) {
+        await exec(
+          `DELETE FROM ${purgeSet} WHERE id IN (SELECT ${column} FROM ${table} WHERE ${column} IS NOT NULL ${extra})`,
+        );
+      }
+    };
+    await keepReferenced('purge_departments', [
+      ['forms', 'department_id'],
+      ['courses', 'department_id'],
+      ['students', 'department_id'],
+      ['group_permission_scopes', 'department_id'],
+      ['assignment_evaluator_rules', 'department_id'],
+      ['assignment_target_rules', 'department_id'],
+    ]);
+    await keepReferenced('purge_faculties', [
+      [
+        'departments',
+        'faculty_id',
+        `AND id NOT IN ${ids('purge_departments')}`,
+      ],
+      ['group_permission_scopes', 'faculty_id'],
+      ['assignment_evaluator_rules', 'faculty_id'],
+      ['assignment_target_rules', 'faculty_id'],
+    ]);
     await remove('departments', `id IN ${ids('purge_departments')}`);
     await remove('faculties', `id IN ${ids('purge_faculties')}`);
     await remove('semesters', `id IN ${ids('purge_semesters')}`);
