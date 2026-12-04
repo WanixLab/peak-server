@@ -131,10 +131,13 @@ export class AuthService {
   // --- Login ----------------------------------------------------------------
   async login(dto: LoginDto, meta: RequestMeta = {}) {
     // identifier = username หรือ email (ทั้งคู่ไม่ unique ใน schema → findFirst).
+    // username / email ห้ามซ้ำเฉพาะกับบัญชีที่ยัง active — บัญชีที่ถูกลบ (is_active = false) ใช้ชื่อเดียวกับบัญชีใหม่ได้
+    // จึงเลือกบัญชีที่ยัง active ก่อน แล้วค่อยเป็นบัญชีล่าสุด ไม่งั้นบัญชีใหม่จะเข้าสู่ระบบไม่ได้เพราะไปเจอบัญชีเก่าที่ถูกลบ
     const user = await this.prisma.user.findFirst({
       where: {
         OR: [{ email: dto.identifier }, { username: dto.identifier }],
       },
+      orderBy: [{ is_active: 'desc' }, { created_at: 'desc' }],
       include: {
         statuses: { select: { code: true } },
       },
