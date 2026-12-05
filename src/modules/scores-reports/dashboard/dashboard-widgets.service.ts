@@ -62,7 +62,8 @@ export class DashboardWidgetsService {
           a.course.department.faculty_id === filter.faculty_id) &&
         (!filter.status || a.status.code === filter.status) &&
         (!filter.evaluation_type ||
-          a.evaluation_type === filter.evaluation_type),
+          a.evaluation_type?.toLowerCase() ===
+            filter.evaluation_type.toLowerCase()),
     );
   }
 
