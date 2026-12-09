@@ -746,6 +746,8 @@ export class EvaluationService {
   /**
    * ช่องที่ผู้ประเมินไม่ต้องตอบ (แบ่งหัวข้อ) = ช่องที่ผูกกับหัวข้อของเกณฑ์
    * แต่ไม่อยู่ในหัวข้อที่ผู้ประเมินคนนี้ได้รับ — ได้ทุกหัวข้อ = ไม่ซ่อนอะไร
+   * ส่วนที่มีหัวข้อของเกณฑ์แต่ไม่มีหัวข้อของผู้ประเมินคนนี้เลย ซ่อนทั้งส่วน
+   * (ช่องความคิดเห็น/หลักฐานในส่วนนั้นเป็นของผู้ประเมินเจ้าของหัวข้อ)
    */
   private async hiddenFieldsOf(
     rows: MyTaskRow[],
@@ -772,7 +774,24 @@ export class EvaluationService {
             is_active: true,
             field_id: { not: null },
           },
-          select: { rubric_id: true, field_id: true },
+          select: {
+            rubric_id: true,
+            field_id: true,
+            form_fields: { select: { form_section_id: true } },
+          },
+        })
+      : [];
+    const sectionIds = [
+      ...new Set(
+        allCriteria.flatMap((c) =>
+          c.form_fields ? [c.form_fields.form_section_id] : [],
+        ),
+      ),
+    ];
+    const sectionFields = sectionIds.length
+      ? await this.prisma.form_fields.findMany({
+          where: { form_section_id: { in: sectionIds }, is_active: true },
+          select: { id: true, form_section_id: true },
         })
       : [];
 
@@ -789,7 +808,27 @@ export class EvaluationService {
               !ownFields.has(c.field_id),
           )
           .map((c) => c.field_id as string);
-        return [row.id, hidden];
+        // ส่วนที่มีหัวข้อของเกณฑ์ใน rubric นี้ แต่ไม่มีหัวข้อของผู้ประเมินคนนี้เลย
+        const sectionsOf = (owned: boolean) =>
+          new Set(
+            allCriteria
+              .filter(
+                (c) =>
+                  c.rubric_id === own[0].rubric_id &&
+                  c.field_id &&
+                  c.form_fields &&
+                  ownFields.has(c.field_id) === owned,
+              )
+              .map((c) => c.form_fields!.form_section_id),
+          );
+        const ownSections = sectionsOf(true);
+        const otherSections = [...sectionsOf(false)].filter(
+          (id) => !ownSections.has(id),
+        );
+        const sectionHidden = sectionFields
+          .filter((f) => otherSections.includes(f.form_section_id))
+          .map((f) => f.id);
+        return [row.id, [...new Set([...hidden, ...sectionHidden])]];
       }),
     );
   }
