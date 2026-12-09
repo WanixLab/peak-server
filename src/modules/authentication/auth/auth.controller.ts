@@ -45,7 +45,7 @@ export class AuthController {
     return this.authService.login(dto, { ip, userAgent });
   }
 
-  // Dev-only: รายชื่อ user ทั้งหมด + เข้าสู่ระบบเป็น user ใดก็ได้ (404 ใน production)
+  // Dev-only: รายชื่อ user ทั้งหมด + เข้าสู่ระบบเป็น user ใดก็ได้ (404 ใน uat และ production)
   @Get('dev/users')
   devUsers() {
     return this.authService.devListUsers();
