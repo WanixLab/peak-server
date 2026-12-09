@@ -34,6 +34,9 @@
     "db:seed:test-users": "ts-node prisma/seed-test-users.ts",
     "db:seed:demo-rounds": "ts-node prisma/seed-demo-round-evaluation.ts"
   },
+  "engines": {
+    "node": ">=22.23.5"
+  },
   "dependencies": {
     "@nestjs/cache-manager": "^3.0.0",
     "@nestjs/common": "^11.0.1",
