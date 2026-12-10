@@ -295,7 +295,7 @@ export class GroupService {
 
   /**
    * หน้ากลุ่ม/ทีม: คู่ (กลุ่ม, รายวิชา) ทีละหน้า + ตัวเลขสรุปของขอบเขตเดียวกัน (ไม่ขึ้นกับคำค้น)
-   * ไม่ระบุรายวิชา = ทุกรายวิชาที่ประเมินเป็นกลุ่มได้
+   * ไม่ระบุรายวิชา = ทุกรายวิชาที่เปิดใช้งาน (ทุกวิชาจัดกลุ่มได้)
    */
   async findCourseGroups(
     query: ListCourseGroupsDto,
@@ -303,7 +303,7 @@ export class GroupService {
   ): Promise<ServiceResponse<PagedCourseGroupsModel>> {
     const baseCourseFilter = query.course_id
       ? Prisma.sql`c.id = ${query.course_id}::uuid`
-      : Prisma.sql`c.assessment_type IN ('group', 'both', 'เป็นกลุ่ม', 'ได้ทั้งสองแบบ')`;
+      : Prisma.sql`TRUE`;
     // ขอบเขตกลุ่มสิทธิ์ — เฉพาะรายวิชาในภาควิชาที่ดูแล (ว่าง = ไม่เห็นอะไร)
     const courseFilter = !departments
       ? baseCourseFilter

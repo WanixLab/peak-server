@@ -137,7 +137,7 @@ export class CourseService {
             course_code: dto.course_code,
             name: dto.name,
             description: dto.description ?? null,
-            assessment_type: dto.assessment_type,
+            assessment_type: dto.assessment_type ?? 'both',
             is_active: dto.is_active ?? true,
             created_by: actor.username,
             created_at: nowLocal(),

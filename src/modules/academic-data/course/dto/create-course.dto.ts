@@ -42,9 +42,15 @@ export class CreateCourseDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ enum: COURSE_ASSESSMENT_TYPES, example: 'individual' })
+  /** ไม่ใช้กำหนดสิทธิ์จัดกลุ่มแล้ว (ทุกวิชาจัดกลุ่มได้) — เก็บไว้เพื่อข้อมูลเดิม ค่าเริ่มต้น both */
+  @ApiPropertyOptional({
+    enum: COURSE_ASSESSMENT_TYPES,
+    example: 'both',
+    deprecated: true,
+  })
+  @IsOptional()
   @IsIn(COURSE_ASSESSMENT_TYPES)
-  assessment_type!: CourseAssessmentType;
+  assessment_type?: CourseAssessmentType;
 
   @ApiProperty({
     example: 'ACTIVE',
