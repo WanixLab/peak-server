@@ -1,4 +1,9 @@
 import {
+  AccessScopeService,
+  departmentWhere,
+  type DepartmentScope,
+} from '../../authentication/access/access-scope.service';
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -64,6 +69,7 @@ export class EvaluatorAssignmentService {
     private readonly auditLog: AuditLogService,
     private readonly scoring: EvaluationScoringService,
     private readonly notifications: NotificationService,
+    private readonly access: AccessScopeService,
   ) {}
 
   /** รายการการมอบหมายที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา/กรองตามรายวิชา */
@@ -232,12 +238,13 @@ export class EvaluatorAssignmentService {
   /** ผู้ประเมินที่เลือกได้ (ผู้ใช้ที่ใช้งานอยู่) แบบแบ่งหน้า */
   async findEvaluatorCandidates(
     query: ListCandidatePageDto,
+    scope: DepartmentScope,
   ): Promise<ServiceResponse<PagedEvaluatorCandidateModel>> {
     await this.ensureCourseExists(query.course_id);
     const keyword = query.keyword?.trim();
     const selected = query.selected ?? [];
     const where: Prisma.UserWhereInput = {
-      is_active: true,
+      ...this.personInScope(scope),
       ...(keyword
         ? {
             OR: [
@@ -286,6 +293,7 @@ export class EvaluatorAssignmentService {
    */
   async findTargetCandidates(
     query: ListCandidatePageDto,
+    scope: DepartmentScope,
   ): Promise<ServiceResponse<PagedTargetCandidateModel>> {
     await this.ensureCourseExists(query.course_id);
     const keyword = query.keyword?.trim();
@@ -323,7 +331,8 @@ export class EvaluatorAssignmentService {
     };
     const userWhere: Prisma.UserWhereInput = {
       AND: [
-        { is_active: true, ...inCourse },
+        // ทุกคนตามขอบเขตกลุ่มสิทธิ์ — ไม่ต้องอยู่ในกลุ่มของรายวิชา
+        this.personInScope(scope),
         query.user_type_id ? { user_type_id: query.user_type_id } : {},
         query.type === 'student' ? { students: { is: activeStudent } } : {},
         query.type === 'user'
@@ -386,12 +395,18 @@ export class EvaluatorAssignmentService {
           username: true,
           profile_url: true,
           user_types: { select: { id: true, code: true, name: true } },
-          students: {
-            select: { id: true, student_code: true, is_active: true },
-          },
         },
       }),
     ]);
+    // ผู้ใช้หนึ่งคนมีแถว students ที่ปิดใช้งานค้างได้หลายแถว (unique เฉพาะแถว active)
+    // ถ้า select ผ่าน relation 1:1 Prisma จะคืนผู้ใช้ซ้ำตามจำนวนแถว จึงดึงนิสิตที่ active แยก
+    const activeStudents = users.length
+      ? await this.prisma.students.findMany({
+          where: { user_id: { in: users.map((u) => u.id) }, is_active: true },
+          select: { id: true, user_id: true, student_code: true },
+        })
+      : [];
+    const studentOf = new Map(activeStudents.map((s) => [s.user_id, s]));
     return ServiceResponse.ok(
       {
         items: [
@@ -402,14 +417,15 @@ export class EvaluatorAssignmentService {
             code: null,
             user_type: null,
           })),
-          ...users.map((u) =>
-            u.students?.is_active
+          ...users.map((u) => {
+            const student = studentOf.get(u.id);
+            return student
               ? {
                   type: 'student',
-                  id: u.students.id,
+                  id: student.id,
                   name: u.name,
                   profile_url: u.profile_url,
-                  code: u.students.student_code,
+                  code: student.student_code,
                   user_type: u.user_types,
                 }
               : {
@@ -419,8 +435,8 @@ export class EvaluatorAssignmentService {
                   profile_url: u.profile_url,
                   code: u.username,
                   user_type: u.user_types,
-                },
-          ),
+                };
+          }),
         ],
         total_count: groupCount + userCount,
       },
@@ -430,6 +446,7 @@ export class EvaluatorAssignmentService {
 
   async findCandidates(
     query: ListAssignmentCandidatesDto,
+    scope: DepartmentScope,
   ): Promise<ServiceResponse<AssignmentCandidatesModel>> {
     await this.ensureCourseExists(query.course_id);
     const inCourse = {
@@ -440,12 +457,12 @@ export class EvaluatorAssignmentService {
 
     const [users, students, groups] = await Promise.all([
       this.prisma.user.findMany({
-        where: { is_active: true },
+        where: this.personInScope(scope),
         orderBy: { name: 'asc' },
         select: { id: true, name: true, profile_url: true },
       }),
       this.prisma.students.findMany({
-        where: { is_active: true, users: inCourse },
+        where: this.studentInScope(scope),
         orderBy: { student_code: 'asc' },
         select: { id: true, name: true, student_code: true },
       }),
@@ -496,7 +513,7 @@ export class EvaluatorAssignmentService {
       maxAttempts,
       targets,
       criteriaByEvaluator,
-    } = await this.prepare(dto);
+    } = await this.prepare(dto, actor);
     const series = await this.resolveSeriesLink(dto);
 
     const [assignmentStatusId, taskStatusId] = await Promise.all([
@@ -748,7 +765,7 @@ export class EvaluatorAssignmentService {
       maxAttempts,
       targets,
       criteriaByEvaluator,
-    } = await this.prepare(dto);
+    } = await this.prepare(dto, actor);
     this.assertEditable(current, dto, {
       startAt,
       maxAttempts,
@@ -1128,7 +1145,7 @@ export class EvaluatorAssignmentService {
   }
 
   /** ตรวจข้อมูลที่ใช้ร่วมกันของการสร้าง / แก้ไข แล้วคืนค่าที่พร้อมบันทึก */
-  private async prepare(dto: CreateEvaluatorAssignmentDto) {
+  private async prepare(dto: CreateEvaluatorAssignmentDto, actor: AuthUser) {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('title must not be empty');
 
@@ -1151,9 +1168,10 @@ export class EvaluatorAssignmentService {
       dto.rubric_id,
       dto.form_version_id,
     );
-    await this.ensureEvaluatorsExist(dto.evaluator_user_ids);
+    const scope = await this.access.academicScope(actor);
+    await this.ensureEvaluatorsExist(dto.evaluator_user_ids, scope);
     const targets = this.uniqueTargets(dto.targets);
-    await this.ensureTargetsInCourse(targets, dto.course_id);
+    await this.ensureTargetsInCourse(targets, dto.course_id, scope);
     const criteriaByEvaluator = this.resolveCriteriaByEvaluator(
       dto,
       criteriaIds,
@@ -1256,12 +1274,33 @@ export class EvaluatorAssignmentService {
     return row.id;
   }
 
-  private async ensureCourseExists(courseId: string): Promise<void> {
+  private async ensureCourseExists(courseId: string): Promise<string> {
     const row = await this.prisma.courses.findFirst({
       where: { id: courseId, is_active: true },
-      select: { id: true },
+      select: { id: true, department_id: true },
     });
     if (!row) throw new NotFoundException('Course not found');
+    return row.department_id;
+  }
+
+  /** นิสิตของรายวิชา: อยู่ในกลุ่มของรายวิชา หรืออยู่สาขาเดียวกับรายวิชาแม้ยังไม่มีกลุ่ม */
+  /** นิสิตที่เปิดใช้งาน ในภาควิชาตามขอบเขตกลุ่มสิทธิ์ (null = ทุกภาควิชา) */
+  private studentInScope(scope: DepartmentScope): Prisma.studentsWhereInput {
+    return { is_active: true, ...departmentWhere(scope) };
+  }
+
+  /**
+   * ผู้ใช้ที่เลือกเป็นผู้ประเมิน/ผู้ถูกประเมินได้: นิสิตตามภาควิชาในขอบเขต
+   * ผู้ใช้อื่น (อาจารย์ พี่เลี้ยง ฯลฯ) ไม่มีภาควิชา จึงเลือกได้ทุกคน
+   */
+  private personInScope(scope: DepartmentScope): Prisma.UserWhereInput {
+    return {
+      is_active: true,
+      OR: [
+        { students: { is: this.studentInScope(scope) } },
+        { NOT: { students: { is: { is_active: true } } } },
+      ],
+    };
   }
 
   /** เกณฑ์ต้องใช้งานได้ และอยู่บน form version ที่เผยแพร่แล้วเดียวกับที่ส่งมา */
@@ -1294,9 +1333,12 @@ export class EvaluatorAssignmentService {
     return rubric.rubric_criteria.map((c) => c.id);
   }
 
-  private async ensureEvaluatorsExist(userIds: string[]): Promise<void> {
+  private async ensureEvaluatorsExist(
+    userIds: string[],
+    scope: DepartmentScope,
+  ): Promise<void> {
     const count = await this.prisma.user.count({
-      where: { id: { in: userIds }, is_active: true },
+      where: { id: { in: userIds }, ...this.personInScope(scope) },
     });
     if (count !== userIds.length) {
       throw new BadRequestException('Some evaluators were not found');
@@ -1313,11 +1355,13 @@ export class EvaluatorAssignmentService {
     return [...seen.values()];
   }
 
-  /** นิสิต/กลุ่มต้อง active และเป็นสมาชิกของรายวิชานี้ */
+  /** กลุ่มต้องอยู่ในรายวิชานี้ นิสิต/ผู้ใช้ต้องอยู่ในขอบเขตกลุ่มสิทธิ์ (กติกาเดียวกับรายชื่อที่เลือกได้) */
   private async ensureTargetsInCourse(
     targets: AssignmentTargetInputDto[],
     courseId: string,
+    scope: DepartmentScope,
   ): Promise<void> {
+    await this.ensureCourseExists(courseId);
     const inCourse = {
       group_members: { some: { course_id: courseId, is_active: true } },
     };
@@ -1330,7 +1374,10 @@ export class EvaluatorAssignmentService {
     const [students, groups, users] = await Promise.all([
       studentIds.length
         ? this.prisma.students.count({
-            where: { id: { in: studentIds }, is_active: true, users: inCourse },
+            where: {
+              id: { in: studentIds },
+              ...this.studentInScope(scope),
+            },
           })
         : 0,
       groupIds.length
@@ -1340,7 +1387,7 @@ export class EvaluatorAssignmentService {
         : 0,
       userIds.length
         ? this.prisma.user.count({
-            where: { id: { in: userIds }, is_active: true, ...inCourse },
+            where: { id: { in: userIds }, ...this.personInScope(scope) },
           })
         : 0,
     ]);

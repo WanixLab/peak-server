@@ -81,7 +81,10 @@ export class EvaluatorAssignmentController {
     @CurrentUser() actor: AuthUser,
   ) {
     await this.access.assertCourse(query.course_id, actor);
-    return this.evaluatorAssignmentService.findEvaluatorCandidates(query);
+    return this.evaluatorAssignmentService.findEvaluatorCandidates(
+      query,
+      await this.access.academicScope(actor),
+    );
   }
 
   /** ผู้ถูกประเมินของรายวิชา แบบแบ่งหน้า (ตารางในขั้นที่ 2) */
@@ -93,7 +96,10 @@ export class EvaluatorAssignmentController {
     @CurrentUser() actor: AuthUser,
   ) {
     await this.access.assertCourse(query.course_id, actor);
-    return this.evaluatorAssignmentService.findTargetCandidates(query);
+    return this.evaluatorAssignmentService.findTargetCandidates(
+      query,
+      await this.access.academicScope(actor),
+    );
   }
 
   /** ผู้ประเมิน / ผู้ถูกประเมินของรายวิชา สำหรับขั้นที่ 2 */
@@ -105,7 +111,10 @@ export class EvaluatorAssignmentController {
     @CurrentUser() actor: AuthUser,
   ) {
     await this.access.assertCourse(query.course_id, actor);
-    return this.evaluatorAssignmentService.findCandidates(query);
+    return this.evaluatorAssignmentService.findCandidates(
+      query,
+      await this.access.academicScope(actor),
+    );
   }
 
   @Get(':id')
