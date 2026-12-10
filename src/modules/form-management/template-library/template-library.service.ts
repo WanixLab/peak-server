@@ -137,7 +137,7 @@ export class TemplateLibraryService {
               form_id: form.id,
               version_no: 1,
               name: dto.version_name ?? source.name,
-              description: `Created from template ${template.code}`,
+              description: null,
               created_by: actor.username,
               created_at: nowLocal(),
             },

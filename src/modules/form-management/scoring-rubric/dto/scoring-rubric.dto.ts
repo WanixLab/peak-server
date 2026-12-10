@@ -71,15 +71,16 @@ export class CreateRubricDto {
     minimum: 0,
     maximum: 100,
     example: 60,
+    nullable: true,
     description:
-      'เกณฑ์ผ่านเป็นร้อยละ (0–100) — ผ่านเมื่อ score_percent >= pass_threshold',
+      'เกณฑ์ผ่านเป็นร้อยละ (0–100) — ผ่านเมื่อ score_percent >= pass_threshold ส่ง null เพื่อเอาเกณฑ์ผ่านออก',
   })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(100)
-  pass_threshold?: number;
+  pass_threshold?: number | null;
 }
 
 export class UpdateRubricDto extends PartialType(CreateRubricDto) {}

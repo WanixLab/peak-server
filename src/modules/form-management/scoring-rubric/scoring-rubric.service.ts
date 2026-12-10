@@ -391,6 +391,7 @@ export class ScoringRubricService {
       },
       orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
       select: {
+        label: true,
         form_fields: {
           where: {
             is_active: true,
@@ -401,7 +402,22 @@ export class ScoringRubricService {
         },
       },
     });
-    const fields = sections.flatMap((section) => section.form_fields);
+    const fields = sections.flatMap((section) =>
+      section.form_fields.map((field) => ({
+        ...field,
+        sectionLabel: section.label,
+      })),
+    );
+    // Same question text in several sections (e.g. "ระดับผลการประเมิน" in
+    // every section) would give identical criteria: name those by section.
+    const labelCount = new Map<string, number>();
+    for (const field of fields) {
+      labelCount.set(field.label, (labelCount.get(field.label) ?? 0) + 1);
+    }
+    const criterionLabel = (field: (typeof fields)[number]) =>
+      (labelCount.get(field.label) ?? 0) > 1 && field.sectionLabel.trim()
+        ? field.sectionLabel.trim().slice(0, 500)
+        : field.label;
     if (!fields.length) {
       throw new BadRequestException(
         'No scored fields are available in this form version',
@@ -447,7 +463,7 @@ export class ScoringRubricService {
             data: {
               rubric_id: rubricId,
               field_id: field.id,
-              label: field.label,
+              label: criterionLabel(field),
               description: field.description,
               weight: newWeight(newFields.indexOf(field)),
               sort_order: index + 1,
