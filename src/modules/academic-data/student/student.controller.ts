@@ -141,22 +141,16 @@ export class StudentController {
     return this.studentService.createWithAccount(dto, actor);
   }
 
-  // เทมเพลตสร้างใหม่ทุกครั้งจากข้อมูลจริง (รหัสสาขาล่าสุด)
-  @Get('import/template')
-  @ApiProduces(
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  )
-  @ApiOkResponse({ description: 'Student import template (.xlsx)' })
-  @Header(
-    'Content-Type',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  )
-  @Header(
-    'Content-Disposition',
-    'attachment; filename="student-import-template.xlsx"',
-  )
-  async downloadTemplate() {
-    return new StreamableFile(await this.studentImportService.template());
+  /**
+   * ข้อมูลจากระบบสำหรับเติมเทมเพลตนำเข้า (สาขา วิชาที่ใช้ทีมได้ ทีมเดิม)
+   * ไฟล์เทมเพลตอยู่ที่ peak-client/public/templates/student-import-template.xlsx
+   */
+  @Get('import/template-data')
+  async templateData() {
+    return ServiceResponse.ok(
+      await this.studentImportService.templateData(),
+      'Student import template data',
+    );
   }
 
   /**

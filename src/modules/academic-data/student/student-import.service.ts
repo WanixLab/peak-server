@@ -14,7 +14,7 @@ import { AuthUser } from '../../authentication/auth/decorators/current-user.deco
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { admissionYearError } from './admission-year';
 import { ImportStudentRowDto } from './dto/import-students.dto';
-import { buildStudentImportTemplate } from './student-import-template';
+import type { StudentImportTemplateData } from './student-import-template';
 import {
   StudentImportErrorModel,
   StudentImportResultModel,
@@ -36,8 +36,6 @@ const TEAM_ROLE_LABELS: Record<string, TeamRoleCode> = {
   member: 'MEMBER',
   leader: 'LEADER',
 };
-/** assessment_type ที่ไม่ใช้กลุ่ม (DB เก่าบางแถวเก็บเป็นป้ายไทย) */
-const INDIVIDUAL_ASSESSMENT = ['individual', 'รายบุคคล'];
 const BCRYPT_SALT_ROUNDS = 10;
 /** hash รหัสผ่านทีละกี่แถวพร้อมกัน — bcrypt ใช้ thread pool ของ Node */
 const HASH_CONCURRENCY = 8;
@@ -112,7 +110,7 @@ export class StudentImportService {
    * ไฟล์เทมเพลต .xlsx — รายการสาขา รายวิชา และทีมใน sheet “รหัสอ้างอิง”
    * สร้างจากข้อมูลที่ active ในระบบ ณ ตอนดาวน์โหลด
    */
-  async template(): Promise<Buffer> {
+  async templateData(): Promise<StudentImportTemplateData> {
     const [departments, courses, memberships] = await Promise.all([
       this.prisma.departments.findMany({
         where: { is_active: true, faculties: { is_active: true } },
@@ -124,10 +122,7 @@ export class StudentImportService {
         orderBy: [{ faculties: { name: 'asc' } }, { code: 'asc' }],
       }),
       this.prisma.courses.findMany({
-        where: {
-          is_active: true,
-          assessment_type: { notIn: INDIVIDUAL_ASSESSMENT },
-        },
+        where: { is_active: true },
         select: {
           id: true,
           course_code: true,
@@ -151,7 +146,7 @@ export class StudentImportService {
     });
     const groupName = new Map(groups.map((group) => [group.id, group.name]));
 
-    return buildStudentImportTemplate({
+    return {
       departments: departments.map((department) => ({
         code: department.code,
         name: department.name,
@@ -175,7 +170,7 @@ export class StudentImportService {
             a.name.localeCompare(b.name, 'th'),
         ),
       year: new Date().getFullYear(),
-    });
+    };
   }
 
   /** ตรวจอย่างเดียว ไม่บันทึก */
@@ -650,13 +645,6 @@ export class StudentImportService {
       );
       if (!course) {
         fail('COURSE_NOT_FOUND', `ไม่พบรหัสวิชา “${code}” ในระบบ`);
-        return;
-      }
-      if (INDIVIDUAL_ASSESSMENT.includes(course.assessment_type.trim())) {
-        fail(
-          'COURSE_NOT_GROUPABLE',
-          `รายวิชา “${course.course_code}” ประเมินแบบรายบุคคล ใช้ทีมไม่ได้`,
-        );
         return;
       }
       // นักศึกษาเข้าทีมได้เฉพาะวิชาของสาขาตัวเอง (กติกาเดียวกับหน้ากลุ่ม/ทีม)
