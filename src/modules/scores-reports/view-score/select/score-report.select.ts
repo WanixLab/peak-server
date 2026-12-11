@@ -132,7 +132,7 @@ export const scoreReportExtraSelect = {
               form_field_options: {
                 where: { is_active: true },
                 orderBy: { sort_order: 'asc' },
-                select: { id: true, label: true },
+                select: { id: true, label: true, value: true, score: true },
               },
             },
           },
