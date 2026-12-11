@@ -32,7 +32,10 @@ const FIELD_TYPE: Record<string, string> = {
   date: 'DATE',
   datetime: 'DATETIME',
   number: 'NUMBER',
-  rating_scale: 'NUMBER',
+  // ตัวเลือกแบบระดับ — คำตอบเก็บเป็นค่าของตัวเลือกใน value_text จึงแปลงกลับเป็น option id
+  rating_scale: 'CHOICE',
+  likert: 'CHOICE',
+  emoji: 'CHOICE',
   star_rating: 'NUMBER',
   linear_scale: 'NUMBER',
 };
@@ -73,14 +76,47 @@ function toField(field: FieldRow): ReportFieldModel {
     label: field.label,
     type,
     ...(type === 'CHOICE' || type === 'MULTIPLE_CHOICE'
-      ? { options: field.form_field_options }
+      ? {
+          options: field.form_field_options.map(({ id, label }) => ({
+            id,
+            label,
+          })),
+        }
       : {}),
   };
+}
+
+type OptionRow = FieldRow['form_field_options'][number];
+
+/** ค่าใน value_text / value_number -> option id (ตรงกับค่าของตัวเลือกก่อน แล้วค่อยคะแนน) */
+function optionIdOf(
+  value: ReportAnswerFnRow,
+  options: OptionRow[],
+): string | null {
+  const raw = (
+    value.value_text ??
+    (value.value_number != null ? String(value.value_number) : '')
+  ).trim();
+  if (!raw) return null;
+  const match =
+    options.find((o) => o.id === raw) ??
+    options.find((o) => o.value != null && o.value.trim() === raw) ??
+    (NUMERIC_TEXT.test(raw)
+      ? (options.find(
+          (o) =>
+            o.value != null &&
+            NUMERIC_TEXT.test(o.value.trim()) &&
+            Number(o.value) === Number(raw),
+        ) ??
+        options.find((o) => o.score != null && Number(o.score) === Number(raw)))
+      : undefined);
+  return match?.id ?? null;
 }
 
 function answerOf(
   value: ReportAnswerFnRow,
   type: string,
+  options: OptionRow[] = [],
 ): ReportAnswerModel['value'] {
   const optionIds = value.option_ids ?? [];
   switch (type) {
@@ -91,7 +127,7 @@ function answerOf(
           ? [value.option_id]
           : [];
     case 'CHOICE':
-      return value.option_id ?? optionIds[0] ?? null;
+      return value.option_id ?? optionIds[0] ?? optionIdOf(value, options);
     case 'BOOLEAN':
       return value.value_boolean;
     case 'NUMBER': {
@@ -151,6 +187,7 @@ function toMatch(
   match: ReportMatchFnRow,
   fieldTypeOf: Map<string, string>,
   hideEvaluator: boolean,
+  optionsOf: Map<string, OptionRow[]>,
 ): ReportMatchModel {
   return {
     id: match.id,
@@ -191,7 +228,11 @@ function toMatch(
               .filter((v) => fieldTypeOf.has(v.field_id))
               .map((v) => ({
                 field_id: v.field_id,
-                value: answerOf(v, fieldTypeOf.get(v.field_id)!),
+                value: answerOf(
+                  v,
+                  fieldTypeOf.get(v.field_id)!,
+                  optionsOf.get(v.field_id),
+                ),
               })),
             started_at: match.response_started_at,
             submitted_at: match.submitted_at,
@@ -210,9 +251,13 @@ export function toReportAssignment(
   { assignment: row, extra, targets, matches }: ScoreReportSource,
   hideAnonymousEvaluators: boolean,
 ): ReportAssignmentModel {
-  const fields = (extra?.form_versions.form_sections ?? [])
-    .flatMap((section) => section.form_fields)
-    .map(toField);
+  const formFields = (extra?.form_versions.form_sections ?? []).flatMap(
+    (section) => section.form_fields,
+  );
+  const fields = formFields.map(toField);
+  const optionsOf = new Map(
+    formFields.map((f) => [f.id, f.form_field_options]),
+  );
   const fieldTypeOf = new Map(fields.map((f) => [f.id, f.type]));
   const hideEvaluator = hideAnonymousEvaluators && row.is_anonymous;
   const membersOf = new Map(
@@ -285,7 +330,9 @@ export function toReportAssignment(
     targets: targets.map((t) =>
       toTarget(t, row.course_id, membersOf.get(t.id) ?? []),
     ),
-    matches: matches.map((m) => toMatch(m, fieldTypeOf, hideEvaluator)),
+    matches: matches.map((m) =>
+      toMatch(m, fieldTypeOf, hideEvaluator, optionsOf),
+    ),
     results: (extra?.evaluation_results ?? []).map((r) => ({
       id: r.id,
       assignment_id: r.assignment_id,
