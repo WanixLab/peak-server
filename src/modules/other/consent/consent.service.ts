@@ -366,6 +366,10 @@ export class ConsentService {
             (a) => `${a.topic_id}@v${a.version}=${a.is_accepted ? 'Y' : 'N'}`,
           )
           .join(' '),
+        changes: dto.answers.map((a) => ({
+          field: byId.get(a.topic_id)?.title ?? a.topic_id,
+          newValue: a.is_accepted ? 'ยอมรับ' : 'ไม่ยอมรับ',
+        })),
         actor: this.actorOf(actor),
       },
       () =>
