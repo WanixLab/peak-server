@@ -377,6 +377,56 @@ export class EvaluationService {
   }
 
   /**
+   * คำตอบที่ส่งแล้วของผู้ประเมินทุกคนที่มีต่อผู้ถูกประเมิน 1 ราย (assignment_targets.id)
+   * ใช้คำตอบครั้งล่าสุดที่ส่ง ไม่รวมร่าง — งานที่ไม่เปิดเผยชื่อจะไม่ส่งตัวตนผู้ประเมินออกไป
+   * ผู้เรียกต้องตรวจขอบเขตการมอบหมายเอง
+   */
+  async submittedOfTarget(
+    assignmentTargetId: string,
+    anonymous: boolean,
+    actor: AuthUser,
+  ): Promise<MyEvaluationsModel> {
+    const active = myTaskWhere();
+    const submitted = { is_active: true, submitted_at: { not: null } };
+    const rows = await this.prisma.evaluation_tasks.findMany({
+      where: {
+        ...active,
+        assignment_matches: {
+          ...active.assignment_matches,
+          assignment_target_id: assignmentTargetId,
+        },
+        evaluation_responses: { some: submitted },
+      },
+      // ไม่เปิดเผยชื่อ: เรียงตาม id (สุ่ม) เพื่อไม่ให้เดาจากลำดับผู้ประเมินได้
+      orderBy: anonymous
+        ? [{ id: 'asc' }]
+        : [{ created_at: 'asc' }, { id: 'asc' }],
+      select: {
+        ...myTaskSelect,
+        evaluation_responses: {
+          ...myTaskSelect.evaluation_responses,
+          where: submitted,
+        },
+      },
+    });
+    const payload = await this.toMyTasksPayload(rows, actor.userId);
+    if (!anonymous) return payload;
+    return {
+      ...payload,
+      tasks: payload.tasks.map((task, index) => ({
+        ...task,
+        is_mine: false,
+        evaluator: {
+          id: '',
+          name: `ผู้ประเมินคนที่ ${index + 1}`,
+          profile_url: null,
+          user_type_code: '',
+        },
+      })),
+    };
+  }
+
+  /**
    * งาน 1 หน้า — เลือกคอลัมน์เรียงเอง = เรียงตามนั้น
    * ค่าเริ่มต้น: เปิดอยู่ (กำหนดส่งใกล้สุดก่อน) -> ยังไม่เปิด (เปิดก่อนขึ้นก่อน) -> ปิดแล้ว (ปิดล่าสุดก่อน)
    * Prisma เรียงแบบมีเงื่อนไขไม่ได้ จึงแบ่งเป็น 3 ช่วงแล้วต่อกันตามลำดับหน้า

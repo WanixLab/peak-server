@@ -69,6 +69,10 @@ export type AssignmentFormOptionRow = Prisma.formsGetPayload<{
 /** สถานะของงานประเมินที่นับว่า "ส่งแล้ว" */
 export const SUBMITTED_TASK_CODES = ['SUBMITTED', 'APPROVED'];
 
+const userTypeSelect = {
+  select: { id: true, code: true, name: true },
+} satisfies Prisma.user_typesDefaultArgs;
+
 export const evaluatorAssignmentSelect = {
   id: true,
   title: true,
@@ -111,7 +115,9 @@ export const evaluatorAssignmentSelect = {
     select: {
       id: true,
       user_id: true,
-      users: { select: { name: true, profile_url: true } },
+      users: {
+        select: { name: true, profile_url: true, user_types: userTypeSelect },
+      },
       assignment_evaluator_criteria: {
         where: { is_active: true },
         select: {
@@ -143,9 +149,23 @@ export const evaluatorAssignmentSelect = {
     select: {
       id: true,
       target_type: true,
-      students: { select: { id: true, name: true, student_code: true } },
+      students: {
+        select: {
+          id: true,
+          name: true,
+          student_code: true,
+          users: { select: { user_types: userTypeSelect } },
+        },
+      },
       groups: { select: { id: true, name: true } },
-      users: { select: { id: true, name: true, username: true } },
+      users: {
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          user_types: userTypeSelect,
+        },
+      },
     },
   },
   assignment_matches: {

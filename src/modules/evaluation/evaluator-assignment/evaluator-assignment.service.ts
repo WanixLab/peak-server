@@ -16,6 +16,7 @@ import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
+import { EvaluationService } from '../evaluation/evaluation.service';
 import { EvaluationScoringService } from '../evaluation/scoring/evaluation-scoring.service';
 import { NotificationService } from '../../notification/notification.service';
 import {
@@ -34,6 +35,7 @@ import {
   AssignmentCandidatesModel,
   AssignmentFormOptionModel,
   AssignmentResultRowModel,
+  AssignmentTargetEvaluationsModel,
   CreatedEvaluatorAssignmentModel,
   EvaluatorAssignmentModel,
   PagedEvaluatorAssignmentModel,
@@ -70,6 +72,7 @@ export class EvaluatorAssignmentService {
     private readonly scoring: EvaluationScoringService,
     private readonly notifications: NotificationService,
     private readonly access: AccessScopeService,
+    private readonly evaluations: EvaluationService,
   ) {}
 
   /** รายการการมอบหมายที่ active เท่านั้น เรียงล่าสุดขึ้นก่อน + แบ่งหน้า/ค้นหา/กรองตามรายวิชา */
@@ -684,6 +687,51 @@ export class EvaluatorAssignmentService {
     return ServiceResponse.ok(
       targets.map(toAssignmentResultRow),
       'Evaluation results retrieved successfully',
+    );
+  }
+
+  /**
+   * ผลของผู้ถูกประเมิน 1 ราย พร้อมคำตอบและความคิดเห็นของผู้ประเมินทุกคนที่ส่งแล้ว
+   * targetId = students.id / groups.id / users.id (ค่าเดียวกับ target.id ของ findResults)
+   */
+  async findTargetEvaluations(
+    id: string,
+    targetId: string,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<AssignmentTargetEvaluationsModel>> {
+    const [assignment, row] = await Promise.all([
+      this.prisma.evaluation_assignments.findFirst({
+        where: { id, is_active: true },
+        select: { is_anonymous: true },
+      }),
+      this.prisma.assignment_targets.findFirst({
+        where: {
+          assignment_id: id,
+          is_active: true,
+          OR: [
+            { student_id: targetId },
+            { group_id: targetId },
+            { user_id: targetId },
+          ],
+        },
+        select: assignmentResultTargetSelect,
+      }),
+    ]);
+    if (!assignment || !row) {
+      throw new NotFoundException('Assignment target not found');
+    }
+    const { is_anonymous } = assignment;
+    return ServiceResponse.ok(
+      {
+        ...toAssignmentResultRow(row),
+        is_anonymous,
+        evaluations: await this.evaluations.submittedOfTarget(
+          row.id,
+          is_anonymous,
+          actor,
+        ),
+      },
+      'Target evaluations retrieved successfully',
     );
   }
 

@@ -7,6 +7,7 @@ import { AccessScopeService } from '../../authentication/access/access-scope.ser
 import {
   ReportAssignmentModel,
   ScoreReportModel,
+  SeriesTargetReportModel,
   ViewScoreResultsModel,
   ReportMatchModel,
 } from './entity/score-report.model';
@@ -448,6 +449,79 @@ export class ViewScoreService {
         ),
       },
     ]);
+  }
+
+  /**
+   * งานทุกรอบในชุดของผู้ถูกประเมินหนึ่งราย พร้อมคะแนนรายหัวข้อ ไว้เทียบแต่ละรอบ
+   * — หน้า score/view-scores/view/series/:id/:entityId (entityId = students.id / groups.id / users.id)
+   */
+  async findSeriesTarget(
+    seriesId: string,
+    entityId: string,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<SeriesTargetReportModel>> {
+    await this.access.assertSeries(seriesId, actor);
+    const assignments = (await this.reportOf(actor)).flatMap((assignment) => {
+      if (assignment.series?.id !== seriesId) return [];
+      const targets = assignment.targets.filter(
+        (t) => t.entity_id === entityId,
+      );
+      if (!targets.length) return [];
+      const ids = new Set(targets.map((t) => t.id));
+      return [
+        {
+          ...assignment,
+          targets,
+          matches: assignment.matches.filter((m) =>
+            ids.has(m.assignment_target_id),
+          ),
+          results: assignment.results.filter((r) =>
+            ids.has(r.assignment_target_id),
+          ),
+        },
+      ];
+    });
+    if (!assignments.length) {
+      throw new NotFoundException('Target not found in this evaluation series');
+    }
+    assignments.sort((a, b) => a.series!.round_no - b.series!.round_no);
+
+    const results = await this.prisma.evaluation_results.findMany({
+      where: {
+        id: { in: assignments.flatMap((a) => a.results.map((r) => r.id)) },
+      },
+      select: {
+        assignment_id: true,
+        evaluation_result_details: {
+          where: { is_active: true, rubric_criteria_id: { not: null } },
+          select: {
+            score: true,
+            max_score: true,
+            rubric_criteria: { select: { label: true, sort_order: true } },
+          },
+        },
+      },
+    });
+    return ServiceResponse.ok(
+      {
+        generated_at: nowLocal(),
+        assignments,
+        round_criteria: results.map((result) => ({
+          assignment_id: result.assignment_id,
+          criteria: result.evaluation_result_details
+            .sort(
+              (a, b) =>
+                a.rubric_criteria!.sort_order - b.rubric_criteria!.sort_order,
+            )
+            .map((d) => ({
+              label: d.rubric_criteria!.label,
+              score: d.score == null ? null : Number(d.score),
+              max_score: d.max_score == null ? null : Number(d.max_score),
+            })),
+        })),
+      },
+      'Series target report retrieved successfully',
+    );
   }
 
   /** ผู้ถูกประเมินตามตัวกรองของหน้าต่างส่งออก (ไม่ส่ง target_ids มา) */

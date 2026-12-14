@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
+import { MyEvaluationsModel } from '../../evaluation/entity/my-evaluation.model';
 import {
   EVALUATION_TYPES,
   TARGET_TYPES,
@@ -385,6 +386,18 @@ export class AssignmentResultRowModel {
 
   @ApiProperty({ type: AssignmentResultScoreModel, nullable: true })
   result!: AssignmentResultScoreModel | null;
+}
+
+/** ผลของผู้ถูกประเมิน 1 ราย + คำตอบของผู้ประเมินทุกคนที่ส่งแล้ว (หน้าแสดงผล) */
+export class AssignmentTargetEvaluationsModel extends AssignmentResultRowModel {
+  @ApiProperty({ description: 'true = ไม่ส่งชื่อผู้ประเมิน' })
+  is_anonymous!: boolean;
+
+  @ApiProperty({
+    type: MyEvaluationsModel,
+    description: 'คำตอบครั้งล่าสุดที่ส่งของผู้ประเมินแต่ละคน ไม่รวมร่าง',
+  })
+  evaluations!: MyEvaluationsModel;
 }
 
 export class EvaluatorAssignmentSummaryModel {

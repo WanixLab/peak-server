@@ -34,6 +34,7 @@ import {
 } from './entity/view-score.model';
 import {
   ScoreReportModel,
+  SeriesTargetReportModel,
   ViewScoreResultsModel,
 } from './entity/score-report.model';
 import { EXPORT_COLUMN_GROUPS, EXPORT_SHEETS } from './view-score-export-file';
@@ -201,6 +202,18 @@ export class ViewScoreController {
   @ApiPaginatedResponse(EvaluationSeriesModel)
   findSeries(@Query() query: ListEvaluationSeriesDto) {
     return this.seriesService.findAll(query);
+  }
+
+  /** ผู้ถูกประเมินหนึ่งรายในทุกรอบของชุด พร้อมคะแนนรายหัวข้อ — หน้าเปรียบเทียบแต่ละรอบ */
+  @Get('series/:id/targets/:entityId')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(SeriesTargetReportModel)
+  findSeriesTarget(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('entityId', ParseUUIDPipe) entityId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findSeriesTarget(id, entityId, actor);
   }
 
   /** ไฟล์คะแนนรายวงรอบของชุด (.xlsx) — ผู้ถูกประเมินและคอลัมน์ตามที่เลือก */
