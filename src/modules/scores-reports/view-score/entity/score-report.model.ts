@@ -465,6 +465,27 @@ export class ScoreReportModel {
   assignments!: ReportAssignmentModel[];
 }
 
+export class SeriesRoundCriterionModel {
+  @ApiProperty() label!: string;
+  @ApiProperty({ type: Number, nullable: true }) score!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) max_score!: number | null;
+}
+
+export class SeriesRoundCriteriaModel {
+  @ApiProperty({ format: 'uuid' }) assignment_id!: string;
+  @ApiProperty({
+    type: [SeriesRoundCriterionModel],
+    description: 'คะแนนรายหัวข้อของรอบ เรียงตามลำดับในเกณฑ์',
+  })
+  criteria!: SeriesRoundCriterionModel[];
+}
+
+/** ผู้ถูกประเมินหนึ่งรายในชุด: งานทุกรอบ + คะแนนรายหัวข้อของแต่ละรอบ */
+export class SeriesTargetReportModel extends ScoreReportModel {
+  @ApiProperty({ type: [SeriesRoundCriteriaModel] })
+  round_criteria!: SeriesRoundCriteriaModel[];
+}
+
 export class ViewScoreRowKeyModel {
   @ApiProperty() assignment_id!: string;
   @ApiProperty({ description: 'assignment_targets.id' }) target_id!: string;
