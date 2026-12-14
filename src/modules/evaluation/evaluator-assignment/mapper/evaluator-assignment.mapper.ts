@@ -118,6 +118,7 @@ export function toEvaluatorAssignmentModel(
       id: e.user_id,
       name: e.users.name,
       profile_url: e.users.profile_url || null,
+      user_type: e.users.user_types,
       submitted_count: submittedBy.get(e.id) ?? 0,
     })),
     targets: row.assignment_targets
@@ -128,6 +129,7 @@ export function toEvaluatorAssignmentModel(
             id: t.students.id,
             name: t.students.name,
             code: t.students.student_code,
+            user_type: t.students.users?.user_types ?? null,
             submitted_count: submittedBy.get(t.id) ?? 0,
           };
         }
@@ -137,6 +139,7 @@ export function toEvaluatorAssignmentModel(
             id: t.users.id,
             name: t.users.name,
             code: t.users.username,
+            user_type: t.users.user_types,
             submitted_count: submittedBy.get(t.id) ?? 0,
           };
         }
@@ -146,6 +149,7 @@ export function toEvaluatorAssignmentModel(
             id: t.groups.id,
             name: t.groups.name,
             code: null,
+            user_type: null,
             submitted_count: submittedBy.get(t.id) ?? 0,
           };
         }
