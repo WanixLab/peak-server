@@ -30,6 +30,7 @@ import {
   AssignmentTargetCandidateModel,
   AssignmentFormOptionModel,
   AssignmentResultRowModel,
+  AssignmentTargetEvaluationsModel,
   CreatedEvaluatorAssignmentModel,
   EvaluatorAssignmentModel,
 } from './entity/evaluator-assignment.model';
@@ -137,6 +138,23 @@ export class EvaluatorAssignmentController {
   ) {
     await this.access.assertAssignment(id, actor);
     return this.evaluatorAssignmentService.findResults(id);
+  }
+
+  /** ผลรายคนสำหรับหน้าแสดงผล — คะแนนสรุป คำตอบ และความคิดเห็นของผู้ประเมินทุกคน */
+  @Get(':id/targets/:targetId/evaluations')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiServiceResponse(AssignmentTargetEvaluationsModel)
+  async findTargetEvaluations(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertAssignment(id, actor);
+    return this.evaluatorAssignmentService.findTargetEvaluations(
+      id,
+      targetId,
+      actor,
+    );
   }
 
   @Post()
