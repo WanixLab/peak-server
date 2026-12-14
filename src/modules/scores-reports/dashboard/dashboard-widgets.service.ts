@@ -259,6 +259,7 @@ export class DashboardWidgetsService {
       {
         course_id: string;
         course_code: string;
+        course_name: string;
         total: number;
         completed: number;
       }
@@ -267,6 +268,7 @@ export class DashboardWidgetsService {
       const c = courses.get(s.assignment.course_id) ?? {
         course_id: s.assignment.course_id,
         course_code: s.assignment.course.course_code,
+        course_name: s.assignment.course.name,
         total: 0,
         completed: 0,
       };
@@ -290,28 +292,39 @@ export class DashboardWidgetsService {
     const assignments = await this.assignmentsOf(actor, query);
     const loads = new Map<
       string,
-      { user_id: string; name: string; waiting: number; in_progress: number }
+      {
+        user_id: string;
+        name: string;
+        waiting: number;
+        in_progress: number;
+        completed: number;
+      }
     >();
     for (const a of assignments) {
       for (const m of a.matches) {
-        if (m.task.status.code === 'COMPLETED') continue;
         const row = loads.get(m.evaluator.user_id) ?? {
           user_id: m.evaluator.user_id,
           name: m.evaluator.user.name,
           waiting: 0,
           in_progress: 0,
+          completed: 0,
         };
-        if (m.task.status.code === 'IN_PROGRESS') row.in_progress += 1;
+        if (m.task.status.code === 'COMPLETED') row.completed += 1;
+        else if (m.task.status.code === 'IN_PROGRESS') row.in_progress += 1;
         else row.waiting += 1;
         loads.set(m.evaluator.user_id, row);
       }
     }
-    const rows = [...loads.values()].sort(
-      (a, b) => b.waiting + b.in_progress - (a.waiting + a.in_progress),
-    );
+    // แสดงเฉพาะคนที่ยังมีงานค้าง และเรียงตามงานค้าง ไม่นับงานที่เสร็จแล้ว
+    const rows = [...loads.values()]
+      .filter((r) => r.waiting + r.in_progress > 0)
+      .sort((a, b) => b.waiting + b.in_progress - (a.waiting + a.in_progress));
     return ServiceResponse.ok({
       ...this.paginate(rows, query),
-      max: rows.reduce((m, r) => Math.max(m, r.waiting + r.in_progress), 0),
+      max: rows.reduce(
+        (m, r) => Math.max(m, r.waiting + r.in_progress + r.completed),
+        0,
+      ),
     });
   }
 }

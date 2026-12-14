@@ -65,6 +65,7 @@ export class DashboardUrgentItemModel {
 export class DashboardCourseProgressModel {
   @ApiProperty() course_id!: string;
   @ApiProperty() course_code!: string;
+  @ApiProperty() course_name!: string;
   @ApiProperty() total!: number;
   @ApiProperty() completed!: number;
   @ApiProperty() percent!: number;
@@ -75,6 +76,7 @@ export class DashboardWorkloadModel {
   @ApiProperty() name!: string;
   @ApiProperty() waiting!: number;
   @ApiProperty() in_progress!: number;
+  @ApiProperty() completed!: number;
 }
 
 /** ผลแบบแบ่งหน้า: items เฉพาะหน้าที่ขอ */
@@ -112,6 +114,6 @@ export class DashboardCoursePageModel extends DashboardPageModel<DashboardCourse
 export class DashboardWorkloadPageModel extends DashboardPageModel<DashboardWorkloadModel> {
   @ApiProperty({ type: [DashboardWorkloadModel] })
   declare items: DashboardWorkloadModel[];
-  @ApiProperty({ description: 'งานค้างสูงสุดของทุกหน้า (สเกลแกน X)' })
+  @ApiProperty({ description: 'จำนวนงานรวมสูงสุดต่อคนของทุกหน้า (สเกลแกน X)' })
   max!: number;
 }

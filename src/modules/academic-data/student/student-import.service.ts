@@ -257,6 +257,24 @@ export class StudentImportService {
         }
         return out;
       },
+      undefined,
+      (rows) => {
+        const created = rows.filter((row) => row.status === 'created');
+        return [
+          { field: 'created_count', newValue: `${created.length} คน` },
+          {
+            field: 'failed_count',
+            newValue: `${rows.length - created.length} คน`,
+          },
+          {
+            field: 'students',
+            newValue:
+              created
+                .map((row) => `${row.student_code} ${row.name}`)
+                .join('\n') || null,
+          },
+        ];
+      },
     );
 
     return ServiceResponse.ok(

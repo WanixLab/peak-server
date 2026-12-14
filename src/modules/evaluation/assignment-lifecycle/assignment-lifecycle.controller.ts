@@ -101,7 +101,9 @@ export class AssignmentLifecycleController {
   }
 
   @Put(':id/evaluators/:evaluatorId/extension')
-  @Audit(AUDIT_EVENT.EVALUATION_EVALUATOR_EXTENDED)
+  @Audit(AUDIT_EVENT.EVALUATION_EVALUATOR_EXTENDED, {
+    entityParam: 'evaluatorId',
+  })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   async extend(
     @Param('id', ParseUUIDPipe) id: string,
@@ -114,7 +116,7 @@ export class AssignmentLifecycleController {
   }
 
   @Post(':id/tasks/:taskId/allow-resubmit')
-  @Audit(AUDIT_EVENT.EVALUATION_TASK_REOPENED)
+  @Audit(AUDIT_EVENT.EVALUATION_TASK_REOPENED, { entityParam: 'taskId' })
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)
   async allowResubmit(
     @Param('id', ParseUUIDPipe) id: string,
