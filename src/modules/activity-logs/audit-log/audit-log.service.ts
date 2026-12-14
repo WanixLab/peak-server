@@ -6,9 +6,10 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, audit_log_details, audit_logs } from '@prisma/client';
 import { nowLocal, toLocalTime } from '../../../common/time.util';
 import {
+  AUDIT_ACTION_TYPE,
   AUDIT_ACTOR_TYPE,
   AUDIT_EVENT,
   AUDIT_MODULE,
@@ -19,38 +20,168 @@ import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
 import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
 import { PurgeLogsDto } from './dto/purge-logs.dto';
+import { AuditSnapshot, AuditSnapshotService } from './audit-snapshot.service';
 import { toAuditLogModel } from './mapper/audit-log.mapper';
 import type { AuditActorUserModel } from './entity/audit-log.model';
-import { RecordAuditLogInput } from './interfaces/record-audit-log.interface';
+import type {
+  AuditLogChange,
+  RecordAuditLogInput,
+} from './interfaces/record-audit-log.interface';
+import { auditRequest, entityIdOf } from './utils/audit-context.util';
 import {
   auditErrorMessage,
   auditResultOf,
   markAudited,
 } from './utils/audit-result.util';
+import {
+  ENTITY_LABEL_FIELD,
+  auditEntityLabel,
+} from './utils/audit-summary.util';
+import { auditInput, isSecretField } from './utils/audit-value.util';
 import type { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 
 const AUDIT_ALL_USER_TYPES = new Set(['ADMIN', 'SYSTEM_MANAGER']);
+
+/** เข้า/ออกระบบไม่ได้แก้ข้อมูล จึงไม่ต้องถ่ายสภาพข้อมูลหรือเก็บสิ่งที่กรอก */
+const SESSION_ACTIONS = new Set<string>([
+  AUDIT_ACTION_TYPE.LOGIN,
+  AUDIT_ACTION_TYPE.LOGOUT,
+]);
+
+/** คำตอบแบบประเมินและไฟล์นำเข้า: ไม่เก็บจาก request (อาจไม่ระบุตัวตน / มีข้อมูลส่วนบุคคล) */
+const INPUT_OMIT = ['values', 'level_scores', 'rows'];
+
+const UUID_LIST = /^[0-9a-f-]{36}(\n[0-9a-f-]{36})*$/i;
 
 @Injectable()
 export class AuditLogService {
   private readonly logger = new Logger(AuditLogService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly snapshots: AuditSnapshotService,
+  ) {}
 
   // ==========================================================================
   // เขียน log — ให้ module อื่นเรียกใช้
   // ==========================================================================
 
+  /** สภาพข้อมูลก่อนทำรายการ — เรียกก่อนแก้ แล้วส่งให้ record() */
+  async snapshot(
+    input: Pick<RecordAuditLogInput, 'actionType' | 'entityType' | 'entityId'>,
+  ): Promise<AuditSnapshot | null> {
+    if (SESSION_ACTIONS.has(input.actionType)) return null;
+    return this.snapshots.take(input.entityType, input.entityId);
+  }
+
+  /**
+   * ชื่อข้อมูล + รายการที่เปลี่ยน
+   *
+   * - สำเร็จ     เทียบสภาพก่อน/หลังจากฐานข้อมูล (สร้าง = ค่าใหม่ทั้งหมด, ลบ = ค่าเดิมทั้งหมด)
+   * - ไม่สำเร็จ  เก็บข้อมูลที่ผู้ใช้กรอกมา
+   */
+  private async describe(
+    input: RecordAuditLogInput,
+    succeeded: boolean,
+    before: AuditSnapshot | null,
+  ): Promise<{ label: string | null; changes: AuditLogChange[] }> {
+    const explicit = input.changes ?? [];
+    if (SESSION_ACTIONS.has(input.actionType)) {
+      return { label: null, changes: explicit };
+    }
+    const after = await this.snapshot(input);
+    const label = before?.label ?? after?.label ?? null;
+    const extra = input.extraChanges ?? [];
+    const typed = () =>
+      Object.entries(auditInput(auditRequest.getStore()?.body, INPUT_OMIT)).map(
+        ([field, newValue]) => ({ field, newValue }),
+      );
+
+    if (!succeeded) {
+      const changes = typed();
+      return { label, changes: changes.length ? changes : explicit };
+    }
+
+    const creating = input.actionType === AUDIT_ACTION_TYPE.CREATE;
+    if (!before && !(creating && after)) {
+      return {
+        label,
+        changes: [...(explicit.length ? explicit : typed()), ...extra],
+      };
+    }
+
+    const removed =
+      input.actionType === AUDIT_ACTION_TYPE.DELETE && !after?.active;
+    const old = before?.values ?? {};
+    const next = removed ? {} : (after?.values ?? {});
+    const changes: AuditLogChange[] = [
+      ...new Set([...Object.keys(old), ...Object.keys(next)]),
+    ]
+      .map((field) => ({
+        field,
+        oldValue: old[field] || null,
+        newValue: next[field] || null,
+      }))
+      .filter((change) => change.oldValue !== change.newValue);
+    return {
+      label,
+      changes: [
+        ...changes,
+        ...explicit.filter((change) => isSecretField(change.field)),
+        ...extra,
+      ],
+    };
+  }
+
+  private async detailRows(
+    input: RecordAuditLogInput,
+    succeeded: boolean,
+    before: AuditSnapshot | null,
+  ) {
+    try {
+      const { label, changes } = await this.describe(input, succeeded, before);
+      const resolved = await this.snapshots.resolveReferences(changes);
+      // รายการ id ที่แปลงเป็นชื่อไม่ได้ อ่านไม่รู้เรื่อง → บอกจำนวนแทน
+      const readable = (value?: string | null) =>
+        value?.includes('\n') && UUID_LIST.test(value)
+          ? `${value.split('\n').length} รายการ`
+          : (value ?? null);
+      return [
+        ...(label ? [{ field: ENTITY_LABEL_FIELD, newValue: label }] : []),
+        ...resolved,
+      ].map((change: AuditLogChange) => ({
+        field_name: change.field.slice(0, 255),
+        old_value: readable(change.oldValue),
+        new_value: readable(change.newValue),
+      }));
+    } catch (error) {
+      this.logger.warn(
+        `Failed to describe audit log (${input.eventCode}): ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return [];
+    }
+  }
+
   /**
    * บันทึก audit log 1 รายการ (พร้อม field changes ถ้ามี)
+   * before = สภาพข้อมูลก่อนแก้ (จาก snapshot()) ใช้บอกว่าอะไรเปลี่ยนจากอะไร
    *
    * ออกแบบให้ "ไม่มีวันทำให้ action หลักล้ม" — ถ้าเขียน log พลาด
    * จะแค่ warn ไม่ throw ต่อ
    */
-  async record(input: RecordAuditLogInput): Promise<void> {
+  async record(
+    input: RecordAuditLogInput,
+    before: AuditSnapshot | null = null,
+  ): Promise<void> {
     const result =
       input.result ??
       (input.status === false ? AUDIT_RESULT.FAILED : AUDIT_RESULT.SUCCESS);
+    const details = await this.detailRows(
+      input,
+      result === AUDIT_RESULT.SUCCESS,
+      before,
+    );
     try {
       await this.prisma.audit_logs.create({
         data: {
@@ -69,15 +200,7 @@ export class AuditLogService {
           status: result === AUDIT_RESULT.SUCCESS,
           result,
           created_at: nowLocal(),
-          audit_log_details: input.changes?.length
-            ? {
-                create: input.changes.map((c) => ({
-                  field_name: c.field,
-                  old_value: c.oldValue ?? null,
-                  new_value: c.newValue ?? null,
-                })),
-              }
-            : undefined,
+          audit_log_details: details.length ? { create: details } : undefined,
         },
       });
     } catch (error) {
@@ -108,24 +231,34 @@ export class AuditLogService {
     input: Omit<RecordAuditLogInput, 'status' | 'result'>,
     action: () => Promise<T>,
     resolveEntityId?: (result: T) => string | undefined,
+    resolveChanges?: (result: T) => AuditLogChange[],
   ): Promise<T> {
+    const before = await this.snapshot(input);
     try {
       const result = await action();
-      await this.record({
-        ...input,
-        result: AUDIT_RESULT.SUCCESS,
-        entityId: resolveEntityId ? resolveEntityId(result) : input.entityId,
-      });
+      await this.record(
+        {
+          ...input,
+          result: AUDIT_RESULT.SUCCESS,
+          entityId:
+            resolveEntityId?.(result) ?? input.entityId ?? entityIdOf(result),
+          extraChanges: resolveChanges?.(result),
+        },
+        before,
+      );
       return result;
     } catch (error) {
       const message = auditErrorMessage(error);
-      await this.record({
-        ...input,
-        result: auditResultOf(error),
-        description: input.description
-          ? `${input.description} — error: ${message}`
-          : `error: ${message}`,
-      });
+      await this.record(
+        {
+          ...input,
+          result: auditResultOf(error),
+          description: input.description
+            ? `${input.description} — error: ${message}`
+            : `error: ${message}`,
+        },
+        before,
+      );
       markAudited(error);
       throw error;
     }
@@ -162,14 +295,15 @@ export class AuditLogService {
         id: this.parseId(id),
         ...(await this.visibilityWhere(actor)),
       },
-      include: { audit_log_details: true },
+      include: { audit_log_details: { orderBy: { id: 'asc' } } },
     });
     if (!log) {
       throw new NotFoundException('Audit log not found');
     }
     const actors = await this.actorUsers([log.actor_id]);
+    const [named] = await this.withNames([log]);
     return ServiceResponse.ok(
-      toAuditLogModel(log, actors.get(log.actor_id ?? '') ?? null),
+      toAuditLogModel(named, actors.get(log.actor_id ?? '') ?? null, true),
       'Audit log retrieved successfully',
     );
   }
@@ -232,6 +366,16 @@ export class AuditLogService {
         { actor_name: { contains: query.search, mode: 'insensitive' } },
         { actor_id: { contains: query.search, mode: 'insensitive' } },
         { entity_id: { contains: query.search, mode: 'insensitive' } },
+        {
+          audit_log_details: {
+            some: {
+              OR: [
+                { old_value: { contains: query.search, mode: 'insensitive' } },
+                { new_value: { contains: query.search, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
       ];
     }
 
@@ -342,6 +486,7 @@ export class AuditLogService {
         orderBy: auditOrderBy(query),
         skip: query.page * query.page_size,
         take: query.page_size,
+        include: { audit_log_details: { orderBy: { id: 'asc' } } },
       }),
       this.prisma.audit_logs.count({ where }),
       this.prisma.audit_logs.count({
@@ -354,9 +499,12 @@ export class AuditLogService {
         where: { AND: [where, { result: AUDIT_RESULT.FAILED }] },
       }),
     ]);
-    const actors = await this.actorUsers(rows.map((row) => row.actor_id));
+    const [actors, named] = await Promise.all([
+      this.actorUsers(rows.map((row) => row.actor_id)),
+      this.withNames(rows),
+    ]);
     return {
-      items: rows.map((row) =>
+      items: named.map((row) =>
         toAuditLogModel(row, actors.get(row.actor_id ?? '') ?? null),
       ),
       total_count: total,
@@ -367,6 +515,51 @@ export class AuditLogService {
         failed,
       },
     };
+  }
+
+  /** log เก่าเก็บค่าเป็น id และไม่มีชื่อข้อมูล → เติมชื่อให้ก่อนแสดง */
+  private async withNames(
+    rows: (audit_logs & { audit_log_details: audit_log_details[] })[],
+  ) {
+    const unnamed = rows.filter(
+      (row) => !auditEntityLabel(row, row.audit_log_details),
+    );
+    const [resolved, labels] = await Promise.all([
+      this.snapshots.resolveReferences(
+        rows.flatMap((row) =>
+          row.audit_log_details.map((detail) => ({
+            id: detail.id,
+            field: detail.field_name,
+            oldValue: detail.old_value,
+            newValue: detail.new_value,
+          })),
+        ),
+      ),
+      this.snapshots.currentLabels(
+        unnamed.map((row) => ({ type: row.entity_type, id: row.entity_id })),
+      ),
+    ]);
+    const byId = new Map(resolved.map((item) => [item.id, item]));
+    return rows.map((row) => {
+      const details = row.audit_log_details.map((detail) => ({
+        ...detail,
+        old_value: byId.get(detail.id)?.oldValue ?? null,
+        new_value: byId.get(detail.id)?.newValue ?? null,
+      }));
+      const label = unnamed.includes(row)
+        ? labels.get(row.entity_id ?? '')
+        : undefined;
+      if (label) {
+        details.push({
+          id: 0n,
+          audit_log_id: row.id,
+          field_name: ENTITY_LABEL_FIELD,
+          old_value: null,
+          new_value: label,
+        });
+      }
+      return { ...row, audit_log_details: details };
+    });
   }
 
   /** ประเภทผู้ใช้/รูปของผู้ดำเนินการ (actor_id อาจไม่ใช่ uuid เช่น log ของระบบ) */

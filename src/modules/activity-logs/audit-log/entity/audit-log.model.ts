@@ -8,6 +8,9 @@ export class AuditLogDetailModel {
   @ApiProperty()
   field_name!: string;
 
+  @ApiProperty({ description: 'ชื่อช่องภาษาไทย' })
+  field_label!: string;
+
   @ApiProperty({ nullable: true })
   old_value!: string | null;
 
@@ -58,6 +61,15 @@ export class AuditLogModel {
 
   @ApiProperty({ nullable: true })
   description!: string | null;
+
+  @ApiProperty({ description: 'สรุปเหตุการณ์เป็นประโยคเดียว' })
+  summary!: string;
+
+  @ApiProperty({
+    nullable: true,
+    description: 'ชื่อของข้อมูลที่ถูกกระทำ ณ ตอนนั้น',
+  })
+  entity_label!: string | null;
 
   @ApiProperty()
   actor_type!: string;

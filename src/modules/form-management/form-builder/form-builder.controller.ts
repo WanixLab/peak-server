@@ -202,7 +202,7 @@ export class FormBuilderController {
 
   @RequireMenuPermission(FORM_MENU_PATHS, MENU_ACTION.MANAGE)
   @Post('forms/:id/clone-as-template')
-  @Audit(AUDIT_EVENT.FORM_CLONED_AS_TEMPLATE)
+  @Audit(AUDIT_EVENT.FORM_CLONED_AS_TEMPLATE, { entityParam: 'newId' })
   @ApiOperation({ summary: 'คัดลอก Form เป็น Template ใหม่โดยไม่แก้ต้นฉบับ' })
   @ApiFormResponseExample(FORM_RESPONSE_EXAMPLES.form, 201)
   cloneAsTemplate(

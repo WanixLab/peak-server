@@ -55,6 +55,12 @@ export interface RecordAuditLogInput {
   /** ผลลัพธ์ SUCCESS / WARNING / FAILED (ไม่ระบุ = คำนวณจาก status) */
   result?: AuditResult;
 
-  /** รายการ field ที่เปลี่ยน (สำหรับ action UPDATE) */
+  /**
+   * รายการ field ที่เปลี่ยน — ใช้เมื่อ entityType ไม่มี loader ใน AuditSnapshotService
+   * (ถ้ามี ระบบเทียบก่อน/หลังจากฐานข้อมูลให้เอง)
+   */
   changes?: AuditLogChange[];
+
+  /** ข้อมูลเพิ่มจากผลลัพธ์ที่ไม่ได้อยู่ในตัวข้อมูล เช่น จำนวนผู้รับแจ้งเตือน */
+  extraChanges?: AuditLogChange[];
 }
