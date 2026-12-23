@@ -11,12 +11,12 @@ import {
 } from 'class-validator';
 
 /**
- * สร้างงานประเมินรอบถัดไปของชุด (round_no = รอบล่าสุด + 1)
- * ผู้ประเมิน ผู้ถูกประเมิน การแบ่งหัวข้อ และการตั้งค่าอื่น ๆ คัดลอกจากรอบล่าสุด
- * ส่วนแบบฟอร์ม/เกณฑ์ของรอบนี้ต้องระบุเอง (สร้างจาก template และเผยแพร่ไว้ก่อน)
+ * สร้างงานประเมินครั้งถัดไปของชุด (round_no = ครั้งล่าสุด + 1)
+ * ผู้ประเมิน ผู้ถูกประเมิน การแบ่งหัวข้อ และการตั้งค่าอื่น ๆ คัดลอกจากครั้งล่าสุด
+ * ส่วนแบบฟอร์ม/เกณฑ์ของครั้งนี้ต้องระบุเอง (สร้างจาก template และเผยแพร่ไว้ก่อน)
  */
 export class CreateNextRoundDto {
-  @ApiProperty({ maxLength: 500, example: 'ประเมินทีม วงรอบ 2' })
+  @ApiProperty({ maxLength: 500, example: 'ประเมินทีม ครั้งที่ 2' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
@@ -29,7 +29,7 @@ export class CreateNextRoundDto {
 
   @ApiProperty({
     format: 'uuid',
-    description: 'form_versions.id ที่เผยแพร่แล้วของรอบนี้',
+    description: 'form_versions.id ที่เผยแพร่แล้วของครั้งนี้',
   })
   @IsUUID()
   form_version_id!: string;
@@ -51,7 +51,7 @@ export class CreateNextRoundDto {
 
   @ApiPropertyOptional({
     minimum: 0,
-    description: 'น้ำหนักของรอบนี้ (ไม่ระบุ = ใช้ค่าของรอบก่อน)',
+    description: 'น้ำหนักของครั้งนี้ (ไม่ระบุ = ใช้ค่าของครั้งก่อน)',
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })

@@ -238,14 +238,14 @@ export class AssignmentSeriesRefModel {
 
   @ApiPropertyOptional({
     nullable: true,
-    description: 'จำนวนวงรอบที่วางแผนไว้',
+    description: 'จำนวนครั้งที่วางแผนไว้',
   })
   total_rounds?: number | null;
 
-  @ApiPropertyOptional({ description: 'จำนวนวงรอบที่สร้างแล้ว' })
+  @ApiPropertyOptional({ description: 'จำนวนครั้งที่สร้างแล้ว' })
   round_count?: number;
 
-  @ApiPropertyOptional({ description: 'จำนวนวงรอบที่มีผลคะแนนแล้ว' })
+  @ApiPropertyOptional({ description: 'จำนวนครั้งที่มีผลคะแนนแล้ว' })
   scored_round_count?: number;
 }
 
@@ -286,7 +286,7 @@ export class EvaluatorAssignmentModel {
   @ApiProperty({
     type: AssignmentSeriesRefModel,
     nullable: true,
-    description: 'ชุดการประเมินที่งานนี้เป็นวงรอบหนึ่ง (null = งานเดี่ยว)',
+    description: 'ชุดการประเมินที่งานนี้เป็นครั้งหนึ่ง (null = งานเดี่ยว)',
   })
   series!: AssignmentSeriesRefModel | null;
 

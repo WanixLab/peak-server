@@ -5,7 +5,7 @@ import { ViewScoreController } from './view-score.controller';
 import { ViewScoreService } from './view-score.service';
 
 @Module({
-  // ชุดวงรอบ (series) ของหน้า score/view-scores ใช้ service เดียวกับ /evaluation-series
+  // ชุดการประเมิน (series) ของหน้า score/view-scores ใช้ service เดียวกับ /evaluation-series
   // FormBuilderModule: schema ของฟอร์ม ใช้แสดงคำตอบหน้าตาเดียวกับ form preview
   imports: [EvaluationSeriesModule, FormBuilderModule],
   controllers: [ViewScoreController],

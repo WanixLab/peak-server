@@ -485,7 +485,7 @@ export class AuditSnapshotService {
             status: row.statuses.name,
             rounds: auditList(
               row.evaluation_assignments.map(
-                (item) => `รอบ ${item.round_no ?? '-'}: ${item.title}`,
+                (item) => `ครั้งที่ ${item.round_no ?? '-'}: ${item.title}`,
               ),
             ),
           },

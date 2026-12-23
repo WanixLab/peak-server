@@ -33,7 +33,7 @@ import { EvaluationSeriesService } from './evaluation-series.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
 
-// ชุดการประเมินหลายวงรอบ — จัดการผ่านสิทธิ์เมนูมอบหมายการประเมิน, ดูคะแนนผ่านสิทธิ์เมนูดูคะแนน
+// ชุดการประเมินหลายครั้ง — จัดการผ่านสิทธิ์เมนูมอบหมายการประเมิน, ดูคะแนนผ่านสิทธิ์เมนูดูคะแนน
 @ApiTags('evaluation-series')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, MenuPermissionGuard)
@@ -67,7 +67,7 @@ export class EvaluationSeriesController {
     return this.seriesService.findOne(id);
   }
 
-  /** คะแนนรายวงรอบ + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด */
+  /** คะแนนรายครั้ง + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด */
   @Get(':id/scores')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(SeriesTargetScoreModel, { isArray: true })
@@ -104,7 +104,7 @@ export class EvaluationSeriesController {
     return this.seriesService.create(dto, actor);
   }
 
-  /** สร้างงานประเมินรอบถัดไป โดยคัดลอกผู้ประเมิน/ผู้ถูกประเมินจากรอบล่าสุด */
+  /** สร้างงานประเมินครั้งถัดไป โดยคัดลอกผู้ประเมิน/ผู้ถูกประเมินจากครั้งล่าสุด */
   @Post(':id/next-round')
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_NEXT_ROUND)
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)

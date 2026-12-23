@@ -774,7 +774,7 @@ model evaluation_assignments {
   @@index([status_id, start_at, due_at], map: "idx_evaluation_assignments_status_schedule")
 }
 
-/// ชุดการประเมินหลายวงรอบในรายวิชาเดียวกัน (เช่น ประเมินทีม 4 วงรอบ)
+/// ชุดการประเมินหลายครั้งในรายวิชาเดียวกัน (เช่น ประเมินทีม 4 ครั้ง)
 /// งานประเมินที่อยู่ในชุดเดียวกันใช้ series_id ร่วมกันและแยกกันด้วย round_no
 model evaluation_series {
   id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

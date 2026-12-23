@@ -45,7 +45,7 @@ export class EvaluationSeriesModel {
   @ApiProperty({ type: SeriesRefModel })
   status!: SeriesRefModel;
 
-  @ApiProperty({ description: 'จำนวนงานประเมิน (วงรอบ) ที่ผูกอยู่' })
+  @ApiProperty({ description: 'จำนวนงานประเมิน (ครั้ง) ที่ผูกอยู่' })
   round_count!: number;
 
   @ApiProperty({ nullable: true })
@@ -86,7 +86,7 @@ export class SeriesRoundModel {
   @ApiProperty({ type: String, format: 'date-time' })
   due_at!: Date;
 
-  @ApiProperty({ type: SeriesRefModel, description: 'แบบฟอร์มของรอบนี้' })
+  @ApiProperty({ type: SeriesRefModel, description: 'แบบฟอร์มของครั้งนี้' })
   form!: SeriesRefModel & { version_no: number };
 
   @ApiProperty({
@@ -157,7 +157,7 @@ export class SeriesRoundScoreModel {
   @ApiProperty({ nullable: true })
   weight!: number | null;
 
-  @ApiProperty({ nullable: true, description: 'null = ยังไม่มีผลของรอบนี้' })
+  @ApiProperty({ nullable: true, description: 'null = ยังไม่มีผลของครั้งนี้' })
   score!: number | null;
 
   @ApiProperty({ nullable: true })
@@ -186,13 +186,13 @@ export class SeriesTargetScoreModel {
   @ApiProperty({ enum: SERIES_SCORE_METHODS })
   score_method!: string;
 
-  @ApiProperty({ description: 'จำนวนวงรอบทั้งหมดของชุด' })
+  @ApiProperty({ description: 'จำนวนครั้งทั้งหมดของชุด' })
   total_rounds!: number;
 
-  @ApiProperty({ description: 'จำนวนวงรอบที่มีผลคะแนนแล้ว' })
+  @ApiProperty({ description: 'จำนวนครั้งที่มีผลคะแนนแล้ว' })
   graded_rounds!: number;
 
-  @ApiProperty({ nullable: true, description: 'ผลรวมคะแนนดิบของรอบที่มีผล' })
+  @ApiProperty({ nullable: true, description: 'ผลรวมคะแนนดิบของครั้งที่มีผล' })
   total_score!: number | null;
 
   @ApiProperty({ nullable: true })

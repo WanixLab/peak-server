@@ -91,12 +91,12 @@ export interface ReportMatchFnRow {
   answers: ReportAnswerFnRow[] | null;
 }
 
-/** ส่วนที่ function ใน DB ไม่มี: วงรอบ, ช่องในแบบฟอร์ม, ผลสรุป, รายชื่อสมาชิกทีม */
+/** ส่วนที่ function ใน DB ไม่มี: ครั้ง, ช่องในแบบฟอร์ม, ผลสรุป, รายชื่อสมาชิกทีม */
 export const scoreReportExtraSelect = {
   id: true,
   closed_at: true,
   results_released_at: true,
-  // วงรอบ (ถ้างานนี้อยู่ในชุดวงรอบ) — การ์ดความคืบหน้ารายวงรอบหน้า score/my-scores
+  // ครั้ง (ถ้างานนี้อยู่ในชุดการประเมิน) — การ์ดความคืบหน้ารายครั้งหน้า score/my-scores
   round_no: true,
   weight: true,
   evaluation_series: {

@@ -41,8 +41,8 @@ const METHOD_LABEL: Record<string, string> = {
 };
 
 /**
- * ไฟล์คะแนนรายวงรอบของชุดเดียว (.xlsx) — แท็บ "ชุดวงรอบ" หน้า score/view-scores
- * หนึ่งแถวต่อผู้ถูกประเมิน: คะแนนแต่ละรอบ (เขียว = ผ่าน, แดง = ไม่ผ่าน), คะแนนรวม, ความคืบหน้า
+ * ไฟล์คะแนนรายครั้งของชุดเดียว (.xlsx) — แท็บ "ชุดการประเมิน" หน้า score/view-scores
+ * หนึ่งแถวต่อผู้ถูกประเมิน: คะแนนแต่ละครั้ง (เขียว = ผ่าน, แดง = ไม่ผ่าน), คะแนนรวม, ความคืบหน้า
  */
 export async function buildSeriesExportFile(
   series: {
@@ -70,17 +70,17 @@ export async function buildSeriesExportFile(
       : []),
     ...(has('rounds')
       ? Array.from({ length: roundCount }, (_, i) => ({
-          header: `รอบ ${i + 1} (%)`,
+          header: `ครั้งที่ ${i + 1} (%)`,
           width: 12,
         }))
       : []),
     ...(has('total') ? [{ header: 'คะแนนรวม (%)', width: 14 }] : []),
-    ...(has('progress') ? [{ header: 'ประเมินแล้ว (รอบ)', width: 16 }] : []),
+    ...(has('progress') ? [{ header: 'ประเมินแล้ว (ครั้ง)', width: 16 }] : []),
   ];
 
   const workbook = new ExcelJS.Workbook();
   workbook.created = exportedAt;
-  const sheet = workbook.addWorksheet('คะแนนรายวงรอบ', {
+  const sheet = workbook.addWorksheet('คะแนนรายครั้ง', {
     views: [{ state: 'frozen', ySplit: HEADER_ROW, xSplit: 1 }],
   });
   sheet.columns = headers.map(({ width }) => ({ width }));

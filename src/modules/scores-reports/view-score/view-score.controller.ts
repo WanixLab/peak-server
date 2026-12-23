@@ -265,9 +265,9 @@ export class ViewScoreController {
   }
 
   /**
-   * ชุดวงรอบ (series) ทุกวิชา — แท็บ "ชุดวงรอบ" ของหน้า score/view-scores (ต้องอยู่ก่อน :targetId)
+   * ชุดการประเมิน (series) ทุกวิชา — แท็บ "ชุดการประเมิน" ของหน้า score/view-scores (ต้องอยู่ก่อน :targetId)
    * ข้อมูลเดียวกับ GET /evaluation-series แต่ตรวจสิทธิ์เมนูดูผลคะแนน
-   * คะแนนรายวงรอบของแต่ละชุดใช้ GET /evaluation-series/:id/scores
+   * คะแนนรายครั้งของแต่ละชุดใช้ GET /evaluation-series/:id/scores
    */
   @Get('series')
   @ApiBearerAuth()
@@ -283,7 +283,7 @@ export class ViewScoreController {
     return this.seriesService.findAll(query, this.access.seriesWhere(scope));
   }
 
-  /** ผู้ถูกประเมินหนึ่งรายในทุกรอบของชุด พร้อมคะแนนรายหัวข้อ — หน้าเปรียบเทียบแต่ละรอบ */
+  /** ผู้ถูกประเมินหนึ่งรายในทุกครั้งของชุด พร้อมคะแนนรายหัวข้อ — หน้าเปรียบเทียบแต่ละครั้ง */
   @Get('series/:id/targets/:entityId')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(SeriesTargetReportModel)
@@ -295,7 +295,7 @@ export class ViewScoreController {
     return this.viewScoreService.findSeriesTarget(id, entityId, actor);
   }
 
-  /** ไฟล์คะแนนรายวงรอบของชุด (.xlsx) — ผู้ถูกประเมินและคอลัมน์ตามที่เลือก */
+  /** ไฟล์คะแนนรายครั้งของชุด (.xlsx) — ผู้ถูกประเมินและคอลัมน์ตามที่เลือก */
   @Post('series/:id/export')
   @Audit(AUDIT_EVENT.SERIES_SCORE_EXPORTED)
   @ApiBearerAuth()

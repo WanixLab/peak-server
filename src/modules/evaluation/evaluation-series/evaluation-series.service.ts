@@ -83,7 +83,7 @@ interface RoundTaskCount {
   submitted_count: bigint;
 }
 
-/** แถวจาก get_evaluation_series_scores() — 1 แถว = ผู้ถูกประเมิน x วงรอบ */
+/** แถวจาก get_evaluation_series_scores() — 1 แถว = ผู้ถูกประเมิน x ครั้ง */
 interface SeriesScoreRow {
   target_type: string;
   target_id: string;
@@ -315,10 +315,10 @@ export class EvaluationSeriesService {
   }
 
   /**
-   * สร้างงานประเมินรอบถัดไป (round_no = รอบล่าสุด + 1) โดยคัดลอกผู้ประเมิน
-   * ผู้ถูกประเมิน และการตั้งค่าจากรอบล่าสุด ส่วนแบบฟอร์ม/เกณฑ์/ช่วงเวลารับจาก request
+   * สร้างงานประเมินครั้งถัดไป (round_no = ครั้งล่าสุด + 1) โดยคัดลอกผู้ประเมิน
+   * ผู้ถูกประเมิน และการตั้งค่าจากครั้งล่าสุด ส่วนแบบฟอร์ม/เกณฑ์/ช่วงเวลารับจาก request
    *
-   * การแบ่งหัวข้อ (topic split) ไม่ถูกคัดลอก เพราะเกณฑ์ของรอบใหม่เป็นคนละชุด
+   * การแบ่งหัวข้อ (topic split) ไม่ถูกคัดลอก เพราะเกณฑ์ของครั้งใหม่เป็นคนละชุด
    * — ผู้ประเมินทุกคนได้ครบทุกหัวข้อ แก้ภายหลังได้ที่ PUT /evaluator-assignment/:id
    */
   async createNextRound(
@@ -393,7 +393,7 @@ export class EvaluationSeriesService {
     );
   }
 
-  /** คะแนนรายวงรอบ + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด (หรือคนเดียวเมื่อระบุ targetId) */
+  /** คะแนนรายครั้ง + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด (หรือคนเดียวเมื่อระบุ targetId) */
   async findScores(
     id: string,
     targetId?: string,

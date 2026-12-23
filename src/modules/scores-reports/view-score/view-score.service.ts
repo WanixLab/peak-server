@@ -185,7 +185,7 @@ export class ViewScoreService {
   /**
    * รายงานของงานประเมินตามตัวกรอง — ใช้ function ใน DB:
    * get_score_report_assignment_list / _target_list / _match_list
-   * ส่วนที่ function ไม่มี (วงรอบ, ช่องในแบบฟอร์ม, ผลสรุป, สมาชิกทีม) ดึงด้วย Prisma
+   * ส่วนที่ function ไม่มี (ครั้งที่, ช่องในแบบฟอร์ม, ผลสรุป, สมาชิกทีม) ดึงด้วย Prisma
    */
   private async load(
     filter: {
@@ -523,7 +523,7 @@ export class ViewScoreService {
   }
 
   /**
-   * งานทุกรอบในชุดของผู้ถูกประเมินหนึ่งราย พร้อมคะแนนรายหัวข้อ ไว้เทียบแต่ละรอบ
+   * งานทุกครั้งในชุดของผู้ถูกประเมินหนึ่งราย พร้อมคะแนนรายหัวข้อ ไว้เทียบแต่ละครั้ง
    * — หน้า score/view-scores/view/series/:id/:entityId (entityId = students.id / groups.id / users.id)
    */
   async findSeriesTarget(
