@@ -14,6 +14,9 @@ import { ServiceResponse } from '../../../response';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { CourseScopeDto } from './dto/course-scope.dto';
+import { ListGroupTeamMembersDto } from './dto/list-team-members.dto';
+import { PagedTeamMembersModel } from './entity/team-member.model';
+import { findTeamMembers } from './team-members';
 import { ListGroupMembersDto } from './dto/list-group-members.dto';
 import { ListCourseGroupsDto } from './dto/list-course-groups.dto';
 import { MemberPreviewsQueryDto } from './dto/member-previews.dto';
@@ -148,6 +151,20 @@ export class GroupService {
         total_count,
       },
       'Group members retrieved successfully',
+    );
+  }
+
+  /** สมาชิกของกลุ่มในรายวิชาหนึ่ง ทีละหน้า */
+  async findTeamMembers(
+    id: string,
+    query: ListGroupTeamMembersDto,
+  ): Promise<ServiceResponse<PagedTeamMembersModel>> {
+    await this.ensureExists(id);
+    return ServiceResponse.ok(
+      await findTeamMembers(this.prisma, id, query.course_id, query, {
+        advisorFirst: true,
+      }),
+      'Team members retrieved successfully',
     );
   }
 

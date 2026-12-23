@@ -24,6 +24,7 @@ import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
 import { CourseScopeDto } from './dto/course-scope.dto';
 import { ListGroupMembersDto } from './dto/list-group-members.dto';
+import { ListGroupTeamMembersDto } from './dto/list-team-members.dto';
 import { MemberPreviewsQueryDto } from './dto/member-previews.dto';
 import { CreateGroupDto, UpdateGroupDto } from './dto/save-group.dto';
 import {
@@ -33,6 +34,7 @@ import {
   GroupWithMembersModel,
   PagedCourseGroupsModel,
 } from './entity/group.model';
+import { PagedTeamMembersModel } from './entity/team-member.model';
 import { GroupService } from './group.service';
 import { ListCourseGroupsDto } from './dto/list-course-groups.dto';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
@@ -115,6 +117,18 @@ export class GroupController {
   ) {
     await this.access.assertCourseInAcademicScope(query.course_id, actor);
     return this.groupService.findMembers(id, query);
+  }
+
+  /** สมาชิกของกลุ่มพร้อมรหัสนักศึกษา ทีละหน้า — หน้ารายละเอียดกลุ่ม */
+  @Get(':id/team-members')
+  @ApiServiceResponse(PagedTeamMembersModel)
+  async findTeamMembers(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: ListGroupTeamMembersDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertCourseInAcademicScope(query.course_id, actor);
+    return this.groupService.findTeamMembers(id, query);
   }
 
   @Post()
