@@ -6,6 +6,7 @@ const FIELD_LABELS: Record<string, string> = {
   assessment_type: 'รูปแบบการประเมิน',
   assignment: 'การมอบหมาย',
   attempt_no: 'ส่งครั้งที่',
+  availability: 'เวลาทำการหรือเวลาตอบกลับ',
   can_resubmit: 'ส่งซ้ำได้',
   closed_at: 'ปิดรับการประเมินเมื่อ',
   code: 'รหัส',
@@ -70,6 +71,7 @@ const FIELD_LABELS: Record<string, string> = {
   published_at: 'เผยแพร่เมื่อ',
   question: 'คำถาม',
   questions: 'คำถาม',
+  resolution_note: 'บันทึกการดำเนินการ',
   results_released_at: 'ประกาศผลเมื่อ',
   round_no: 'ครั้งที่',
   rounds: 'การประเมินแต่ละครั้ง',
@@ -104,6 +106,7 @@ const FIELD_LABELS: Record<string, string> = {
   title: 'ชื่อ',
   total_rounds: 'จำนวนครั้ง',
   total_score: 'คะแนนรวม',
+  type: 'ชนิด',
   user_id: 'บัญชีผู้ใช้',
   user_ids: 'สมาชิก',
   user_type: 'ประเภทผู้ใช้',
@@ -188,6 +191,8 @@ const ENTITY_NOUNS: Record<string, string> = {
   rubric_level: 'ระดับคะแนน',
   scoring_rubric: 'เกณฑ์การให้คะแนน',
   student: 'นักศึกษา',
+  support_channel: 'ช่องทางติดต่อ',
+  support_request: 'คำขอความช่วยเหลือ',
   user: 'ผู้ใช้',
 };
 

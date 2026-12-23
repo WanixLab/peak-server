@@ -18,6 +18,7 @@ export const AUDIT_MODULE = {
   SCORING_RUBRIC: 'Scoring Rubric',
   SCORE_REPORT: 'Score Report',
   CONSENT: 'Consent',
+  SUPPORT: 'Support',
 } as const;
 export type AuditModuleCode = keyof typeof AUDIT_MODULE;
 
@@ -879,6 +880,38 @@ export const AUDIT_EVENT = {
     moduleName: AUDIT_MODULE.CONSENT,
     actionType: AUDIT_ACTION_TYPE.CREATE,
     entityType: 'user_consent',
+  },
+  SUPPORT_REQUEST_UPDATED: {
+    eventCode: 'SUPPORT_REQUEST_UPDATED',
+    eventName: 'Update support request',
+    moduleCode: 'SUPPORT',
+    moduleName: AUDIT_MODULE.SUPPORT,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'support_request',
+  },
+  SUPPORT_CHANNEL_CREATED: {
+    eventCode: 'SUPPORT_CHANNEL_CREATED',
+    eventName: 'Create support channel',
+    moduleCode: 'SUPPORT',
+    moduleName: AUDIT_MODULE.SUPPORT,
+    actionType: AUDIT_ACTION_TYPE.CREATE,
+    entityType: 'support_channel',
+  },
+  SUPPORT_CHANNEL_UPDATED: {
+    eventCode: 'SUPPORT_CHANNEL_UPDATED',
+    eventName: 'Update support channel',
+    moduleCode: 'SUPPORT',
+    moduleName: AUDIT_MODULE.SUPPORT,
+    actionType: AUDIT_ACTION_TYPE.UPDATE,
+    entityType: 'support_channel',
+  },
+  SUPPORT_CHANNEL_DELETED: {
+    eventCode: 'SUPPORT_CHANNEL_DELETED',
+    eventName: 'Delete support channel',
+    moduleCode: 'SUPPORT',
+    moduleName: AUDIT_MODULE.SUPPORT,
+    actionType: AUDIT_ACTION_TYPE.DELETE,
+    entityType: 'support_channel',
   },
 } as const satisfies Record<string, AuditEventDef>;
 

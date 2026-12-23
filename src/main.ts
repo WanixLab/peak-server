@@ -235,6 +235,13 @@ const TAG_GROUPS: {
         description:
           'แคตตาล็อกสถานะของระบบ (ACTIVE / INACTIVE) — ไว้ดึง status_id ไปใช้ตอนสร้าง/แก้ไขข้อมูลที่ต้องอ้างสถานะ',
       },
+      {
+        name: 'support',
+        label: 'Support',
+        icon: 'lifebuoy',
+        description:
+          'ช่องทางติดต่อและคำขอความช่วยเหลือจากหน้า /help — เรียกได้โดยไม่ต้องเข้าสู่ระบบ',
+      },
     ],
   },
 ];

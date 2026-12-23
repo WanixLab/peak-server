@@ -1178,3 +1178,50 @@ model user_consents {
   @@index([user_id, consent_topic_id, responded_at(sort: Desc)], map: "idx_user_consents_user_topic")
   @@index([consent_topic_id, topic_version], map: "idx_user_consents_topic_version")
 }
+
+/// ช่องทางติดต่อทีม Support ที่แสดงในหน้า /help และ /support
+model support_channels {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code         String    @unique(map: "uq_support_channels_code", where: raw("(is_active = true)")) @db.VarChar(100)
+  /// EMAIL | PHONE | LINK กำหนดไอคอนและชนิดของปุ่ม
+  type         String    @db.VarChar(20)
+  title        String    @db.VarChar(255)
+  /// อีเมล เบอร์โทร หรือ URL ตาม type
+  value        String    @db.VarChar(500)
+  description  String?
+  /// เวลาทำการหรือระยะเวลาตอบกลับ
+  availability String?   @db.VarChar(255)
+  sort_order   Int       @default(1)
+  /// false = ซ่อนจากหน้าเว็บชั่วคราว
+  is_published Boolean   @default(true)
+  is_active    Boolean   @default(true)
+  created_by   String    @db.VarChar(255)
+  created_at   DateTime? @default(now()) @db.Timestamp(6)
+  updated_by   String?   @db.VarChar(255)
+  updated_at   DateTime? @db.Timestamp(6)
+}
+
+/// คำขอความช่วยเหลือจากหน้า /help (ผู้ส่งไม่ได้เข้าสู่ระบบ จึงไม่ผูกกับ users)
+model support_requests {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// เลขรันที่แสดงเป็น HELP-000001
+  request_no      Int       @unique(map: "uq_support_requests_no") @default(autoincrement())
+  /// LOGIN_FAILED | ACCOUNT_LOCKED | NO_PERMISSION | FORGOT_USERNAME | OTHER
+  issue_type      String    @db.VarChar(50)
+  name            String    @db.VarChar(255)
+  email           String    @db.VarChar(255)
+  /// ชื่อผู้ใช้ตามที่ผู้ส่งกรอก ยังไม่ได้ตรวจว่ามีจริง
+  username        String?   @db.VarChar(255)
+  details         String
+  /// NEW | IN_PROGRESS | RESOLVED | CLOSED
+  status          String    @default("NEW") @db.VarChar(20)
+  resolution_note String?
+  resolved_at     DateTime? @db.Timestamp(6)
+  ip_address      String?   @db.VarChar(100)
+  user_agent      String?
+  created_at      DateTime  @default(now()) @db.Timestamp(6)
+  updated_by      String?   @db.VarChar(255)
+  updated_at      DateTime? @db.Timestamp(6)
+
+  @@index([status, created_at(sort: Desc)], map: "idx_support_requests_status")
+}

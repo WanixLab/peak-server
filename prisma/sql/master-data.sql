@@ -85,6 +85,7 @@ INSERT INTO seed_menus VALUES
   ('ดูผลคะแนน', '/score/view-scores', 'Dashboard', 2.00, '/score'),
   ('ตั้งค่าการแจ้งเตือน', '/settings/notification-settings', 'NotificationsActive', 2.00, '/settings'),
   ('ความยินยอม (PDPA)', '/settings/consent', 'VerifiedUser', 3.00, '/settings'),
+  ('ศูนย์ช่วยเหลือ', '/settings/support', 'SupportAgent', 4.00, '/settings'),
   ('รายวิชา', '/academic-data/courses', 'MenuBook', 3.00, '/academic-data'),
   ('ประวัติการประเมิน', '/evaluation/history', 'History', 3.00, '/evaluation'),
   ('คลังแม่แบบ', '/form-management/templates', 'LibraryBooks', 2.00, '/form-management'),
