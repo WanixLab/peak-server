@@ -12,4 +12,12 @@ export class ListEvaluationSeriesDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   semester_id?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'เฉพาะชุดนี้ (ลิงก์มาจากงานประเมินของชุด)',
+  })
+  @IsOptional()
+  @IsUUID()
+  series_id?: string;
 }

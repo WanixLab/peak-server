@@ -26,7 +26,6 @@ import { ListEvaluationSeriesDto } from './dto/list-evaluation-series.dto';
 import { UpdateEvaluationSeriesDto } from './dto/update-evaluation-series.dto';
 import {
   EvaluationSeriesDetailModel,
-  EvaluationSeriesModel,
   SeriesTargetScoreModel,
 } from './entity/evaluation-series.model';
 import { AccessScopeService } from '../../authentication/access/access-scope.service';
@@ -47,9 +46,14 @@ export class EvaluationSeriesController {
 
   @Get()
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
-  @ApiPaginatedResponse(EvaluationSeriesModel)
-  findAll(@Query() query: ListEvaluationSeriesDto) {
-    return this.seriesService.findAll(query);
+  @ApiPaginatedResponse(EvaluationSeriesDetailModel)
+  async findAll(
+    @Query() query: ListEvaluationSeriesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    // เห็นเฉพาะชุดในขอบเขต (ผู้ดูแลระบบ = ทุกชุด)
+    const scope = await this.access.scopeOf(actor);
+    return this.seriesService.findAll(query, this.access.seriesWhere(scope));
   }
 
   @Get(':id')

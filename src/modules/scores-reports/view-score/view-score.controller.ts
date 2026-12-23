@@ -44,7 +44,7 @@ import {
 import { EXPORT_COLUMN_GROUPS, EXPORT_SHEETS } from './view-score-export-file';
 import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
 import { ListEvaluationSeriesDto } from '../../evaluation/evaluation-series/dto/list-evaluation-series.dto';
-import { EvaluationSeriesModel } from '../../evaluation/evaluation-series/entity/evaluation-series.model';
+import { EvaluationSeriesDetailModel } from '../../evaluation/evaluation-series/entity/evaluation-series.model';
 import { EvaluationSeriesService } from '../../evaluation/evaluation-series/evaluation-series.service';
 import { nowLocal } from '../../../common/time.util';
 import { ExportSeriesDto } from './dto/export-series.dto';
@@ -52,6 +52,7 @@ import {
   buildSeriesExportFile,
   SERIES_EXPORT_COLUMNS,
 } from './series-export-file';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { ViewScoreService } from './view-score.service';
 import { FormBuilderService } from '../../form-management/form-builder/form-builder.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
@@ -66,6 +67,7 @@ export class ViewScoreController {
     private readonly viewScoreService: ViewScoreService,
     private readonly seriesService: EvaluationSeriesService,
     private readonly formBuilder: FormBuilderService,
+    private readonly access: AccessScopeService,
   ) {}
 
   /** schema ของ form version ที่งานใช้ — แสดงคำตอบหน้า score/my-scores ให้หน้าตาเหมือน form preview */
@@ -271,9 +273,14 @@ export class ViewScoreController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
-  @ApiPaginatedResponse(EvaluationSeriesModel)
-  findSeries(@Query() query: ListEvaluationSeriesDto) {
-    return this.seriesService.findAll(query);
+  @ApiPaginatedResponse(EvaluationSeriesDetailModel)
+  async findSeries(
+    @Query() query: ListEvaluationSeriesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    // เห็นเฉพาะชุดในขอบเขต (ผู้ดูแลระบบ = ทุกชุด)
+    const scope = await this.access.scopeOf(actor);
+    return this.seriesService.findAll(query, this.access.seriesWhere(scope));
   }
 
   /** ผู้ถูกประเมินหนึ่งรายในทุกรอบของชุด พร้อมคะแนนรายหัวข้อ — หน้าเปรียบเทียบแต่ละรอบ */
@@ -307,7 +314,9 @@ export class ViewScoreController {
   async exportSeries(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ExportSeriesDto,
+    @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertSeries(id, actor);
     const [series, scores] = await Promise.all([
       this.seriesService.findOne(id),
       this.seriesService.findScores(id),

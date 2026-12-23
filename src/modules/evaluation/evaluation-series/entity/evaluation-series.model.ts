@@ -1,5 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
+import {
+  ASSIGNMENT_STATES,
+  type AssignmentState,
+} from '../../evaluator-assignment/entity/evaluator-assignment.model';
 import { SERIES_SCORE_METHODS } from '../dto/create-evaluation-series.dto';
 
 export class SeriesRefModel {
@@ -60,10 +64,6 @@ export class EvaluationSeriesModel {
   updated_at!: Date | null;
 }
 
-export class PagedEvaluationSeriesModel extends PagedResult(
-  EvaluationSeriesModel,
-) {}
-
 export class SeriesRoundModel {
   @ApiProperty()
   round_no!: number;
@@ -88,11 +88,60 @@ export class SeriesRoundModel {
 
   @ApiProperty({ type: SeriesRefModel, description: 'แบบฟอร์มของรอบนี้' })
   form!: SeriesRefModel & { version_no: number };
+
+  @ApiProperty({
+    enum: ASSIGNMENT_STATES,
+    description: 'คำนวณจาก start_at / due_at',
+  })
+  status!: AssignmentState;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  closed_at!: Date | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  results_released_at!: Date | null;
+
+  @ApiProperty({ description: 'จำนวนงานประเมินของครั้งนี้' })
+  task_count!: number;
+
+  @ApiProperty({ description: 'จำนวนงานประเมินที่ส่งแล้ว' })
+  submitted_count!: number;
 }
 
 export class EvaluationSeriesDetailModel extends EvaluationSeriesModel {
   @ApiProperty({ type: [SeriesRoundModel] })
   rounds!: SeriesRoundModel[];
+}
+
+/** ตัวเลขสรุปของทุกชุดในขอบเขต ไม่ขึ้นกับตัวกรอง */
+export class EvaluationSeriesSummaryModel {
+  @ApiProperty({ description: 'จำนวนชุดทั้งหมด' })
+  total!: number;
+
+  @ApiProperty({ description: 'ชุดที่ยังมอบหมายไม่ครบ (รวมชุดที่ไม่มีงาน)' })
+  incomplete!: number;
+
+  @ApiProperty({ description: 'ชุดที่ยังไม่มีงานประเมินเลย' })
+  empty!: number;
+
+  @ApiProperty({ description: 'จำนวนครั้งที่มอบหมายแล้ว' })
+  rounds!: number;
+
+  @ApiProperty({ description: 'จำนวนครั้งที่กำลังเปิดประเมิน' })
+  active_rounds!: number;
+
+  @ApiProperty()
+  total_tasks!: number;
+
+  @ApiProperty()
+  submitted!: number;
+}
+
+export class PagedEvaluationSeriesModel extends PagedResult(
+  EvaluationSeriesDetailModel,
+) {
+  @ApiProperty({ type: EvaluationSeriesSummaryModel })
+  summary!: EvaluationSeriesSummaryModel;
 }
 
 export class SeriesRoundScoreModel {
