@@ -11,7 +11,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
+import {
+  ApiPaginatedResponse,
+  PaginationQueryDto,
+} from '../../../common/dto/pagination.dto';
 import { MENU_ACTION, MENU_PATH } from '../../../constants';
 import { ApiServiceResponse } from '../../../response';
 import { CurrentUser } from '../../authentication/auth/decorators/current-user.decorator';
@@ -29,6 +32,7 @@ import {
   AssignmentEvaluatorCandidateModel,
   AssignmentTargetCandidateModel,
   AssignmentFormOptionModel,
+  AssignmentPersonModel,
   AssignmentResultRowModel,
   AssignmentTargetEvaluationsModel,
   CreatedEvaluatorAssignmentModel,
@@ -127,6 +131,32 @@ export class EvaluatorAssignmentController {
   ) {
     await this.access.assertAssignment(id, actor);
     return this.evaluatorAssignmentService.findOne(id);
+  }
+
+  /** ผู้ประเมินของการมอบหมาย ทีละหน้า */
+  @Get(':id/evaluators')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiPaginatedResponse(AssignmentPersonModel)
+  async findEvaluators(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertAssignment(id, actor);
+    return this.evaluatorAssignmentService.findEvaluators(id, query);
+  }
+
+  /** ผู้ถูกประเมินของการมอบหมาย ทีละหน้า */
+  @Get(':id/targets')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
+  @ApiPaginatedResponse(AssignmentPersonModel)
+  async findTargets(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    await this.access.assertAssignment(id, actor);
+    return this.evaluatorAssignmentService.findTargets(id, query);
   }
 
   @Get(':id/results')
