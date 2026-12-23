@@ -75,6 +75,8 @@ INSERT INTO seed_menus VALUES
   ('ประวัติการใช้งาน', '/activity-logs', 'History', 9.00, NULL),
   ('โครงสร้างองค์กร', '/academic-data/organization', 'AccountTree', 1.00, '/academic-data'),
   ('บันทึกการตรวจสอบ', '/activity-logs/audit-log', 'FactCheck', 1.00, '/activity-logs'),
+  ('บันทึกการทำงานของระบบ', '/activity-logs/application-log', 'Terminal', 2.00, '/activity-logs'),
+  ('บันทึกการเรียกใช้ API', '/activity-logs/request-log', 'Http', 3.00, '/activity-logs'),
   ('การประเมินของฉัน', '/evaluation/my-evaluations', 'FactCheck', 1.00, '/evaluation'),
   ('รายการแบบฟอร์ม', '/form-management/forms', 'Description', 1.00, '/form-management'),
   ('ผู้ใช้งาน', '/permission-management/user', 'People', 1.00, '/permission-management'),

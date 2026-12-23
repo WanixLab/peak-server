@@ -5,7 +5,11 @@ import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
+import type { Logger as PinoLogger } from 'pino';
 import { AppModule } from './app.module';
+import { flushLogs } from './logging/log-files';
+import { REQUEST_LOGGER } from './logging/logging.module';
+import { requestLogMiddleware } from './logging/request-log.middleware';
 
 // Pin the CDN bundle version — ทั้งกัน breaking change แบบไม่รู้ตัว และให้ CSS hack
 // ด้านล่าง (อิง DOM ภายในที่ไม่ใช่ public API) มีโอกาสพังน้อยลงเมื่อ Scalar ออกเวอร์ชันใหม่
@@ -206,6 +210,13 @@ const TAG_GROUPS: {
         icon: 'clipboard-text',
         description:
           'บันทึกการใช้งานระบบ — cross-cutting ไม่มีหมวดไหนพึ่งพา (เมนู Audit Log)',
+      },
+      {
+        name: 'system-log',
+        label: 'System Log',
+        icon: 'terminal-window',
+        description:
+          'Application log (การทำงานและ error ของแอป) และ Request log (request ที่เข้ามา) อ่านจากไฟล์ log ของ server',
       },
     ],
   },
@@ -410,7 +421,21 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   const config = app.get(ConfigService);
 
-  app.useLogger(app.get(Logger));
+  const logger = app.get(Logger);
+  app.useLogger(logger);
+
+  // error ที่ไม่มีใครจับ: ลง application log ให้ครบก่อนปิด process (Node ปิดอยู่แล้วตามปกติ)
+  const exitOnError = (error: unknown) => {
+    logger.fatal(error instanceof Error ? error : String(error), 'Process');
+    flushLogs();
+    process.exit(1);
+  };
+  process.on('uncaughtException', exitOnError);
+  process.on('unhandledRejection', exitOnError);
+
+  // ต้องเป็น middleware ตัวแรก ให้ request log เห็นทุก request
+  app.use(requestLogMiddleware(app.get<PinoLogger>(REQUEST_LOGGER)));
+
   // Relax CSP so the API docs UIs can run: Scalar loads its script from the
   // jsdelivr CDN + an inline init script; Swagger UI uses inline scripts too.
   app.use(
@@ -474,7 +499,6 @@ async function bootstrap() {
 
   const port = config.get<number>('port')!;
   await app.listen(port);
-  const logger = app.get(Logger);
   logger.log(`🚀 Server running on http://localhost:${port}/api`);
   logger.log(`📚 Scalar docs:  http://localhost:${port}/docs`);
   logger.log(`📖 Swagger docs: http://localhost:${port}/swagger`);

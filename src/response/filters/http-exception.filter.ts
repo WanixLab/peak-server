@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { safeUrl, setRequestError } from '../../logging/request-log.middleware';
 import { ServiceResponse } from '../dto/service-response.dto';
 
 /**
@@ -57,10 +58,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       // log เฉพาะ error ฝั่ง server เพื่อไม่ให้ log ท่วมด้วย 4xx ปกติ
       this.logger.error(
-        `${request.method} ${request.url} -> ${status}`,
-        exception instanceof Error ? exception.stack : String(exception),
+        `${request.method} ${safeUrl(request.originalUrl)} -> ${status}` +
+          (exception instanceof Error ? '' : `: ${String(exception)}`),
+        exception instanceof Error ? exception.stack : undefined,
       );
     }
+
+    // ให้ request log บอกสาเหตุได้ (validation error มีหลายรายการอยู่ใน data)
+    const errors = (data as { errors?: unknown[] } | null)?.errors;
+    setRequestError(response, errors ? errors.join(', ') : message);
 
     response.status(status).json(ServiceResponse.fail(message, data));
   }

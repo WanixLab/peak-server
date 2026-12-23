@@ -124,6 +124,12 @@
     "ttlSec": 60,
     "limit": 100
   },
+  "log": {
+    "dir": "logs",
+    "level": "info",
+    "maxFileSize": "10m",
+    "maxFiles": 30
+  },
   "environments": {
     "local": {},
     "dev": {

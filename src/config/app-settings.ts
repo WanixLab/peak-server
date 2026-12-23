@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
+import type { LogSettings } from '../logging/log-files';
 import type { MailBranding } from '../modules/notification/mail-template.renderer';
 
 /**
@@ -34,6 +35,7 @@ export interface AppSettings {
   };
   notification: { appUrl: string; reminderHours: number };
   throttle: { ttlSec: number; limit: number };
+  log: LogSettings;
 }
 
 type Json = Record<string, unknown>;

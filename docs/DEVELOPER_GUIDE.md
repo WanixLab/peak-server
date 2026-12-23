@@ -95,6 +95,7 @@ src/
 ├── config/                  # การอ่านค่า environment และ validation schema
 ├── database/                # PrismaModule (global) และ PrismaService
 ├── redis/                   # RedisModule (global) — เชื่อมต่อ Valkey
+├── logging/                  # ไฟล์ application log และ request log
 ├── common/
 │   ├── dto/pagination.dto.ts   # PaginationQueryDto, PagedResult(), ApiPaginatedResponse
 │   └── time.util.ts             # nowLocal() — ใช้แทน new Date() ทุกจุดที่บันทึกเวลาลงฐานข้อมูล
@@ -108,7 +109,7 @@ src/
     ├── form-management/      # form-builder, scoring-rubric, template-library
     ├── evaluation/           # evaluation, evaluator-assignment
     ├── scores-reports/       # view-score, dashboard
-    └── activity-logs/        # audit-log — AuditLogService (global)
+    └── activity-logs/        # audit-log — AuditLogService (global), system-log
 ```
 
 แต่ละโฟลเดอร์หมวดมี `<group>.module.ts` เป็น module กลางที่ import/export เฉพาะโมดูลย่อยในหมวดนั้น และ `app.module.ts` import แค่ 7 module กลางนี้
@@ -255,6 +256,21 @@ async create(dto: CreateFacultyDto, actor: AuthUser) {
 ```
 
 `AuditLogService` เป็น global provider inject เข้า constructor ได้โดยไม่ต้อง import module `track()` จะบันทึกผลลัพธ์ทั้งสำเร็จและล้มเหลวให้อัตโนมัติ และไม่ทำให้ transaction หลักล้มเหลวแม้การบันทึก log จะผิดพลาด
+
+### 4.7 Application log และ Request log
+
+เก็บเป็นไฟล์ JSON บรรทัดละรายการ (โค้ดอยู่ที่ [`src/logging/`](../src/logging/)) และแสดงใน console ด้วย
+
+| ไฟล์ | เก็บอะไร | เขียนโดย |
+|---|---|---|
+| `logs/application/application.<วันที่>.<ลำดับ>.log` | การทำงาน คำเตือน และ error พร้อม stack | `Logger` ของ Nest |
+| `logs/request/request.<วันที่>.<ลำดับ>.log` | ทุก request ยกเว้น `OPTIONS` | `requestLogMiddleware` |
+
+- ใน service ใช้ `private readonly logger = new Logger(XxxService.name)` ตามปกติ ถ้าเป็น error ให้ส่ง stack ด้วย: `this.logger.error('ข้อความ', error.stack)`
+- ทั้งสองไฟล์ใช้ `reqId` เดียวกัน และส่งกลับทาง header `X-Request-Id`
+- request log ไม่เก็บ body และปิดค่า query ที่เป็นความลับ ห้ามเขียนรหัสผ่านหรือ token ลง application log เอง
+- ขึ้นไฟล์ใหม่ทุกวันหรือเมื่อครบ 10 MB และเก็บย้อนหลัง 30 ไฟล์ต่อชนิด ตั้งค่าที่ `log` ใน `app.setting.json` หรือใช้ `LOG_DIR`, `LOG_LEVEL`
+- หน้าเว็บอ่านผ่าน `GET /api/system-log/application` และ `/api/system-log/request` ต้องรัน `npm run db:sql:system-log` แล้วเปิดสิทธิ์เมนูที่หน้ากลุ่มสิทธิ์ก่อน
 
 ---
 

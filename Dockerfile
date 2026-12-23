@@ -35,6 +35,8 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/app.setting.json ./app.setting.json
+# โฟลเดอร์ log ต้องเป็นของ user node ก่อน volume มาต่อ
+RUN mkdir -p logs && chown node:node logs
 EXPOSE 5000
 USER node
 CMD ["node", "dist/main.js"]
