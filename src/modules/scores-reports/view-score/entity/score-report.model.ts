@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PagedResult } from '../../../../common/dto/pagination.dto';
 
 /**
  * โมเดลรายงานคะแนน — ใช้ร่วมกันทั้งหน้า "คะแนนของฉัน", "ดูผลคะแนน",
@@ -229,6 +230,8 @@ export class ReportMatchModel {
   @ApiProperty({ type: ReportTaskModel })
   task!: ReportTaskModel;
 }
+
+export class PagedReportMatchesModel extends PagedResult(ReportMatchModel) {}
 
 export class ReportTargetModel {
   @ApiProperty({ format: 'uuid', description: 'assignment_targets.id' })

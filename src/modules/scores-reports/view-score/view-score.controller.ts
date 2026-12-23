@@ -23,6 +23,9 @@ import type { AuthUser } from '../../authentication/auth/decorators/current-user
 import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
+import { ListTeamMembersDto } from '../../academic-data/group/dto/list-team-members.dto';
+import { PagedTeamMembersModel } from '../../academic-data/group/entity/team-member.model';
+import { ListTargetEvaluatorsDto } from './dto/list-target-evaluators.dto';
 import { ExportViewScoreDto } from './dto/export-view-score.dto';
 import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
@@ -33,6 +36,7 @@ import {
   ViewScoresModel,
 } from './entity/view-score.model';
 import {
+  PagedReportMatchesModel,
   ScoreReportModel,
   SeriesTargetReportModel,
   ViewScoreResultsModel,
@@ -115,6 +119,74 @@ export class ViewScoreController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.viewScoreService.findReportOf(targetId, actor);
+  }
+
+  /** ผู้ประเมินของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('report/:targetId/evaluators')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedReportMatchesModel)
+  findTargetEvaluators(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTargetEvaluatorsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetEvaluators(
+      targetId,
+      query,
+      actor,
+      false,
+    );
+  }
+
+  /** สมาชิกทีมของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('report/:targetId/team-members')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedTeamMembersModel)
+  findTargetTeamMembers(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTeamMembersDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetTeamMembers(
+      targetId,
+      query,
+      actor,
+      false,
+    );
+  }
+
+  /** ผู้ประเมินของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('my/targets/:targetId/evaluators')
+  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedReportMatchesModel)
+  findTargetEvaluatorsMine(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTargetEvaluatorsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetEvaluators(
+      targetId,
+      query,
+      actor,
+      true,
+    );
+  }
+
+  /** สมาชิกทีมของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('my/targets/:targetId/team-members')
+  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedTeamMembersModel)
+  findTargetTeamMembersMine(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTeamMembersDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetTeamMembers(
+      targetId,
+      query,
+      actor,
+      true,
+    );
   }
 
   /** ตารางผลการประเมินทีละหน้า ตามตัวกรอง/การเรียง — หน้า score/view-scores (ต้องอยู่ก่อน :targetId) */
