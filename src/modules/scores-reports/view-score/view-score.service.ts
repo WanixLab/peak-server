@@ -26,7 +26,6 @@ import {
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
 import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
 import {
-  ScoreExportModel,
   ViewScoreDetailModel,
   ViewScoreItemModel,
   ViewScoreSummaryModel,
@@ -101,7 +100,7 @@ export class ViewScoreService {
   }
 
   /**
-   * ผลของทุกเป้าหมาย — หน้า "ดูผลคะแนน", "ส่งออกรายงาน" และแดชบอร์ด
+   * ผลของทุกเป้าหมาย — หน้า "ดูผลคะแนน" และแดชบอร์ด
    *  - ผู้ดูแลระบบ: ทุกงาน ครบทุกอย่าง
    *  - ผู้สร้างงาน: งานของตัวเอง ครบทุกอย่าง
    *  - ผู้ประเมินทั่วไป: เฉพาะคู่ที่ตัวเองประเมิน ไม่เห็นผู้ประเมินคนอื่น
@@ -630,51 +629,6 @@ export class ViewScoreService {
       toViewScoreDetail(row),
       'Score detail retrieved successfully',
     );
-  }
-
-  /**
-   * ข้อมูลหน้าส่งออกรายงาน — หนึ่งแถวต่อผู้ประเมินแต่ละคนของผู้ถูกประเมินทุกรายการ
-   * พร้อมคะแนนจริง คำตอบรายข้อ และเทอม — สรุปรายผู้ถูกประเมิน/รายวิชาทำฝั่ง client
-   */
-  async findExport(
-    actor: AuthUser,
-  ): Promise<ServiceResponse<ScoreExportModel>> {
-    // สิทธิ์เดียวกับ /view-score/all
-    const visibleIds = [
-      ...this.visibleTargets(await this.reportOf(actor)).keys(),
-    ];
-    const where = { ...viewTargetWhere, id: { in: visibleIds } };
-    const [rows, detailRows, semesters] = await Promise.all([
-      this.prisma.assignment_targets.findMany({
-        where,
-        select: viewTargetSelect,
-        orderBy: { assignments: { due_at: 'desc' } },
-      }),
-      this.prisma.assignment_targets.findMany({
-        where,
-        select: viewTargetDetailSelect,
-      }),
-      this.prisma.semesters.findMany({
-        where: { is_active: true, academic_years: { is_active: true } },
-        select: viewSemesterSelect,
-      }),
-    ]);
-
-    const detailOf = new Map(
-      detailRows.map((row) => [row.id, toViewScoreDetail(row)]),
-    );
-    const now = nowLocal();
-    const items = rows.flatMap((row) => {
-      const detail = detailOf.get(row.id);
-      if (!detail) return [];
-      return toScoreExportRows(
-        toViewScoreItem(row, now),
-        detail,
-        termOf(row.assignments.start_at, semesters),
-      );
-    });
-
-    return ServiceResponse.ok({ items }, 'Score export retrieved successfully');
   }
 
   /**

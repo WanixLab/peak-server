@@ -30,7 +30,6 @@ import { ExportViewScoreDto } from './dto/export-view-score.dto';
 import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
 import {
-  ScoreExportModel,
   ViewScoreDetailModel,
   ViewScoreSummaryModel,
   ViewScoresModel,
@@ -92,7 +91,7 @@ export class ViewScoreController {
     return this.viewScoreService.findMine(actor);
   }
 
-  /** ผลการประเมินทุกเป้าหมายในขอบเขตของผู้ใช้ — หน้า score/view-scores และ score/export */
+  /** ผลการประเมินทุกเป้าหมายในขอบเขตของผู้ใช้ — หน้า score/view-scores */
   @Get('all')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(ScoreReportModel)
@@ -215,16 +214,6 @@ export class ViewScoreController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.viewScoreService.findSummary(query, actor);
-  }
-
-  /** แถวรายผู้ประเมินพร้อมคะแนนจริงและคำตอบรายข้อ — หน้า score/export (ต้องอยู่ก่อน :targetId) */
-  @Get('export')
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
-  @RequireMenuPermission(MENU_PATH.SCORE_EXPORT, MENU_ACTION.VIEW)
-  @ApiServiceResponse(ScoreExportModel)
-  findExport(@CurrentUser() actor: AuthUser) {
-    return this.viewScoreService.findExport(actor);
   }
 
   /** ไฟล์ผลการประเมิน (.xlsx) ของแถวที่แสดงอยู่หลังกรอง — ปุ่ม "ส่งออก Excel" */

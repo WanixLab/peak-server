@@ -2,8 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
 
 /**
- * โมเดลรายงานคะแนน — ใช้ร่วมกันทั้งหน้า "คะแนนของฉัน", "ดูผลคะแนน",
- * "ส่งออกรายงาน" และ "แดชบอร์ด"
+ * โมเดลรายงานคะแนน — ใช้ร่วมกันทั้งหน้า "คะแนนของฉัน", "ดูผลคะแนน"
+ * และ "แดชบอร์ด"
  * โครงสร้างไล่ตามความสัมพันธ์ใน DB:
  * evaluation_assignments -> assignment_matches -> evaluation_tasks -> evaluation_responses
  * และผลสรุปต่อเป้าหมายจาก evaluation_results

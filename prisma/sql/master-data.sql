@@ -87,8 +87,6 @@ INSERT INTO seed_menus VALUES
   ('ความยินยอม (PDPA)', '/settings/consent', 'VerifiedUser', 3.00, '/settings'),
   ('รายวิชา', '/academic-data/courses', 'MenuBook', 3.00, '/academic-data'),
   ('ประวัติการประเมิน', '/evaluation/history', 'History', 3.00, '/evaluation'),
-  ('การประเมินทีม', '/evaluation/team', 'Groups', 4.00, '/evaluation'),
-  ('ส่งออกรายงาน', '/score/export', 'FileDownload', 3.00, '/score'),
   ('คลังแม่แบบ', '/form-management/templates', 'LibraryBooks', 2.00, '/form-management'),
   ('นักศึกษา', '/academic-data/students', 'School', 4.00, '/academic-data'),
   ('Rubric และคะแนน', '/form-management/rubric', 'Rule', 3.00, '/form-management'),
@@ -113,6 +111,17 @@ WHERE v.parent_path IS NOT NULL
 -- Renames / reorders existing rows too, so re-running brings older databases up to date.
 UPDATE menus SET is_active = false, updated_by = 'SYSTEM', updated_at = now()
 WHERE path = '/form-management/builder' AND is_active;
+
+-- Retired menus: team evaluation and report export (scores are exported from view-scores).
+-- Their group permissions go too, so no group keeps pointing at an inactive menu.
+UPDATE group_permission_details gd
+SET is_active = false, updated_by = 'SYSTEM', updated_at = now()
+FROM menus m
+WHERE m.id = gd.menu_id AND gd.is_active
+  AND m.path IN ('/evaluation/team', '/score/export');
+
+UPDATE menus SET is_active = false, updated_by = 'SYSTEM', updated_at = now()
+WHERE path IN ('/evaluation/team', '/score/export') AND is_active;
 
 UPDATE menus m
 SET name = v.name, sort_order = v.sort_order, updated_by = 'SYSTEM', updated_at = now()

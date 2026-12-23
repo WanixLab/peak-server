@@ -200,11 +200,6 @@ export class ScoreExportRowModel {
   answers!: string;
 }
 
-export class ScoreExportModel {
-  @ApiProperty({ type: [ScoreExportRowModel] })
-  items!: ScoreExportRowModel[];
-}
-
 export class ScoreBandCourseModel {
   @ApiProperty()
   course_code!: string;
