@@ -12,7 +12,7 @@ import {
 } from 'class-validator';
 
 /**
- * วิธีรวมคะแนนทุกวงรอบของชุดการประเมิน
+ * วิธีรวมคะแนนทุกครั้งของชุดการประเมิน
  * วิธีเดียวกับสูตรของเกณฑ์ให้คะแนน (rubric)
  * - SUM: ผลรวมคะแนน
  * - AVERAGE: ค่าเฉลี่ยเปอร์เซ็นต์ของแต่ละครั้ง
@@ -49,7 +49,7 @@ export class CreateEvaluationSeriesDto {
   })
   code!: string;
 
-  @ApiProperty({ example: 'ประเมินทีม 4 วงรอบ', maxLength: 500 })
+  @ApiProperty({ example: 'ประเมินทีม 4 ครั้ง', maxLength: 500 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
@@ -63,7 +63,7 @@ export class CreateEvaluationSeriesDto {
   @ApiPropertyOptional({
     minimum: 1,
     example: 4,
-    description: 'จำนวนวงรอบที่วางแผนไว้ (ไม่ระบุ = ไม่จำกัด)',
+    description: 'จำนวนครั้งที่วางแผนไว้ (ไม่ระบุ = ไม่จำกัด)',
   })
   @IsOptional()
   @IsInt()

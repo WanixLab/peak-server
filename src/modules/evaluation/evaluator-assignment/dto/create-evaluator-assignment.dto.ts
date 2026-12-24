@@ -153,7 +153,7 @@ export class CreateEvaluatorAssignmentDto {
     format: 'uuid',
     nullable: true,
     description:
-      'evaluation_series.id เมื่องานนี้เป็นวงรอบหนึ่งของชุดการประเมิน (ต้องเป็นรายวิชาเดียวกัน) — ' +
+      'evaluation_series.id เมื่องานนี้เป็นครั้งหนึ่งของชุดการประเมิน (ต้องเป็นรายวิชาเดียวกัน) — ' +
       'ตอนแก้ไข: ไม่ส่ง = คงค่าเดิม, null = นำออกจากชุด',
   })
   @IsOptional()
@@ -163,7 +163,7 @@ export class CreateEvaluatorAssignmentDto {
   @ApiPropertyOptional({
     minimum: 1,
     nullable: true,
-    description: 'วงรอบที่ (ต้องส่งคู่กับ series_id และห้ามซ้ำในชุดเดียวกัน)',
+    description: 'ครั้งที่ (ต้องส่งคู่กับ series_id และห้ามซ้ำในชุดเดียวกัน)',
   })
   @IsOptional()
   @IsInt()
@@ -173,7 +173,7 @@ export class CreateEvaluatorAssignmentDto {
   @ApiPropertyOptional({
     minimum: 0,
     nullable: true,
-    description: 'น้ำหนักของวงรอบนี้ในคะแนนรวมของชุด (ไม่ระบุ = 1)',
+    description: 'น้ำหนักของครั้งนี้ในคะแนนรวมของชุด (ไม่ระบุ = 1)',
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })

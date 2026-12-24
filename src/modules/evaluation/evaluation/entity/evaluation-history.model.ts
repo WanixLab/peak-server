@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PagedResult } from '../../../../common/dto/pagination.dto';
 import {
   MyEvaluationsModel,
   MyEvaluationEvaluatorModel,
@@ -122,6 +123,10 @@ export class EvaluationHistoryFieldScoreModel {
   @ApiProperty()
   max!: number;
 }
+
+export class PagedHistoryPeersModel extends PagedResult(
+  EvaluationHistoryItemModel,
+) {}
 
 /** หน้า evaluation/history/view/:id — คำตอบของครั้งที่เลือก + บริบทสำหรับดูผล */
 export class EvaluationHistoryDetailModel {

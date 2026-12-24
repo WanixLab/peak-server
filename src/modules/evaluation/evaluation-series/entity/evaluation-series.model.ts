@@ -1,5 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PagedResult } from '../../../../common/dto/pagination.dto';
+import {
+  ASSIGNMENT_STATES,
+  type AssignmentState,
+} from '../../evaluator-assignment/entity/evaluator-assignment.model';
 import { SERIES_SCORE_METHODS } from '../dto/create-evaluation-series.dto';
 
 export class SeriesRefModel {
@@ -41,7 +45,7 @@ export class EvaluationSeriesModel {
   @ApiProperty({ type: SeriesRefModel })
   status!: SeriesRefModel;
 
-  @ApiProperty({ description: 'จำนวนงานประเมิน (วงรอบ) ที่ผูกอยู่' })
+  @ApiProperty({ description: 'จำนวนงานประเมิน (ครั้ง) ที่ผูกอยู่' })
   round_count!: number;
 
   @ApiProperty({ nullable: true })
@@ -59,10 +63,6 @@ export class EvaluationSeriesModel {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   updated_at!: Date | null;
 }
-
-export class PagedEvaluationSeriesModel extends PagedResult(
-  EvaluationSeriesModel,
-) {}
 
 export class SeriesRoundModel {
   @ApiProperty()
@@ -86,13 +86,62 @@ export class SeriesRoundModel {
   @ApiProperty({ type: String, format: 'date-time' })
   due_at!: Date;
 
-  @ApiProperty({ type: SeriesRefModel, description: 'แบบฟอร์มของรอบนี้' })
+  @ApiProperty({ type: SeriesRefModel, description: 'แบบฟอร์มของครั้งนี้' })
   form!: SeriesRefModel & { version_no: number };
+
+  @ApiProperty({
+    enum: ASSIGNMENT_STATES,
+    description: 'คำนวณจาก start_at / due_at',
+  })
+  status!: AssignmentState;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  closed_at!: Date | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  results_released_at!: Date | null;
+
+  @ApiProperty({ description: 'จำนวนงานประเมินของครั้งนี้' })
+  task_count!: number;
+
+  @ApiProperty({ description: 'จำนวนงานประเมินที่ส่งแล้ว' })
+  submitted_count!: number;
 }
 
 export class EvaluationSeriesDetailModel extends EvaluationSeriesModel {
   @ApiProperty({ type: [SeriesRoundModel] })
   rounds!: SeriesRoundModel[];
+}
+
+/** ตัวเลขสรุปของทุกชุดในขอบเขต ไม่ขึ้นกับตัวกรอง */
+export class EvaluationSeriesSummaryModel {
+  @ApiProperty({ description: 'จำนวนชุดทั้งหมด' })
+  total!: number;
+
+  @ApiProperty({ description: 'ชุดที่ยังมอบหมายไม่ครบ (รวมชุดที่ไม่มีงาน)' })
+  incomplete!: number;
+
+  @ApiProperty({ description: 'ชุดที่ยังไม่มีงานประเมินเลย' })
+  empty!: number;
+
+  @ApiProperty({ description: 'จำนวนครั้งที่มอบหมายแล้ว' })
+  rounds!: number;
+
+  @ApiProperty({ description: 'จำนวนครั้งที่กำลังเปิดประเมิน' })
+  active_rounds!: number;
+
+  @ApiProperty()
+  total_tasks!: number;
+
+  @ApiProperty()
+  submitted!: number;
+}
+
+export class PagedEvaluationSeriesModel extends PagedResult(
+  EvaluationSeriesDetailModel,
+) {
+  @ApiProperty({ type: EvaluationSeriesSummaryModel })
+  summary!: EvaluationSeriesSummaryModel;
 }
 
 export class SeriesRoundScoreModel {
@@ -108,7 +157,7 @@ export class SeriesRoundScoreModel {
   @ApiProperty({ nullable: true })
   weight!: number | null;
 
-  @ApiProperty({ nullable: true, description: 'null = ยังไม่มีผลของรอบนี้' })
+  @ApiProperty({ nullable: true, description: 'null = ยังไม่มีผลของครั้งนี้' })
   score!: number | null;
 
   @ApiProperty({ nullable: true })
@@ -137,13 +186,13 @@ export class SeriesTargetScoreModel {
   @ApiProperty({ enum: SERIES_SCORE_METHODS })
   score_method!: string;
 
-  @ApiProperty({ description: 'จำนวนวงรอบทั้งหมดของชุด' })
+  @ApiProperty({ description: 'จำนวนครั้งทั้งหมดของชุด' })
   total_rounds!: number;
 
-  @ApiProperty({ description: 'จำนวนวงรอบที่มีผลคะแนนแล้ว' })
+  @ApiProperty({ description: 'จำนวนครั้งที่มีผลคะแนนแล้ว' })
   graded_rounds!: number;
 
-  @ApiProperty({ nullable: true, description: 'ผลรวมคะแนนดิบของรอบที่มีผล' })
+  @ApiProperty({ nullable: true, description: 'ผลรวมคะแนนดิบของครั้งที่มีผล' })
   total_score!: number | null;
 
   @ApiProperty({ nullable: true })

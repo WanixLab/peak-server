@@ -18,5 +18,10 @@ services:
     network_mode: bridge
     ports:
       - '9111:5000'   # API เข้าที่ host :9111
+    volumes:
+      - app-logs:/app/logs   # application log / request log อยู่ต่อหลัง deploy ใหม่
     # Database schema ถูกดูแลภายนอกด้วย SQL/pgAdmin (introspection workflow)
     # จึงใช้ CMD ของ image เปิด NestJS โดยตรงและไม่รัน Prisma migrations
+
+volumes:
+  app-logs:

@@ -8,6 +8,10 @@ import { nowLocal } from '../../../common/time.util';
 import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
 import { ServiceResponse } from '../../../response';
+import { ListTeamMembersDto } from '../../academic-data/group/dto/list-team-members.dto';
+import { PagedTeamMembersModel } from '../../academic-data/group/entity/team-member.model';
+import { findTeamMembers } from '../../academic-data/group/team-members';
+import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
 import { ListMyTasksDto } from './dto/list-my-tasks.dto';
@@ -17,6 +21,7 @@ import { SaveMyEvaluationResponseDto } from './dto/save-my-evaluation-response.d
 import {
   EvaluationHistoryDetailModel,
   EvaluationHistoryModel,
+  PagedHistoryPeersModel,
 } from './entity/evaluation-history.model';
 import {
   MyEvaluationsModel,
@@ -53,6 +58,44 @@ const SEE_ALL_USER_TYPES = new Set(['ADMIN', 'SYSTEM_MANAGER']);
 const OPTION_FIELD_TYPES = ['radio', 'dropdown', 'checkbox'];
 /** การส่งคำตอบ + คิดคะแนน + สรุปผล ทำใน transaction เดียว จึงเผื่อเวลามากกว่าค่าเริ่มต้น 5 วินาที */
 const SUBMIT_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 20_000 };
+
+/** ใช้หากลุ่ม/รายวิชาของงานประเมินหนึ่งงาน */
+const taskTeamSelect = {
+  assignment_matches: {
+    select: {
+      assignment_id: true,
+      assignment_target_id: true,
+      assignment_targets: { select: { group_id: true } },
+      evaluation_assignments: { select: { course_id: true } },
+    },
+  },
+} satisfies Prisma.evaluation_tasksSelect;
+type TaskTeamMatch = Prisma.evaluation_tasksGetPayload<{
+  select: typeof taskTeamSelect;
+}>['assignment_matches'];
+
+/** งานที่ส่งแล้วของผู้ประเมินทุกคนที่ประเมินเป้าหมายเดียวกัน */
+const peersWhere = (match: {
+  assignment_id: string;
+  assignment_target_id: string;
+}) =>
+  ({
+    is_active: true,
+    assignment_matches: {
+      is_active: true,
+      assignment_id: match.assignment_id,
+      assignment_target_id: match.assignment_target_id,
+      assignment_evaluators: { is_active: true },
+    },
+    evaluation_responses: {
+      some: { is_active: true, submitted_at: { not: null } },
+    },
+  }) satisfies Prisma.evaluation_tasksWhereInput;
+// id ปิดท้ายให้ลำดับคงที่ข้ามหน้า
+const peersOrderBy: Prisma.evaluation_tasksOrderByWithRelationInput[] = [
+  { created_at: 'asc' },
+  { id: 'asc' },
+];
 
 @Injectable()
 export class EvaluationService {
@@ -194,19 +237,8 @@ export class EvaluationService {
     }
 
     const peerRows = await this.prisma.evaluation_tasks.findMany({
-      where: {
-        is_active: true,
-        assignment_matches: {
-          is_active: true,
-          assignment_id: match.assignment_matches.assignment_id,
-          assignment_target_id: match.assignment_matches.assignment_target_id,
-          assignment_evaluators: { is_active: true },
-        },
-        evaluation_responses: {
-          some: { is_active: true, submitted_at: { not: null } },
-        },
-      },
-      orderBy: { created_at: 'asc' },
+      where: peersWhere(match.assignment_matches),
+      orderBy: peersOrderBy,
       select: historyTaskSelect,
     });
 
@@ -227,6 +259,89 @@ export class EvaluationService {
         ),
       },
       'Evaluation history detail retrieved successfully',
+    );
+  }
+
+  /** ผู้ประเมินคนอื่นที่ส่งผลของเป้าหมายเดียวกัน ทีละหน้า — สิทธิ์เดียวกับหน้ารายละเอียด */
+  async findHistoryPeers(
+    id: string,
+    query: PaginationQueryDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<PagedHistoryPeersModel>> {
+    const match = await this.visibleHistoryMatch(id, actor);
+    const where = { ...peersWhere(match), id: { not: id } };
+    const [rows, total_count] = await Promise.all([
+      this.prisma.evaluation_tasks.findMany({
+        where,
+        orderBy: peersOrderBy,
+        skip: query.page * query.page_size,
+        take: query.page_size,
+        select: historyTaskSelect,
+      }),
+      this.prisma.evaluation_tasks.count({ where }),
+    ]);
+    return ServiceResponse.ok(
+      {
+        items: rows.map((row) => toEvaluationHistoryItem(row, actor.userId)),
+        total_count,
+      },
+      'Evaluation peers retrieved successfully',
+    );
+  }
+
+  async findHistoryTeamMembers(
+    id: string,
+    query: ListTeamMembersDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<PagedTeamMembersModel>> {
+    return this.teamMembersOf(await this.visibleHistoryMatch(id, actor), query);
+  }
+
+  async findMyTaskTeamMembers(
+    id: string,
+    query: ListTeamMembersDto,
+    actor: AuthUser,
+  ): Promise<ServiceResponse<PagedTeamMembersModel>> {
+    const seesAll = await this.seesAllTasks(actor.userId);
+    const row = await this.prisma.evaluation_tasks.findFirst({
+      where: { id, ...myTaskWhere(seesAll ? undefined : actor.userId) },
+      select: taskTeamSelect,
+    });
+    if (!row) throw new NotFoundException('Evaluation task not found');
+    return this.teamMembersOf(row.assignment_matches, query);
+  }
+
+  /** คู่ประเมินของงานที่ส่งแล้วซึ่งผู้ใช้มีสิทธิ์ดูในหน้าประวัติ */
+  private async visibleHistoryMatch(id: string, actor: AuthUser) {
+    const canSeeAll = await this.seesAllTasks(actor.userId);
+    const row = await this.prisma.evaluation_tasks.findFirst({
+      where: {
+        ...historyWhere(
+          {} as ListEvaluationHistoryDto,
+          canSeeAll ? undefined : actor.userId,
+        ),
+        id,
+      },
+      select: taskTeamSelect,
+    });
+    if (!row) throw new NotFoundException('ไม่พบประวัติการประเมิน');
+    return row.assignment_matches;
+  }
+
+  private async teamMembersOf(
+    match: TaskTeamMatch,
+    query: ListTeamMembersDto,
+  ): Promise<ServiceResponse<PagedTeamMembersModel>> {
+    const groupId = match.assignment_targets.group_id;
+    if (!groupId) throw new NotFoundException('Target is not a group');
+    return ServiceResponse.ok(
+      await findTeamMembers(
+        this.prisma,
+        groupId,
+        match.evaluation_assignments.course_id,
+        query,
+      ),
+      'Team members retrieved successfully',
     );
   }
 

@@ -19,7 +19,7 @@ const BY = 'seed-demo-rounds';
 const COURSE = {
   code: 'SE491',
   name: 'โครงงานวิศวกรรมซอฟต์แวร์แบบทีม',
-  description: 'รายวิชาทีม ปีการศึกษา 2569 ประเมินวงรอบ 4 ครั้งต่อปี',
+  description: 'รายวิชาทีม ปีการศึกษา 2569 ประเมิน 4 ครั้งต่อปี',
 };
 const DEPARTMENT_NAME = 'สาขาวิชาวิศวกรรมซอฟต์แวร์';
 const FACULTY_NAME = 'คณะวิทยาการสารสนเทศ';

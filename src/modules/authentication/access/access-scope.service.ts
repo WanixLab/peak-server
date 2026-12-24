@@ -171,6 +171,19 @@ export class AccessScopeService {
     };
   }
 
+  /** where ของชุดการประเมินที่อยู่ในขอบเขต (ไม่รวมเงื่อนไข is_active) */
+  seriesWhere(scope: AccessScope): Prisma.evaluation_seriesWhereInput {
+    if (scope.isAdmin) return {};
+    return {
+      OR: [
+        { created_by: scope.username },
+        ...(scope.departmentIds.length
+          ? [{ courses: { department_id: { in: scope.departmentIds } } }]
+          : []),
+      ],
+    };
+  }
+
   /** id ของงานในขอบเขต จากรายการที่ให้มา (null = ทุกงาน, ใช้กับผู้ดูแลระบบ) */
   async assignmentIdsInScope(
     scope: AccessScope,
@@ -206,12 +219,7 @@ export class AccessScopeService {
       where: {
         id,
         is_active: true,
-        OR: [
-          { created_by: scope.username },
-          ...(scope.departmentIds.length
-            ? [{ courses: { department_id: { in: scope.departmentIds } } }]
-            : []),
-        ],
+        ...this.seriesWhere(scope),
       },
     });
     if (!found) throw new NotFoundException('Evaluation series not found');

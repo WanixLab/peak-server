@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PagedResult } from '../../../../common/dto/pagination.dto';
 
 /**
- * โมเดลรายงานคะแนน — ใช้ร่วมกันทั้งหน้า "คะแนนของฉัน", "ดูผลคะแนน",
- * "ส่งออกรายงาน" และ "แดชบอร์ด"
+ * โมเดลรายงานคะแนน — ใช้ร่วมกันทั้งหน้า "คะแนนของฉัน", "ดูผลคะแนน"
+ * และ "แดชบอร์ด"
  * โครงสร้างไล่ตามความสัมพันธ์ใน DB:
  * evaluation_assignments -> assignment_matches -> evaluation_tasks -> evaluation_responses
  * และผลสรุปต่อเป้าหมายจาก evaluation_results
@@ -230,6 +231,8 @@ export class ReportMatchModel {
   task!: ReportTaskModel;
 }
 
+export class PagedReportMatchesModel extends PagedResult(ReportMatchModel) {}
+
 export class ReportTargetModel {
   @ApiProperty({ format: 'uuid', description: 'assignment_targets.id' })
   id!: string;
@@ -347,17 +350,17 @@ export class ReportSeriesModel {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'จำนวนรอบที่วางแผนไว้ (null = ไม่กำหนด)',
+    description: 'จำนวนครั้งที่วางแผนไว้ (null = ไม่กำหนด)',
   })
   total_rounds!: number | null;
 
-  @ApiProperty({ description: 'งานนี้เป็นรอบที่เท่าไร' })
+  @ApiProperty({ description: 'งานนี้เป็นครั้งที่เท่าไร' })
   round_no!: number;
 
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'น้ำหนักของรอบนี้ (ใช้กับ WEIGHTED)',
+    description: 'น้ำหนักของครั้งนี้ (ใช้กับ WEIGHTED)',
   })
   weight!: number | null;
 }
@@ -436,7 +439,7 @@ export class ReportAssignmentModel {
   @ApiProperty({
     type: ReportSeriesModel,
     nullable: true,
-    description: 'ชุดวงรอบที่งานนี้อยู่ (null = งานเดี่ยว ไม่อยู่ในวงรอบ)',
+    description: 'ชุดการประเมินที่งานนี้อยู่ (null = งานเดี่ยว ไม่อยู่ในชุด)',
   })
   series!: ReportSeriesModel | null;
 
@@ -475,12 +478,12 @@ export class SeriesRoundCriteriaModel {
   @ApiProperty({ format: 'uuid' }) assignment_id!: string;
   @ApiProperty({
     type: [SeriesRoundCriterionModel],
-    description: 'คะแนนรายหัวข้อของรอบ เรียงตามลำดับในเกณฑ์',
+    description: 'คะแนนรายหัวข้อของครั้ง เรียงตามลำดับในเกณฑ์',
   })
   criteria!: SeriesRoundCriterionModel[];
 }
 
-/** ผู้ถูกประเมินหนึ่งรายในชุด: งานทุกรอบ + คะแนนรายหัวข้อของแต่ละรอบ */
+/** ผู้ถูกประเมินหนึ่งรายในชุด: งานทุกครั้ง + คะแนนรายหัวข้อของแต่ละครั้ง */
 export class SeriesTargetReportModel extends ScoreReportModel {
   @ApiProperty({ type: [SeriesRoundCriteriaModel] })
   round_criteria!: SeriesRoundCriteriaModel[];

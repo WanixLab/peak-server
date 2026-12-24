@@ -26,7 +26,6 @@ import { ListEvaluationSeriesDto } from './dto/list-evaluation-series.dto';
 import { UpdateEvaluationSeriesDto } from './dto/update-evaluation-series.dto';
 import {
   EvaluationSeriesDetailModel,
-  EvaluationSeriesModel,
   SeriesTargetScoreModel,
 } from './entity/evaluation-series.model';
 import { AccessScopeService } from '../../authentication/access/access-scope.service';
@@ -34,7 +33,7 @@ import { EvaluationSeriesService } from './evaluation-series.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
 
-// ชุดการประเมินหลายวงรอบ — จัดการผ่านสิทธิ์เมนูมอบหมายการประเมิน, ดูคะแนนผ่านสิทธิ์เมนูดูคะแนน
+// ชุดการประเมินหลายครั้ง — จัดการผ่านสิทธิ์เมนูมอบหมายการประเมิน, ดูคะแนนผ่านสิทธิ์เมนูดูคะแนน
 @ApiTags('evaluation-series')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, MenuPermissionGuard)
@@ -47,9 +46,14 @@ export class EvaluationSeriesController {
 
   @Get()
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.VIEW)
-  @ApiPaginatedResponse(EvaluationSeriesModel)
-  findAll(@Query() query: ListEvaluationSeriesDto) {
-    return this.seriesService.findAll(query);
+  @ApiPaginatedResponse(EvaluationSeriesDetailModel)
+  async findAll(
+    @Query() query: ListEvaluationSeriesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    // เห็นเฉพาะชุดในขอบเขต (ผู้ดูแลระบบ = ทุกชุด)
+    const scope = await this.access.scopeOf(actor);
+    return this.seriesService.findAll(query, this.access.seriesWhere(scope));
   }
 
   @Get(':id')
@@ -63,7 +67,7 @@ export class EvaluationSeriesController {
     return this.seriesService.findOne(id);
   }
 
-  /** คะแนนรายวงรอบ + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด */
+  /** คะแนนรายครั้ง + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด */
   @Get(':id/scores')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(SeriesTargetScoreModel, { isArray: true })
@@ -100,7 +104,7 @@ export class EvaluationSeriesController {
     return this.seriesService.create(dto, actor);
   }
 
-  /** สร้างงานประเมินรอบถัดไป โดยคัดลอกผู้ประเมิน/ผู้ถูกประเมินจากรอบล่าสุด */
+  /** สร้างงานประเมินครั้งถัดไป โดยคัดลอกผู้ประเมิน/ผู้ถูกประเมินจากครั้งล่าสุด */
   @Post(':id/next-round')
   @Audit(AUDIT_EVENT.EVALUATION_SERIES_NEXT_ROUND)
   @RequireMenuPermission(MENU_PATH.EVALUATION_ASSIGNMENT, MENU_ACTION.MANAGE)

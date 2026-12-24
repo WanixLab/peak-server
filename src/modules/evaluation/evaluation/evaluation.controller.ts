@@ -23,12 +23,16 @@ import { EvaluationHistoryDetailDto } from './dto/evaluation-history-detail.dto'
 import {
   EvaluationHistoryDetailModel,
   EvaluationHistoryModel,
+  PagedHistoryPeersModel,
 } from './entity/evaluation-history.model';
 import {
   MyEvaluationsModel,
   PagedMyEvaluationsModel,
   MyEvaluationTaskModel,
 } from './entity/my-evaluation.model';
+import { ListTeamMembersDto } from '../../academic-data/group/dto/list-team-members.dto';
+import { PagedTeamMembersModel } from '../../academic-data/group/entity/team-member.model';
+import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { EvaluationService } from './evaluation.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
 import { AUDIT_EVENT } from '../../../constants';
@@ -63,6 +67,30 @@ export class EvaluationController {
     return this.evaluationService.findHistoryDetail(id, query, actor);
   }
 
+  /** ผู้ประเมินคนอื่นของเป้าหมายเดียวกัน (ไม่รวมรายการนี้) ทีละหน้า */
+  @Get('history/:id/peers')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_HISTORY, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedHistoryPeersModel)
+  findHistoryPeers(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.evaluationService.findHistoryPeers(id, query, actor);
+  }
+
+  /** สมาชิกทีมที่ถูกประเมิน ทีละหน้า */
+  @Get('history/:id/team-members')
+  @RequireMenuPermission(MENU_PATH.EVALUATION_HISTORY, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedTeamMembersModel)
+  findHistoryTeamMembers(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: ListTeamMembersDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.evaluationService.findHistoryTeamMembers(id, query, actor);
+  }
+
   @Get('history/:id')
   @RequireMenuPermission(MENU_PATH.EVALUATION_HISTORY, MENU_ACTION.VIEW)
   findHistoryOne(
@@ -89,6 +117,18 @@ export class EvaluationController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.evaluationService.findMineOne(id, actor);
+  }
+
+  /** สมาชิกทีมที่ถูกประเมิน ทีละหน้า */
+  @Get('my-tasks/:id/team-members')
+  @RequireMenuPermission(MENU_PATH.MY_EVALUATIONS, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedTeamMembersModel)
+  findMyTaskTeamMembers(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: ListTeamMembersDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.evaluationService.findMyTaskTeamMembers(id, query, actor);
   }
 
   /** บันทึกร่าง (submit=false) หรือส่งการประเมิน (submit=true) — เฉพาะงานที่ตัวเองเป็นผู้ประเมิน */

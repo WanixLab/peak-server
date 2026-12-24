@@ -20,6 +20,7 @@ export type MenuAction = (typeof MENU_ACTION)[keyof typeof MENU_ACTION];
  */
 export const MENU_PATH = {
   ACADEMIC_TERM: '/academic-data/academic-period',
+  APPLICATION_LOG: '/activity-logs/application-log',
   CONSENT: '/settings/consent',
   COURSE: '/academic-data/courses',
   DASHBOARD: '/dashboard',
@@ -34,8 +35,9 @@ export const MENU_PATH = {
   MY_EVALUATIONS: '/evaluation/my-evaluations',
   MY_SCORES: '/score/my-scores',
   ORGANIZATION: '/academic-data/organization',
-  SCORE_EXPORT: '/score/export',
+  REQUEST_LOG: '/activity-logs/request-log',
   STUDENT: '/academic-data/students',
+  SUPPORT: '/settings/support',
   VIEW_SCORES: '/score/view-scores',
 } as const;
 

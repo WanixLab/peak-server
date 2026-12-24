@@ -2,11 +2,11 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { LoggerModule } from 'nestjs-pino';
 import { ScheduleModule } from '@nestjs/schedule';
 
 import configuration from './config/configuration';
 import { validationSchema } from './config/validation.schema';
+import { LoggingModule } from './logging/logging.module';
 import { PrismaModule } from './database/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { HttpExceptionFilter } from './response/filters/http-exception.filter';
@@ -32,16 +32,7 @@ import { AccessScopeModule } from './modules/authentication/access/access-scope.
       validationSchema,
       validationOptions: { abortEarly: false },
     }),
-    LoggerModule.forRoot({
-      pinoHttp: {
-        transport:
-          // pino-pretty เป็น devDependency ไม่มีใน image target production (prod, uat)
-          !['production', 'uat'].includes(process.env.NODE_ENV ?? '')
-            ? { target: 'pino-pretty', options: { singleLine: true } }
-            : undefined,
-        redact: ['req.headers.authorization', 'req.body.password'],
-      },
-    }),
+    LoggingModule,
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => [

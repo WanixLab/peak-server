@@ -1,3 +1,8 @@
+import { findTeamMembers } from '../../academic-data/group/team-members';
+import { ListTeamMembersDto } from '../../academic-data/group/dto/list-team-members.dto';
+import { PagedTeamMembersModel } from '../../academic-data/group/entity/team-member.model';
+import { ListTargetEvaluatorsDto } from './dto/list-target-evaluators.dto';
+import { PagedReportMatchesModel } from './entity/score-report.model';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { nowLocal } from '../../../common/time.util';
 import { PrismaService } from '../../../database/prisma.service';
@@ -21,7 +26,6 @@ import {
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
 import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
 import {
-  ScoreExportModel,
   ViewScoreDetailModel,
   ViewScoreItemModel,
   ViewScoreSummaryModel,
@@ -96,7 +100,7 @@ export class ViewScoreService {
   }
 
   /**
-   * ผลของทุกเป้าหมาย — หน้า "ดูผลคะแนน", "ส่งออกรายงาน" และแดชบอร์ด
+   * ผลของทุกเป้าหมาย — หน้า "ดูผลคะแนน" และแดชบอร์ด
    *  - ผู้ดูแลระบบ: ทุกงาน ครบทุกอย่าง
    *  - ผู้สร้างงาน: งานของตัวเอง ครบทุกอย่าง
    *  - ผู้ประเมินทั่วไป: เฉพาะคู่ที่ตัวเองประเมิน ไม่เห็นผู้ประเมินคนอื่น
@@ -180,7 +184,7 @@ export class ViewScoreService {
   /**
    * รายงานของงานประเมินตามตัวกรอง — ใช้ function ใน DB:
    * get_score_report_assignment_list / _target_list / _match_list
-   * ส่วนที่ function ไม่มี (วงรอบ, ช่องในแบบฟอร์ม, ผลสรุป, สมาชิกทีม) ดึงด้วย Prisma
+   * ส่วนที่ function ไม่มี (ครั้งที่, ช่องในแบบฟอร์ม, ผลสรุป, สมาชิกทีม) ดึงด้วย Prisma
    */
   private async load(
     filter: {
@@ -451,8 +455,74 @@ export class ViewScoreService {
     ]);
   }
 
+  /** ผู้ประเมินของผู้ถูกประเมินหนึ่งราย ทีละหน้า — เห็นเท่ากับหน้ารายละเอียด */
+  async findTargetEvaluators(
+    targetId: string,
+    query: ListTargetEvaluatorsDto,
+    actor: AuthUser,
+    mine: boolean,
+  ): Promise<ServiceResponse<PagedReportMatchesModel>> {
+    const { assignment } = await this.visibleTarget(targetId, actor, mine);
+    const matches = assignment.matches.filter(
+      (m) =>
+        m.assignment_target_id === targetId &&
+        (!query.match_id || m.id === query.match_id) &&
+        (!query.status ||
+          (query.status === 'submitted') ===
+            Boolean(m.task.latest_response?.submitted_at)),
+    );
+    const start = query.page * query.page_size;
+    return ServiceResponse.ok(
+      {
+        items: matches.slice(start, start + query.page_size),
+        total_count: matches.length,
+      },
+      'Target evaluators retrieved successfully',
+    );
+  }
+
+  /** สมาชิกทีมของผู้ถูกประเมินที่เป็นกลุ่ม ทีละหน้า */
+  async findTargetTeamMembers(
+    targetId: string,
+    query: ListTeamMembersDto,
+    actor: AuthUser,
+    mine: boolean,
+  ): Promise<ServiceResponse<PagedTeamMembersModel>> {
+    const { assignment, target } = await this.visibleTarget(
+      targetId,
+      actor,
+      mine,
+    );
+    if (!target.group_id) throw new NotFoundException('Target is not a group');
+    return ServiceResponse.ok(
+      await findTeamMembers(
+        this.prisma,
+        target.group_id,
+        assignment.course_id,
+        query,
+      ),
+      'Team members retrieved successfully',
+    );
+  }
+
+  /** ผู้ถูกประเมิน (assignment_targets.id) ที่ผู้ใช้มีสิทธิ์ดู — mine = หน้าคะแนนของฉัน */
+  private async visibleTarget(
+    targetId: string,
+    actor: AuthUser,
+    mine: boolean,
+  ) {
+    const report = mine
+      ? ((await this.findMine(actor)).data?.assignments ?? [])
+      : await this.reportOf(actor);
+    for (const assignment of report) {
+      const target = assignment.targets.find((t) => t.id === targetId);
+      if (target) return { assignment, target };
+    }
+    throw new NotFoundException('Score result not found');
+  }
+
   /**
-   * งานทุกรอบในชุดของผู้ถูกประเมินหนึ่งราย พร้อมคะแนนรายหัวข้อ ไว้เทียบแต่ละรอบ
+   * งานทุกครั้งในชุดของผู้ถูกประเมินหนึ่งราย พร้อมคะแนนรายหัวข้อ ไว้เทียบแต่ละครั้ง
    * — หน้า score/view-scores/view/series/:id/:entityId (entityId = students.id / groups.id / users.id)
    */
   async findSeriesTarget(
@@ -559,51 +629,6 @@ export class ViewScoreService {
       toViewScoreDetail(row),
       'Score detail retrieved successfully',
     );
-  }
-
-  /**
-   * ข้อมูลหน้าส่งออกรายงาน — หนึ่งแถวต่อผู้ประเมินแต่ละคนของผู้ถูกประเมินทุกรายการ
-   * พร้อมคะแนนจริง คำตอบรายข้อ และเทอม — สรุปรายผู้ถูกประเมิน/รายวิชาทำฝั่ง client
-   */
-  async findExport(
-    actor: AuthUser,
-  ): Promise<ServiceResponse<ScoreExportModel>> {
-    // สิทธิ์เดียวกับ /view-score/all
-    const visibleIds = [
-      ...this.visibleTargets(await this.reportOf(actor)).keys(),
-    ];
-    const where = { ...viewTargetWhere, id: { in: visibleIds } };
-    const [rows, detailRows, semesters] = await Promise.all([
-      this.prisma.assignment_targets.findMany({
-        where,
-        select: viewTargetSelect,
-        orderBy: { assignments: { due_at: 'desc' } },
-      }),
-      this.prisma.assignment_targets.findMany({
-        where,
-        select: viewTargetDetailSelect,
-      }),
-      this.prisma.semesters.findMany({
-        where: { is_active: true, academic_years: { is_active: true } },
-        select: viewSemesterSelect,
-      }),
-    ]);
-
-    const detailOf = new Map(
-      detailRows.map((row) => [row.id, toViewScoreDetail(row)]),
-    );
-    const now = nowLocal();
-    const items = rows.flatMap((row) => {
-      const detail = detailOf.get(row.id);
-      if (!detail) return [];
-      return toScoreExportRows(
-        toViewScoreItem(row, now),
-        detail,
-        termOf(row.assignments.start_at, semesters),
-      );
-    });
-
-    return ServiceResponse.ok({ items }, 'Score export retrieved successfully');
   }
 
   /**

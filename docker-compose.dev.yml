@@ -23,4 +23,8 @@ services:
       - ./src:/app/src
       - ./prisma:/app/prisma
       - ./test:/app/test
+      - app-logs:/app/logs   # application log / request log อยู่ต่อหลัง deploy ใหม่
     command: npm run start:dev
+
+volumes:
+  app-logs:

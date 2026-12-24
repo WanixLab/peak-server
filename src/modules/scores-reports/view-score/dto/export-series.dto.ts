@@ -12,7 +12,7 @@ import {
   type SeriesExportColumn,
 } from '../series-export-file';
 
-/** ตัวเลือกไฟล์คะแนนรายวงรอบ — ไม่ส่ง = ทุกคน / ทุกกลุ่มคอลัมน์ */
+/** ตัวเลือกไฟล์คะแนนรายครั้ง — ไม่ส่ง = ทุกคน / ทุกกลุ่มคอลัมน์ */
 export class ExportSeriesDto {
   @ApiPropertyOptional({
     type: [String],

@@ -238,14 +238,14 @@ export class AssignmentSeriesRefModel {
 
   @ApiPropertyOptional({
     nullable: true,
-    description: 'จำนวนวงรอบที่วางแผนไว้',
+    description: 'จำนวนครั้งที่วางแผนไว้',
   })
   total_rounds?: number | null;
 
-  @ApiPropertyOptional({ description: 'จำนวนวงรอบที่สร้างแล้ว' })
+  @ApiPropertyOptional({ description: 'จำนวนครั้งที่สร้างแล้ว' })
   round_count?: number;
 
-  @ApiPropertyOptional({ description: 'จำนวนวงรอบที่มีผลคะแนนแล้ว' })
+  @ApiPropertyOptional({ description: 'จำนวนครั้งที่มีผลคะแนนแล้ว' })
   scored_round_count?: number;
 }
 
@@ -286,7 +286,7 @@ export class EvaluatorAssignmentModel {
   @ApiProperty({
     type: AssignmentSeriesRefModel,
     nullable: true,
-    description: 'ชุดการประเมินที่งานนี้เป็นวงรอบหนึ่ง (null = งานเดี่ยว)',
+    description: 'ชุดการประเมินที่งานนี้เป็นครั้งหนึ่ง (null = งานเดี่ยว)',
   })
   series!: AssignmentSeriesRefModel | null;
 
@@ -413,6 +413,30 @@ export class PagedEvaluatorAssignmentModel extends PagedResult(
   @ApiProperty({ type: EvaluatorAssignmentSummaryModel })
   summary!: EvaluatorAssignmentSummaryModel;
 }
+
+/** ผู้ประเมินหรือผู้ถูกประเมิน 1 รายในหน้ารายละเอียดการมอบหมาย */
+export class AssignmentPersonModel {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ enum: ['user', 'student', 'group'] })
+  type!: 'user' | 'student' | 'group';
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  code!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  profile_url!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  user_type_code!: string | null;
+}
+export class PagedAssignmentPersonModel extends PagedResult(
+  AssignmentPersonModel,
+) {}
 
 export class PagedEvaluatorCandidateModel extends PagedResult(
   AssignmentEvaluatorCandidateModel,

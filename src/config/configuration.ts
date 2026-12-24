@@ -97,5 +97,12 @@ export default () => {
       ttlSec: int(process.env.THROTTLE_TTL_SEC, s.throttle.ttlSec),
       limit: int(process.env.THROTTLE_LIMIT, s.throttle.limit),
     },
+    // ไฟล์ application log / request log (ดู src/logging)
+    log: {
+      dir: process.env.LOG_DIR || s.log.dir,
+      level: process.env.LOG_LEVEL || s.log.level,
+      maxFileSize: s.log.maxFileSize,
+      maxFiles: s.log.maxFiles,
+    },
   };
 };

@@ -332,6 +332,10 @@ docker compose -f docker-compose.prod.yml logs --tail=100 app
 # ดู log แบบต่อเนื่อง กด Ctrl+C เพื่อออก
 docker compose -f docker-compose.prod.yml logs -f app
 
+# ดูไฟล์ application log / request log (อยู่ใน volume app-logs ไม่หายเมื่อ deploy ใหม่)
+docker compose -f docker-compose.prod.yml exec app sh -c 'tail -n 100 logs/application/*.log'
+docker compose -f docker-compose.prod.yml exec app sh -c 'tail -n 100 logs/request/*.log'
+
 # restart โดยไม่ build
 docker compose -f docker-compose.prod.yml restart app
 

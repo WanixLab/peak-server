@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { formatRequestNo } from '../../other/support/support-request-no.util';
 import { PrismaService } from '../../../database/prisma.service';
 import type { AuditLogChange } from './interfaces/record-audit-log.interface';
 import {
@@ -25,6 +26,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const active = { where: { is_active: true } };
 const byOrder = { ...active, orderBy: { sort_order: 'asc' as const } };
 const nameOnly = { select: { name: true } };
+
+const SUPPORT_STATUS_LABELS: Record<string, string> = {
+  NEW: 'คำขอใหม่',
+  IN_PROGRESS: 'กำลังดำเนินการ',
+  RESOLVED: 'แก้ไขแล้ว',
+  CLOSED: 'ปิดเรื่อง',
+};
 const join = (...parts: (string | number | null | undefined)[]) =>
   parts.filter((part) => part !== null && part !== undefined).join(' ');
 
@@ -142,6 +150,18 @@ export class AuditSnapshotService {
         fromLabel(await this.prisma.rubric_levels.findMany(labelled(ids))),
       consent_topic: async (ids: string[]) =>
         fromTitle(await this.prisma.consent_topics.findMany(titled(ids))),
+      support_channel: async (ids: string[]) =>
+        fromTitle(await this.prisma.support_channels.findMany(titled(ids))),
+      support_request: async (ids: string[]) =>
+        (
+          await this.prisma.support_requests.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, request_no: true },
+          })
+        ).map((row) => ({
+          id: row.id,
+          name: formatRequestNo(row.request_no),
+        })),
     };
   })();
 
@@ -485,7 +505,7 @@ export class AuditSnapshotService {
             status: row.statuses.name,
             rounds: auditList(
               row.evaluation_assignments.map(
-                (item) => `รอบ ${item.round_no ?? '-'}: ${item.title}`,
+                (item) => `ครั้งที่ ${item.round_no ?? '-'}: ${item.title}`,
               ),
             ),
           },
@@ -826,6 +846,44 @@ export class AuditSnapshotService {
             is_required: String(row.is_required),
             is_published: String(row.is_published),
             sort_order: String(row.sort_order),
+          },
+        }
+      );
+    },
+
+    support_channel: async (id) => {
+      const row = await this.prisma.support_channels.findUnique({
+        where: { id },
+      });
+      return (
+        row && {
+          label: row.title,
+          active: row.is_active,
+          values: {
+            type: row.type,
+            title: row.title,
+            value: row.value,
+            description: row.description,
+            availability: row.availability,
+            is_published: String(row.is_published),
+            sort_order: String(row.sort_order),
+          },
+        }
+      );
+    },
+
+    // ไม่เก็บชื่อ อีเมล และรายละเอียดของผู้ส่งลง audit
+    support_request: async (id) => {
+      const row = await this.prisma.support_requests.findUnique({
+        where: { id },
+      });
+      return (
+        row && {
+          label: formatRequestNo(row.request_no),
+          active: true,
+          values: {
+            status: SUPPORT_STATUS_LABELS[row.status] ?? row.status,
+            resolution_note: row.resolution_note,
           },
         }
       );

@@ -23,16 +23,19 @@ import type { AuthUser } from '../../authentication/auth/decorators/current-user
 import { RequireMenuPermission } from '../../authentication/auth/decorators/require-menu-permission.decorator';
 import { JwtAuthGuard } from '../../authentication/auth/guards/jwt-auth.guard';
 import { MenuPermissionGuard } from '../../authentication/auth/guards/menu-permission.guard';
+import { ListTeamMembersDto } from '../../academic-data/group/dto/list-team-members.dto';
+import { PagedTeamMembersModel } from '../../academic-data/group/entity/team-member.model';
+import { ListTargetEvaluatorsDto } from './dto/list-target-evaluators.dto';
 import { ExportViewScoreDto } from './dto/export-view-score.dto';
 import { ViewScoreResultsQueryDto } from './dto/view-score-results-query.dto';
 import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
 import {
-  ScoreExportModel,
   ViewScoreDetailModel,
   ViewScoreSummaryModel,
   ViewScoresModel,
 } from './entity/view-score.model';
 import {
+  PagedReportMatchesModel,
   ScoreReportModel,
   SeriesTargetReportModel,
   ViewScoreResultsModel,
@@ -40,7 +43,7 @@ import {
 import { EXPORT_COLUMN_GROUPS, EXPORT_SHEETS } from './view-score-export-file';
 import { ApiPaginatedResponse } from '../../../common/dto/pagination.dto';
 import { ListEvaluationSeriesDto } from '../../evaluation/evaluation-series/dto/list-evaluation-series.dto';
-import { EvaluationSeriesModel } from '../../evaluation/evaluation-series/entity/evaluation-series.model';
+import { EvaluationSeriesDetailModel } from '../../evaluation/evaluation-series/entity/evaluation-series.model';
 import { EvaluationSeriesService } from '../../evaluation/evaluation-series/evaluation-series.service';
 import { nowLocal } from '../../../common/time.util';
 import { ExportSeriesDto } from './dto/export-series.dto';
@@ -48,6 +51,7 @@ import {
   buildSeriesExportFile,
   SERIES_EXPORT_COLUMNS,
 } from './series-export-file';
+import { AccessScopeService } from '../../authentication/access/access-scope.service';
 import { ViewScoreService } from './view-score.service';
 import { FormBuilderService } from '../../form-management/form-builder/form-builder.service';
 import { Audit } from '../../activity-logs/audit-log/decorators/audit.decorator';
@@ -62,6 +66,7 @@ export class ViewScoreController {
     private readonly viewScoreService: ViewScoreService,
     private readonly seriesService: EvaluationSeriesService,
     private readonly formBuilder: FormBuilderService,
+    private readonly access: AccessScopeService,
   ) {}
 
   /** schema ของ form version ที่งานใช้ — แสดงคำตอบหน้า score/my-scores ให้หน้าตาเหมือน form preview */
@@ -86,7 +91,7 @@ export class ViewScoreController {
     return this.viewScoreService.findMine(actor);
   }
 
-  /** ผลการประเมินทุกเป้าหมายในขอบเขตของผู้ใช้ — หน้า score/view-scores และ score/export */
+  /** ผลการประเมินทุกเป้าหมายในขอบเขตของผู้ใช้ — หน้า score/view-scores */
   @Get('all')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(ScoreReportModel)
@@ -117,6 +122,74 @@ export class ViewScoreController {
     return this.viewScoreService.findReportOf(targetId, actor);
   }
 
+  /** ผู้ประเมินของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('report/:targetId/evaluators')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedReportMatchesModel)
+  findTargetEvaluators(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTargetEvaluatorsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetEvaluators(
+      targetId,
+      query,
+      actor,
+      false,
+    );
+  }
+
+  /** สมาชิกทีมของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('report/:targetId/team-members')
+  @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedTeamMembersModel)
+  findTargetTeamMembers(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTeamMembersDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetTeamMembers(
+      targetId,
+      query,
+      actor,
+      false,
+    );
+  }
+
+  /** ผู้ประเมินของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('my/targets/:targetId/evaluators')
+  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedReportMatchesModel)
+  findTargetEvaluatorsMine(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTargetEvaluatorsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetEvaluators(
+      targetId,
+      query,
+      actor,
+      true,
+    );
+  }
+
+  /** สมาชิกทีมของผู้ถูกประเมินรายการเดียว ทีละหน้า */
+  @Get('my/targets/:targetId/team-members')
+  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(PagedTeamMembersModel)
+  findTargetTeamMembersMine(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: ListTeamMembersDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.viewScoreService.findTargetTeamMembers(
+      targetId,
+      query,
+      actor,
+      true,
+    );
+  }
+
   /** ตารางผลการประเมินทีละหน้า ตามตัวกรอง/การเรียง — หน้า score/view-scores (ต้องอยู่ก่อน :targetId) */
   @Get('results')
   @ApiBearerAuth()
@@ -141,16 +214,6 @@ export class ViewScoreController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.viewScoreService.findSummary(query, actor);
-  }
-
-  /** แถวรายผู้ประเมินพร้อมคะแนนจริงและคำตอบรายข้อ — หน้า score/export (ต้องอยู่ก่อน :targetId) */
-  @Get('export')
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, MenuPermissionGuard)
-  @RequireMenuPermission(MENU_PATH.SCORE_EXPORT, MENU_ACTION.VIEW)
-  @ApiServiceResponse(ScoreExportModel)
-  findExport(@CurrentUser() actor: AuthUser) {
-    return this.viewScoreService.findExport(actor);
   }
 
   /** ไฟล์ผลการประเมิน (.xlsx) ของแถวที่แสดงอยู่หลังกรอง — ปุ่ม "ส่งออก Excel" */
@@ -191,20 +254,25 @@ export class ViewScoreController {
   }
 
   /**
-   * ชุดวงรอบ (series) ทุกวิชา — แท็บ "ชุดวงรอบ" ของหน้า score/view-scores (ต้องอยู่ก่อน :targetId)
+   * ชุดการประเมิน (series) ทุกวิชา — แท็บ "ชุดการประเมิน" ของหน้า score/view-scores (ต้องอยู่ก่อน :targetId)
    * ข้อมูลเดียวกับ GET /evaluation-series แต่ตรวจสิทธิ์เมนูดูผลคะแนน
-   * คะแนนรายวงรอบของแต่ละชุดใช้ GET /evaluation-series/:id/scores
+   * คะแนนรายครั้งของแต่ละชุดใช้ GET /evaluation-series/:id/scores
    */
   @Get('series')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, MenuPermissionGuard)
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
-  @ApiPaginatedResponse(EvaluationSeriesModel)
-  findSeries(@Query() query: ListEvaluationSeriesDto) {
-    return this.seriesService.findAll(query);
+  @ApiPaginatedResponse(EvaluationSeriesDetailModel)
+  async findSeries(
+    @Query() query: ListEvaluationSeriesDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    // เห็นเฉพาะชุดในขอบเขต (ผู้ดูแลระบบ = ทุกชุด)
+    const scope = await this.access.scopeOf(actor);
+    return this.seriesService.findAll(query, this.access.seriesWhere(scope));
   }
 
-  /** ผู้ถูกประเมินหนึ่งรายในทุกรอบของชุด พร้อมคะแนนรายหัวข้อ — หน้าเปรียบเทียบแต่ละรอบ */
+  /** ผู้ถูกประเมินหนึ่งรายในทุกครั้งของชุด พร้อมคะแนนรายหัวข้อ — หน้าเปรียบเทียบแต่ละครั้ง */
   @Get('series/:id/targets/:entityId')
   @RequireMenuPermission(MENU_PATH.VIEW_SCORES, MENU_ACTION.VIEW)
   @ApiServiceResponse(SeriesTargetReportModel)
@@ -216,7 +284,7 @@ export class ViewScoreController {
     return this.viewScoreService.findSeriesTarget(id, entityId, actor);
   }
 
-  /** ไฟล์คะแนนรายวงรอบของชุด (.xlsx) — ผู้ถูกประเมินและคอลัมน์ตามที่เลือก */
+  /** ไฟล์คะแนนรายครั้งของชุด (.xlsx) — ผู้ถูกประเมินและคอลัมน์ตามที่เลือก */
   @Post('series/:id/export')
   @Audit(AUDIT_EVENT.SERIES_SCORE_EXPORTED)
   @ApiBearerAuth()
@@ -235,7 +303,9 @@ export class ViewScoreController {
   async exportSeries(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ExportSeriesDto,
+    @CurrentUser() actor: AuthUser,
   ) {
+    await this.access.assertSeries(id, actor);
     const [series, scores] = await Promise.all([
       this.seriesService.findOne(id),
       this.seriesService.findScores(id),

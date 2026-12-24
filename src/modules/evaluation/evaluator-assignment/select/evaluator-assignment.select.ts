@@ -91,7 +91,7 @@ export const evaluatorAssignmentSelect = {
       code: true,
       name: true,
       total_rounds: true,
-      // วงรอบที่มีผลคะแนนแล้ว -> เปิดปุ่มดูคะแนนรวมของชุด
+      // ครั้งที่มีผลคะแนนแล้ว -> เปิดปุ่มดูคะแนนรวมของชุด
       evaluation_assignments: {
         where: { is_active: true },
         select: {

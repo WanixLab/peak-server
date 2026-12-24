@@ -41,6 +41,12 @@ export const validationSchema = Joi.object({
   THROTTLE_TTL_SEC: Joi.number().optional(),
   THROTTLE_LIMIT: Joi.number().optional(),
 
+  // Application log / request log
+  LOG_DIR: Joi.string().allow('').optional(),
+  LOG_LEVEL: Joi.string()
+    .valid('', 'fatal', 'error', 'warn', 'info', 'debug', 'trace')
+    .optional(),
+
   SMTP_HOST: Joi.string().allow('').optional(),
   SMTP_PORT: Joi.number().optional(),
   SMTP_USER: Joi.string().allow('').optional(),

@@ -259,7 +259,8 @@ export class AuthService {
   // Gate on APP_ENV, not NODE_ENV: every built image runs with NODE_ENV=production.
   private assertDevMode(): void {
     // dev login มีเฉพาะ local กับ dev เท่านั้น (uat และ production ได้ 404)
-    if (!['local', 'dev'].includes(resolveAppEnv())) throw new NotFoundException();
+    if (!['local', 'dev'].includes(resolveAppEnv()))
+      throw new NotFoundException();
   }
 
   async devListUsers() {

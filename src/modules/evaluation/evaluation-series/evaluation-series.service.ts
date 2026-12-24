@@ -18,13 +18,15 @@ import {
 } from '../evaluator-assignment/dto/create-evaluator-assignment.dto';
 import { CreatedEvaluatorAssignmentModel } from '../evaluator-assignment/entity/evaluator-assignment.model';
 import { EvaluatorAssignmentService } from '../evaluator-assignment/evaluator-assignment.service';
+import { assignmentStateOf } from '../evaluator-assignment/mapper/evaluator-assignment.mapper';
+import { SUBMITTED_TASK_CODES } from '../evaluator-assignment/select/evaluator-assignment.select';
 import { CreateEvaluationSeriesDto } from './dto/create-evaluation-series.dto';
 import { CreateNextRoundDto } from './dto/create-next-round.dto';
 import { ListEvaluationSeriesDto } from './dto/list-evaluation-series.dto';
 import { UpdateEvaluationSeriesDto } from './dto/update-evaluation-series.dto';
 import {
   EvaluationSeriesDetailModel,
-  EvaluationSeriesModel,
+  EvaluationSeriesSummaryModel,
   PagedEvaluationSeriesModel,
   SeriesTargetScoreModel,
 } from './entity/evaluation-series.model';
@@ -32,32 +34,56 @@ import { auditChanges } from '../../activity-logs/audit-log/utils/audit-diff.uti
 
 const DEFAULT_STATUS_CODE = 'ACTIVE';
 
-/** แถวจาก get_evaluation_series_list() */
-interface SeriesListRow {
-  id: string;
-  code: string;
-  name: string;
-  description: string | null;
-  total_rounds: number | null;
-  score_method: string;
-  course_id: string;
-  course_code: string;
-  course_name: string;
-  semester_id: string | null;
-  semester_name: string | null;
-  status_id: string;
-  status_code: string;
-  status_name: string;
-  round_count: bigint;
-  latest_round_no: number | null;
-  created_by: string;
-  created_at: Date;
-  updated_by: string | null;
-  updated_at: Date | null;
-  total_count: bigint;
+/** ชุดพร้อมงานแต่ละครั้งที่ active — ใช้ทั้งรายการและรายละเอียด */
+const seriesSelect = {
+  id: true,
+  code: true,
+  name: true,
+  description: true,
+  total_rounds: true,
+  score_method: true,
+  created_by: true,
+  created_at: true,
+  updated_by: true,
+  updated_at: true,
+  courses: { select: { id: true, course_code: true, name: true } },
+  semesters: { select: { id: true, name: true } },
+  statuses: { select: { id: true, code: true, name: true } },
+  evaluation_assignments: {
+    where: { is_active: true },
+    orderBy: { round_no: 'asc' },
+    select: {
+      id: true,
+      round_no: true,
+      title: true,
+      weight: true,
+      evaluation_type: true,
+      start_at: true,
+      due_at: true,
+      closed_at: true,
+      results_released_at: true,
+      form_versions: {
+        select: {
+          version_no: true,
+          forms: { select: { id: true, code: true, name: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.evaluation_seriesSelect;
+
+type SeriesRow = Prisma.evaluation_seriesGetPayload<{
+  select: typeof seriesSelect;
+}>;
+
+/** จำนวนงานประเมินของแต่ละครั้ง */
+interface RoundTaskCount {
+  assignment_id: string;
+  task_count: bigint;
+  submitted_count: bigint;
 }
 
-/** แถวจาก get_evaluation_series_scores() — 1 แถว = ผู้ถูกประเมิน x วงรอบ */
+/** แถวจาก get_evaluation_series_scores() — 1 แถว = ผู้ถูกประเมิน x ครั้ง */
 interface SeriesScoreRow {
   target_type: string;
   target_id: string;
@@ -90,28 +116,43 @@ export class EvaluationSeriesService {
     private readonly assignments: EvaluatorAssignmentService,
   ) {}
 
+  /** ชุดที่ active พร้อมงานแต่ละครั้ง เรียงล่าสุดขึ้นก่อน — `scopeWhere` = ขอบเขตของผู้เรียก */
   async findAll(
     query: ListEvaluationSeriesDto,
+    scopeWhere: Prisma.evaluation_seriesWhereInput,
   ): Promise<ServiceResponse<PagedEvaluationSeriesModel>> {
-    const filters = Prisma.sql`
-        filter_course_id   => ${query.course_id ?? null}::uuid,
-        filter_semester_id => ${query.semester_id ?? null}::uuid,
-        search_keyword     => ${query.keyword ?? null}::text`;
-    const rows = await this.prisma.$queryRaw<SeriesListRow[]>`
-      SELECT * FROM get_evaluation_series_list(
-        ${filters},
-        page_index => ${query.page}::int,
-        page_size  => ${query.page_size}::int
-      )`;
-    let total_count = Number(rows[0]?.total_count ?? 0);
-    if (!rows.length && query.page > 0) {
-      // เลยหน้าสุดท้าย: ยังรายงานจำนวนทั้งหมดที่ถูกต้อง
-      const [first] = await this.prisma.$queryRaw<{ total_count: bigint }[]>`
-        SELECT total_count FROM get_evaluation_series_list(${filters}, page_size => 1)`;
-      total_count = Number(first?.total_count ?? 0);
+    const and: Prisma.evaluation_seriesWhereInput[] = [
+      { is_active: true },
+      scopeWhere,
+    ];
+    if (query.series_id) and.push({ id: query.series_id });
+    if (query.course_id) and.push({ course_id: query.course_id });
+    if (query.semester_id) and.push({ semester_id: query.semester_id });
+    const keyword = query.keyword?.trim();
+    if (keyword) {
+      const contains = { contains: keyword, mode: 'insensitive' as const };
+      and.push({
+        OR: [
+          { code: contains },
+          { name: contains },
+          { courses: { OR: [{ course_code: contains }, { name: contains }] } },
+        ],
+      });
     }
+    const where: Prisma.evaluation_seriesWhereInput = { AND: and };
+    const [rows, total_count, summary] = await Promise.all([
+      this.prisma.evaluation_series.findMany({
+        where,
+        select: seriesSelect,
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        skip: query.page * query.page_size,
+        take: query.page_size,
+      }),
+      this.prisma.evaluation_series.count({ where }),
+      this.summarize(scopeWhere),
+    ]);
     return ServiceResponse.ok(
-      { items: rows.map((row) => this.toModel(row)), total_count },
+      { items: await this.toModels(rows), total_count, summary },
       'Evaluation series retrieved successfully',
     );
   }
@@ -180,7 +221,8 @@ export class EvaluationSeriesService {
       await this.ensureCodeUnique(current.course_id, code, id);
     }
     if (dto.semester_id) await this.ensureSemesterExists(dto.semester_id);
-    if (dto.total_rounds !== undefined) {
+    // null = ไม่จำกัดจำนวนครั้ง
+    if (dto.total_rounds != null) {
       const latest = await this.latestRoundNo(id);
       if (latest !== null && dto.total_rounds < latest) {
         throw new BadRequestException(
@@ -273,10 +315,10 @@ export class EvaluationSeriesService {
   }
 
   /**
-   * สร้างงานประเมินรอบถัดไป (round_no = รอบล่าสุด + 1) โดยคัดลอกผู้ประเมิน
-   * ผู้ถูกประเมิน และการตั้งค่าจากรอบล่าสุด ส่วนแบบฟอร์ม/เกณฑ์/ช่วงเวลารับจาก request
+   * สร้างงานประเมินครั้งถัดไป (round_no = ครั้งล่าสุด + 1) โดยคัดลอกผู้ประเมิน
+   * ผู้ถูกประเมิน และการตั้งค่าจากครั้งล่าสุด ส่วนแบบฟอร์ม/เกณฑ์/ช่วงเวลารับจาก request
    *
-   * การแบ่งหัวข้อ (topic split) ไม่ถูกคัดลอก เพราะเกณฑ์ของรอบใหม่เป็นคนละชุด
+   * การแบ่งหัวข้อ (topic split) ไม่ถูกคัดลอก เพราะเกณฑ์ของครั้งใหม่เป็นคนละชุด
    * — ผู้ประเมินทุกคนได้ครบทุกหัวข้อ แก้ภายหลังได้ที่ PUT /evaluator-assignment/:id
    */
   async createNextRound(
@@ -351,7 +393,7 @@ export class EvaluationSeriesService {
     );
   }
 
-  /** คะแนนรายวงรอบ + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด (หรือคนเดียวเมื่อระบุ targetId) */
+  /** คะแนนรายครั้ง + คะแนนรวมของผู้ถูกประเมินทุกคนในชุด (หรือคนเดียวเมื่อระบุ targetId) */
   async findScores(
     id: string,
     targetId?: string,
@@ -416,116 +458,116 @@ export class EvaluationSeriesService {
     };
   }
 
-  private toModel(row: SeriesListRow): EvaluationSeriesModel {
-    return {
-      id: row.id,
-      code: row.code,
-      name: row.name,
-      description: row.description,
-      total_rounds: row.total_rounds,
-      score_method: row.score_method,
-      course: {
-        id: row.course_id,
-        code: row.course_code,
-        name: row.course_name,
-      },
-      semester: row.semester_id
-        ? { id: row.semester_id, code: null, name: row.semester_name ?? '' }
-        : null,
-      status: {
-        id: row.status_id,
-        code: row.status_code,
-        name: row.status_name,
-      },
-      round_count: Number(row.round_count),
-      latest_round_no: row.latest_round_no,
-      created_by: row.created_by,
-      created_at: row.created_at,
-      updated_by: row.updated_by,
-      updated_at: row.updated_at,
-    };
-  }
-
   private async getDetail(id: string): Promise<EvaluationSeriesDetailModel> {
     const row = await this.prisma.evaluation_series.findFirst({
       where: { id, is_active: true },
+      select: seriesSelect,
+    });
+    if (!row) throw new NotFoundException('Evaluation series not found');
+    return (await this.toModels([row]))[0];
+  }
+
+  private async toModels(
+    rows: SeriesRow[],
+  ): Promise<EvaluationSeriesDetailModel[]> {
+    const counts = await this.countTasks(
+      rows.flatMap((row) => row.evaluation_assignments.map((a) => a.id)),
+    );
+    return rows.map((row) => {
+      const rounds = row.evaluation_assignments.map((a) => ({
+        round_no: a.round_no!,
+        assignment_id: a.id,
+        title: a.title,
+        weight: num(a.weight),
+        evaluation_type: a.evaluation_type,
+        start_at: a.start_at,
+        due_at: a.due_at,
+        form: {
+          ...a.form_versions.forms,
+          version_no: a.form_versions.version_no,
+        },
+        status: assignmentStateOf(a.start_at, a.due_at),
+        closed_at: a.closed_at,
+        results_released_at: a.results_released_at,
+        task_count: Number(counts.get(a.id)?.task_count ?? 0),
+        submitted_count: Number(counts.get(a.id)?.submitted_count ?? 0),
+      }));
+      return {
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        description: row.description,
+        total_rounds: row.total_rounds,
+        score_method: row.score_method,
+        course: {
+          id: row.courses.id,
+          code: row.courses.course_code,
+          name: row.courses.name,
+        },
+        semester: row.semesters
+          ? { id: row.semesters.id, code: null, name: row.semesters.name }
+          : null,
+        status: row.statuses,
+        round_count: rounds.length,
+        latest_round_no: rounds.at(-1)?.round_no ?? null,
+        created_by: row.created_by,
+        created_at: row.created_at,
+        updated_by: row.updated_by,
+        updated_at: row.updated_at,
+        rounds,
+      };
+    });
+  }
+
+  /** ตัวเลขสรุป — นับทุกชุดในขอบเขต ไม่ขึ้นกับตัวกรอง */
+  private async summarize(
+    scopeWhere: Prisma.evaluation_seriesWhereInput,
+  ): Promise<EvaluationSeriesSummaryModel> {
+    const series = await this.prisma.evaluation_series.findMany({
+      where: { AND: [{ is_active: true }, scopeWhere] },
       select: {
-        id: true,
-        code: true,
-        name: true,
-        description: true,
         total_rounds: true,
-        score_method: true,
-        created_by: true,
-        created_at: true,
-        updated_by: true,
-        updated_at: true,
-        courses: { select: { id: true, course_code: true, name: true } },
-        semesters: { select: { id: true, name: true } },
-        statuses: { select: { id: true, code: true, name: true } },
         evaluation_assignments: {
           where: { is_active: true },
-          orderBy: { round_no: 'asc' },
-          select: {
-            id: true,
-            round_no: true,
-            title: true,
-            weight: true,
-            evaluation_type: true,
-            start_at: true,
-            due_at: true,
-            form_versions: {
-              select: {
-                version_no: true,
-                forms: { select: { id: true, code: true, name: true } },
-              },
-            },
-          },
+          select: { id: true, start_at: true, due_at: true, closed_at: true },
         },
       },
     });
-    if (!row) throw new NotFoundException('Evaluation series not found');
-
-    const rounds = row.evaluation_assignments.map((a) => ({
-      round_no: a.round_no!,
-      assignment_id: a.id,
-      title: a.title,
-      weight: num(a.weight),
-      evaluation_type: a.evaluation_type,
-      start_at: a.start_at,
-      due_at: a.due_at,
-      form: {
-        ...a.form_versions.forms,
-        version_no: a.form_versions.version_no,
-      },
-    }));
-
+    const rounds = series.flatMap((s) => s.evaluation_assignments);
+    const counts = [
+      ...(await this.countTasks(rounds.map((r) => r.id))).values(),
+    ];
     return {
-      id: row.id,
-      code: row.code,
-      name: row.name,
-      description: row.description,
-      total_rounds: row.total_rounds,
-      score_method: row.score_method,
-      course: {
-        id: row.courses.id,
-        code: row.courses.course_code,
-        name: row.courses.name,
-      },
-      semester: row.semesters
-        ? { id: row.semesters.id, code: null, name: row.semesters.name }
-        : null,
-      status: row.statuses,
-      round_count: rounds.length,
-      latest_round_no: rounds.length
-        ? rounds[rounds.length - 1].round_no
-        : null,
-      created_by: row.created_by,
-      created_at: row.created_at,
-      updated_by: row.updated_by,
-      updated_at: row.updated_at,
-      rounds,
+      total: series.length,
+      incomplete: series.filter(
+        (s) => s.evaluation_assignments.length < (s.total_rounds ?? 1),
+      ).length,
+      empty: series.filter((s) => !s.evaluation_assignments.length).length,
+      rounds: rounds.length,
+      active_rounds: rounds.filter(
+        (r) =>
+          !r.closed_at && assignmentStateOf(r.start_at, r.due_at) === 'active',
+      ).length,
+      total_tasks: counts.reduce((sum, c) => sum + Number(c.task_count), 0),
+      submitted: counts.reduce((sum, c) => sum + Number(c.submitted_count), 0),
     };
+  }
+
+  /** นับงานทั้งหมด/ที่ส่งแล้วของแต่ละครั้งด้วย query เดียว */
+  private async countTasks(
+    assignmentIds: string[],
+  ): Promise<Map<string, RoundTaskCount>> {
+    if (!assignmentIds.length) return new Map();
+    const rows = await this.prisma.$queryRaw<RoundTaskCount[]>`
+      SELECT m.assignment_id,
+             count(*) AS task_count,
+             count(*) FILTER (WHERE s.code = ANY(${SUBMITTED_TASK_CODES}::text[])) AS submitted_count
+      FROM assignment_matches m
+      JOIN evaluation_tasks t ON t.assignment_match_id = m.id AND t.is_active
+      JOIN statuses s ON s.id = t.status_id
+      WHERE m.is_active AND m.assignment_id = ANY(${assignmentIds}::uuid[])
+      GROUP BY m.assignment_id`;
+    return new Map(rows.map((row) => [row.assignment_id, row]));
   }
 
   private async requireSeries(id: string) {

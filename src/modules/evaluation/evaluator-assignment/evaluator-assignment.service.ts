@@ -13,6 +13,7 @@ import { Prisma } from '@prisma/client';
 import { nowLocal, toLocalTime } from '../../../common/time.util';
 import { AUDIT_ACTOR_TYPE, AUDIT_EVENT } from '../../../constants';
 import { PrismaService } from '../../../database/prisma.service';
+import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { ServiceResponse } from '../../../response';
 import { AuditLogService } from '../../activity-logs/audit-log/audit-log.service';
 import { AuthUser } from '../../authentication/auth/decorators/current-user.decorator';
@@ -36,6 +37,7 @@ import {
   AssignmentFormOptionModel,
   AssignmentResultRowModel,
   AssignmentTargetEvaluationsModel,
+  PagedAssignmentPersonModel,
   CreatedEvaluatorAssignmentModel,
   EvaluatorAssignmentModel,
   PagedEvaluatorAssignmentModel,
@@ -665,6 +667,132 @@ export class EvaluatorAssignmentService {
     return ServiceResponse.ok(
       await this.getModel(id),
       'Evaluation assignment retrieved successfully',
+    );
+  }
+
+  /** ผู้ประเมินของการมอบหมาย ทีละหน้า */
+  async findEvaluators(
+    id: string,
+    query: PaginationQueryDto,
+  ): Promise<ServiceResponse<PagedAssignmentPersonModel>> {
+    const keyword = query.keyword?.trim();
+    const contains = { contains: keyword, mode: 'insensitive' as const };
+    const where: Prisma.assignment_evaluatorsWhereInput = {
+      assignment_id: id,
+      is_active: true,
+      ...(keyword
+        ? { users: { OR: [{ name: contains }, { username: contains }] } }
+        : {}),
+    };
+    const [rows, total_count] = await Promise.all([
+      this.prisma.assignment_evaluators.findMany({
+        where,
+        // id ปิดท้ายให้ลำดับคงที่ข้ามหน้า (สร้างพร้อมกันได้เวลาเดียวกัน)
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+        skip: query.page * query.page_size,
+        take: query.page_size,
+        select: {
+          user_id: true,
+          users: {
+            select: {
+              name: true,
+              username: true,
+              profile_url: true,
+              user_types: { select: { code: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.assignment_evaluators.count({ where }),
+    ]);
+    return ServiceResponse.ok(
+      {
+        items: rows.map(({ user_id, users }) => ({
+          id: user_id,
+          type: 'user' as const,
+          name: users.name,
+          code: users.username,
+          profile_url: users.profile_url || null,
+          user_type_code: users.user_types.code,
+        })),
+        total_count,
+      },
+      'Assignment evaluators retrieved successfully',
+    );
+  }
+
+  /** ผู้ถูกประเมินของการมอบหมาย ทีละหน้า */
+  async findTargets(
+    id: string,
+    query: PaginationQueryDto,
+  ): Promise<ServiceResponse<PagedAssignmentPersonModel>> {
+    const keyword = query.keyword?.trim();
+    const contains = { contains: keyword, mode: 'insensitive' as const };
+    const where: Prisma.assignment_targetsWhereInput = {
+      assignment_id: id,
+      is_active: true,
+      ...(keyword
+        ? {
+            OR: [
+              {
+                students: {
+                  OR: [{ name: contains }, { student_code: contains }],
+                },
+              },
+              { users: { OR: [{ name: contains }, { username: contains }] } },
+              { groups: { name: contains } },
+            ],
+          }
+        : {}),
+    };
+    const account = {
+      profile_url: true,
+      user_types: { select: { code: true } },
+    } satisfies Prisma.UserSelect;
+    const [rows, total_count] = await Promise.all([
+      this.prisma.assignment_targets.findMany({
+        where,
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+        skip: query.page * query.page_size,
+        take: query.page_size,
+        select: {
+          id: true,
+          students: {
+            select: {
+              id: true,
+              name: true,
+              student_code: true,
+              users: { select: account },
+            },
+          },
+          users: {
+            select: { id: true, name: true, username: true, ...account },
+          },
+          groups: { select: { id: true, name: true } },
+        },
+      }),
+      this.prisma.assignment_targets.count({ where }),
+    ]);
+    return ServiceResponse.ok(
+      {
+        items: rows.map(({ id: rowId, students, users, groups }) => {
+          const user = students?.users ?? users;
+          return {
+            id: students?.id ?? users?.id ?? groups?.id ?? rowId,
+            type: students
+              ? ('student' as const)
+              : users
+                ? ('user' as const)
+                : ('group' as const),
+            name: students?.name ?? users?.name ?? groups?.name ?? '-',
+            code: students?.student_code ?? users?.username ?? null,
+            profile_url: user?.profile_url || null,
+            user_type_code: user?.user_types.code ?? null,
+          };
+        }),
+        total_count,
+      },
+      'Assignment targets retrieved successfully',
     );
   }
 
