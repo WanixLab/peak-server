@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -6,7 +6,6 @@ import {
   IsBoolean,
   IsIn,
   IsOptional,
-  IsString,
   IsUUID,
 } from 'class-validator';
 import {
@@ -15,13 +14,17 @@ import {
   type ExportColumnGroup,
   type ExportSheet,
 } from '../view-score-export-file';
+import { WithExportFileOptions } from './export-file-options.dto';
+import { ViewScoreSummaryQueryDto } from './view-score-summary-query.dto';
 
 /** จำนวนผู้ถูกประเมินสูงสุดต่อไฟล์ส่งออก */
 export const VIEW_SCORE_EXPORT_MAX_TARGETS = 10000;
 
-/** ผู้ถูกประเมินที่จะส่งออก — แถวที่แสดงอยู่ในตารางหลังกรองแล้ว */
-export class ExportViewScoreDto {
-  @ApiProperty({
+/** ผู้ถูกประเมินที่จะส่งออก — ระบุ target_ids หรือตัวกรองชุดเดียวกับตาราง (server หาแถวให้) */
+export class ExportViewScoreDto extends WithExportFileOptions(
+  ViewScoreSummaryQueryDto,
+) {
+  @ApiPropertyOptional({
     type: [String],
     format: 'uuid',
     description: 'assignment_targets.id',
@@ -34,29 +37,9 @@ export class ExportViewScoreDto {
   target_ids?: string[];
 
   @ApiPropertyOptional({
-    format: 'uuid',
-    description: 'ไม่ส่ง target_ids = ส่งออกตามตัวกรองนี้ (server หาแถวให้)',
-  })
-  @IsOptional()
-  @IsUUID()
-  course_id?: string;
-
-  @ApiPropertyOptional({ description: 'รูปแบบการประเมิน (ตัวพิมพ์เล็ก)' })
-  @IsOptional()
-  @IsString()
-  evaluation_type?: string;
-
-  @ApiPropertyOptional({
-    description: 'PASSED | FAILED | COMPLETED | PARTIAL | PENDING',
-  })
-  @IsOptional()
-  @IsString()
-  result_state?: string;
-
-  @ApiPropertyOptional({
     enum: EXPORT_SHEETS,
     isArray: true,
-    description: 'sheet ที่ต้องการ (ไม่ส่ง = ทุก sheet)',
+    description: 'ส่วนของรายงาน / sheet ที่ต้องการ (ไม่ส่ง = ทุกส่วน)',
   })
   @IsOptional()
   @IsArray()

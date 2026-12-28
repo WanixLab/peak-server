@@ -1,34 +1,26 @@
-import ExcelJS from 'exceljs';
+import { ViewScoreSummaryQueryDto } from './dto/view-score-summary-query.dto';
 import {
   ScoreExportRowModel,
   ViewScoreItemModel,
+  ViewScoreSummaryModel,
 } from './entity/view-score.model';
-
-// โทนสีเดียวกับไฟล์ผลการนำเข้านักศึกษา (student-import-result-file.ts)
-const PRIMARY = 'FF6D28D9';
-const PRIMARY_SOFT = 'FFEDE9FE';
-const SUCCESS = 'FF15803D';
-const SUCCESS_SOFT = 'FFDCFCE7';
-const DANGER = 'FFB91C1C';
-const DANGER_SOFT = 'FFFEE2E2';
-const INFO = 'FF1D4ED8';
-const INFO_SOFT = 'FFDBEAFE';
-const WARNING = 'FFB45309';
-const WARNING_SOFT = 'FFFEF3C7';
-const MUTED = 'FF6B7280';
-const BORDER = 'FFE5E7EB';
-
-const solid = (argb: string): ExcelJS.Fill => ({
-  type: 'pattern',
-  pattern: 'solid',
-  fgColor: { argb },
-});
-const thinBorder: Partial<ExcelJS.Borders> = {
-  top: { style: 'thin', color: { argb: BORDER } },
-  bottom: { style: 'thin', color: { argb: BORDER } },
-  left: { style: 'thin', color: { argb: BORDER } },
-  right: { style: 'thin', color: { argb: BORDER } },
-};
+import {
+  Cell,
+  ExportDocument,
+  numberText,
+  PdfCell,
+  PdfColumn,
+  PdfRow,
+  percentText,
+  rawScoreText,
+  SheetColumn,
+  SheetModel,
+  thaiDate,
+  thaiDateTime,
+  thaiTime,
+  Tone,
+} from './export/export-document';
+import { resultStateOf } from './mapper/view-score-summary.mapper';
 
 const EVALUATION_TYPE_LABEL: Record<string, string> = {
   self: 'ประเมินตนเอง',
@@ -36,38 +28,22 @@ const EVALUATION_TYPE_LABEL: Record<string, string> = {
   advisor: 'อาจารย์ที่ปรึกษา',
   committee: 'คณะกรรมการ',
 };
-const typeLabel = (type: string) => EVALUATION_TYPE_LABEL[type] ?? type;
+export const typeLabel = (type: string) => EVALUATION_TYPE_LABEL[type] ?? type;
 const targetTypeLabel = (type: string) =>
   type === 'group' ? 'กลุ่ม' : 'รายบุคคล';
 
-// ค่าเวลาใน DB เป็นเวลาไทยที่เก็บแบบ UTC (ดู nowLocal) — แสดงตรง ๆ ห้ามบวก +7 ซ้ำ
-const dateTime = (value: Date | null) =>
-  value
-    ? value.toLocaleString('th-TH-u-ca-gregory', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        timeZone: 'UTC',
-      })
-    : '';
-
-/** ผลลัพธ์ของผู้ถูกประเมิน — ตรงกับ resultStateFor ฝั่งหน้าเว็บ */
-function resultStateOf(item: ViewScoreItemModel): [string, string, string] {
-  const submitted = item.evaluators.filter((e) => e.submitted_at).length;
-  const total = item.evaluators.length;
-  if (item.result?.is_passed === true)
-    return ['ผ่านเกณฑ์', SUCCESS, SUCCESS_SOFT];
-  if (item.result?.is_passed === false)
-    return ['ไม่ผ่านเกณฑ์', DANGER, DANGER_SOFT];
-  if (submitted > 0 && submitted === total)
-    return ['ประเมินครบแล้ว', INFO, INFO_SOFT];
-  if (submitted > 0) return ['ได้รับผลบางส่วน', INFO, INFO_SOFT];
-  return ['รอผล', WARNING, WARNING_SOFT];
-}
-
-interface Column {
-  header: string;
-  width: number;
-}
+const RESULT_STATE: Record<string, [label: string, tone: Tone]> = {
+  PASSED: ['ผ่านเกณฑ์', 'success'],
+  FAILED: ['ไม่ผ่านเกณฑ์', 'danger'],
+  COMPLETED: ['ประเมินครบแล้ว', 'info'],
+  PARTIAL: ['ได้รับผลบางส่วน', 'info'],
+  PENDING: ['รอผล', 'warning'],
+};
+export const RESULT_STATE_LABEL = Object.fromEntries(
+  Object.entries(RESULT_STATE).map(([state, [label]]) => [state, label]),
+);
+const submittedOf = (item: ViewScoreItemModel) =>
+  item.evaluators.filter((e) => e.submitted_at).length;
 
 /** กลุ่มคอลัมน์ที่ผู้ใช้เลือกได้ในหน้าต่างส่งออก — ชื่อผู้ถูกประเมิน (และผู้ประเมิน) แสดงเสมอ */
 export const EXPORT_COLUMN_GROUPS = [
@@ -88,18 +64,14 @@ export interface ExportOptions {
   includeAnswers: boolean;
 }
 
-type Cell = string | number;
-interface ColumnDef<T> extends Column {
+interface ColumnDef<T> extends SheetColumn {
   /** null = แสดงเสมอ */
   group: ExportColumnGroup | 'answers' | null;
   value: (row: T) => Cell;
-  wrap?: boolean;
-  text?: boolean;
-  decimal?: boolean;
-  badge?: (row: T) => [string, string];
+  tone?: (row: T) => Tone;
 }
 
-type SummaryRow = { item: ViewScoreItemModel; term: string | null };
+export type SummaryRow = { item: ViewScoreItemModel; term: string | null };
 
 const SUMMARY_COLUMNS: ColumnDef<SummaryRow>[] = [
   {
@@ -159,6 +131,7 @@ const SUMMARY_COLUMNS: ColumnDef<SummaryRow>[] = [
     width: 12,
     group: 'score',
     decimal: true,
+    align: 'center',
     value: (r) => r.item.result?.final_score ?? '',
   },
   {
@@ -166,6 +139,7 @@ const SUMMARY_COLUMNS: ColumnDef<SummaryRow>[] = [
     width: 12,
     group: 'score',
     decimal: true,
+    align: 'center',
     value: (r) => r.item.result?.max_score ?? '',
   },
   {
@@ -173,32 +147,36 @@ const SUMMARY_COLUMNS: ColumnDef<SummaryRow>[] = [
     width: 12,
     group: 'score',
     decimal: true,
+    align: 'center',
     value: (r) => r.item.result?.score_percent ?? '',
   },
   {
     header: 'ผลลัพธ์',
     width: 16,
     group: 'result',
-    value: (r) => resultStateOf(r.item)[0],
-    badge: (r) => [resultStateOf(r.item)[1], resultStateOf(r.item)[2]],
+    align: 'center',
+    value: (r) => RESULT_STATE[resultStateOf(r.item)][0],
+    tone: (r) => RESULT_STATE[resultStateOf(r.item)][1],
   },
   {
     header: 'ผู้ประเมินส่งแล้ว',
     width: 16,
     group: 'progress',
-    value: (r) => r.item.evaluators.filter((e) => e.submitted_at).length,
+    align: 'center',
+    value: (r) => submittedOf(r.item),
   },
   {
     header: 'ผู้ประเมินทั้งหมด',
     width: 16,
     group: 'progress',
+    align: 'center',
     value: (r) => r.item.evaluators.length,
   },
   {
     header: 'คำนวณล่าสุด',
     width: 20,
     group: 'progress',
-    value: (r) => dateTime(r.item.result?.calculated_at ?? null),
+    value: (r) => thaiDateTime(r.item.result?.calculated_at ?? null),
   },
 ];
 
@@ -259,16 +237,15 @@ const EVALUATOR_COLUMNS: ColumnDef<ScoreExportRowModel>[] = [
     width: 12,
     group: 'result',
     value: (r) => (r.status === 'submitted' ? 'ส่งแล้ว' : 'ยังไม่ส่ง'),
-    badge: (r) =>
-      r.status === 'submitted'
-        ? [SUCCESS, SUCCESS_SOFT]
-        : [WARNING, WARNING_SOFT],
+    align: 'center',
+    tone: (r) => (r.status === 'submitted' ? 'success' : 'warning'),
   },
   {
     header: 'คะแนนที่ได้',
     width: 12,
     group: 'score',
     decimal: true,
+    align: 'center',
     value: (r) => r.score?.raw ?? '',
   },
   {
@@ -276,6 +253,7 @@ const EVALUATOR_COLUMNS: ColumnDef<ScoreExportRowModel>[] = [
     width: 12,
     group: 'score',
     decimal: true,
+    align: 'center',
     value: (r) => r.score?.max ?? '',
   },
   {
@@ -283,13 +261,14 @@ const EVALUATOR_COLUMNS: ColumnDef<ScoreExportRowModel>[] = [
     width: 12,
     group: 'score',
     decimal: true,
+    align: 'center',
     value: (r) => r.score?.percent ?? '',
   },
   {
     header: 'ส่งเมื่อ',
     width: 20,
     group: 'progress',
-    value: (r) => dateTime(r.submitted_at),
+    value: (r) => thaiDateTime(r.submitted_at),
   },
   {
     header: 'คำตอบรายข้อ',
@@ -300,146 +279,359 @@ const EVALUATOR_COLUMNS: ColumnDef<ScoreExportRowModel>[] = [
   },
 ];
 
-const HEADER_ROW = 4;
+const isPicked = (
+  group: ExportColumnGroup | 'answers' | null,
+  options: ExportOptions,
+) =>
+  group === null ||
+  (group === 'answers'
+    ? options.includeAnswers
+    : options.columns.includes(group));
 
-/** หัวเรื่อง + หัวตาราง ของแต่ละ sheet */
-function addSheet(
-  workbook: ExcelJS.Workbook,
+function toSheet<T>(
   name: string,
   title: string,
-  columns: Column[],
-  exportedAt: Date,
-  count: number,
-) {
-  const sheet = workbook.addWorksheet(name, {
-    views: [{ state: 'frozen', ySplit: HEADER_ROW }],
-  });
-  sheet.columns = columns.map(({ width }) => ({ width }));
-  const lastColumn = String.fromCharCode(64 + columns.length);
-
-  sheet.mergeCells(`A1:${lastColumn}1`);
-  const titleCell = sheet.getCell('A1');
-  titleCell.value = title;
-  titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
-  titleCell.fill = solid(PRIMARY);
-  titleCell.alignment = { vertical: 'middle', indent: 1 };
-  sheet.getRow(1).height = 30;
-
-  sheet.mergeCells(`A2:${lastColumn}2`);
-  const subtitle = sheet.getCell('A2');
-  subtitle.value = `ส่งออกเมื่อ ${dateTime(exportedAt)} • ${count} รายการ`;
-  subtitle.font = { color: { argb: MUTED } };
-  subtitle.fill = solid(PRIMARY_SOFT);
-  subtitle.alignment = { indent: 1 };
-
-  const header = sheet.getRow(HEADER_ROW);
-  header.values = columns.map((column) => column.header);
-  header.height = 22;
-  header.eachCell((cell) => {
-    cell.fill = solid(PRIMARY);
-    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.alignment = { vertical: 'middle' };
-    cell.border = thinBorder;
-  });
-  sheet.autoFilter = {
-    from: { row: HEADER_ROW, column: 1 },
-    to: { row: HEADER_ROW + count, column: columns.length },
-  };
-  return sheet;
-}
-
-function styleLine(line: ExcelJS.Row, index: number, wrapColumns: number[]) {
-  line.eachCell({ includeEmpty: true }, (cell, column) => {
-    cell.border = thinBorder;
-    cell.alignment = {
-      vertical: 'top',
-      wrapText: wrapColumns.includes(column),
-    };
-    if (index % 2 === 1) cell.fill = solid('FFF9FAFB');
-  });
-}
-
-function badge(cell: ExcelJS.Cell, color: string, soft: string) {
-  cell.fill = solid(soft);
-  cell.font = { bold: true, color: { argb: color } };
-  cell.alignment = { horizontal: 'center', vertical: 'top' };
-}
-
-/** เขียนแถวข้อมูลตามคอลัมน์ที่เลือก */
-function fillSheet<T>(
-  sheet: ExcelJS.Worksheet,
-  columns: ColumnDef<T>[],
+  defs: ColumnDef<T>[],
   rows: T[],
+  options: ExportOptions,
+): SheetModel {
+  const columns = defs.filter((column) => isPicked(column.group, options));
+  return {
+    name,
+    title,
+    columns: columns.map(
+      ({ header, width, align, text, wrap, decimal }): SheetColumn => ({
+        header,
+        width,
+        align,
+        text,
+        wrap,
+        decimal,
+      }),
+    ),
+    rows: rows.map((row) => ({
+      cells: columns.map((column) => column.value(row)),
+      tones: columns.map((column) => column.tone?.(row) ?? null),
+    })),
+  };
+}
+
+// --- PDF: รวมคอลัมน์ที่เกี่ยวกันไว้ช่องเดียว (บรรทัดหลัก + บรรทัดรอง) ให้พอดีกระดาษ A4 ---
+
+interface PdfColumnDef<T> extends PdfColumn {
+  group: ExportColumnGroup | null;
+  value: (row: T, index: number) => PdfCell;
+}
+
+const joined = (...parts: (string | null | undefined)[]) =>
+  parts.filter(Boolean).join(' ');
+
+const summaryPdfColumns = (
+  options: ExportOptions,
+): PdfColumnDef<SummaryRow>[] => [
+  {
+    header: 'ที่',
+    weight: 5,
+    align: 'center',
+    group: null,
+    value: (_, index) => ({ text: String(index + 1) }),
+  },
+  {
+    header: 'ผู้ถูกประเมิน',
+    weight: 20,
+    group: null,
+    value: ({ item }) => ({
+      text: item.target.name,
+      sub: options.columns.includes('target')
+        ? joined(targetTypeLabel(item.target.type), item.target.code)
+        : undefined,
+    }),
+  },
+  {
+    header: 'รายวิชา',
+    weight: 21,
+    group: 'course',
+    value: ({ item, term }) => ({
+      text: joined(
+        item.assignment.course.course_code,
+        item.assignment.course.name,
+      ),
+      sub: term ?? undefined,
+    }),
+  },
+  {
+    header: 'งานประเมิน',
+    weight: 23,
+    group: 'assignment',
+    value: ({ item }) => ({
+      text: item.assignment.title,
+      sub: typeLabel(item.assignment.evaluation_type),
+    }),
+  },
+  {
+    header: 'คะแนน',
+    weight: 11,
+    align: 'center',
+    group: 'score',
+    value: ({ item }) => ({
+      text: rawScoreText(item.result?.final_score, item.result?.max_score),
+    }),
+  },
+  {
+    header: 'ร้อยละ',
+    weight: 8,
+    align: 'center',
+    group: 'score',
+    value: ({ item }) => ({
+      text: percentText(item.result?.score_percent),
+      bold: true,
+    }),
+  },
+  {
+    header: 'ผลลัพธ์',
+    weight: 13,
+    align: 'center',
+    group: 'result',
+    value: ({ item }) => {
+      const [text, tone] = RESULT_STATE[resultStateOf(item)];
+      return { text, tone };
+    },
+  },
+  {
+    header: 'ผู้ประเมินที่ส่งแล้ว',
+    weight: 14,
+    align: 'center',
+    group: 'progress',
+    value: ({ item }) => ({
+      text: `${submittedOf(item)}/${item.evaluators.length}`,
+      sub: thaiDate(item.result?.calculated_at ?? null) || undefined,
+    }),
+  },
+];
+
+const evaluatorPdfColumns = (
+  options: ExportOptions,
+): PdfColumnDef<ScoreExportRowModel>[] => [
+  {
+    header: 'ที่',
+    weight: 5,
+    align: 'center',
+    group: null,
+    value: (_, index) => ({ text: String(index + 1) }),
+  },
+  {
+    header: 'ผู้ถูกประเมิน',
+    weight: 19,
+    group: null,
+    value: (r) => ({
+      text: r.target_name,
+      sub: options.columns.includes('target')
+        ? targetTypeLabel(r.target_type)
+        : undefined,
+    }),
+  },
+  {
+    header: 'รายวิชา',
+    weight: 19,
+    group: 'course',
+    value: (r) => ({
+      text: joined(r.course_code, r.course_name),
+      sub: r.term ?? undefined,
+    }),
+  },
+  {
+    header: 'งานประเมิน',
+    weight: 20,
+    group: 'assignment',
+    value: (r) => ({ text: r.title, sub: typeLabel(r.evaluation_type) }),
+  },
+  {
+    header: 'ผู้ประเมิน',
+    weight: 18,
+    group: null,
+    value: (r) => ({ text: r.evaluator_name }),
+  },
+  {
+    header: 'คะแนน',
+    weight: 10,
+    align: 'center',
+    group: 'score',
+    value: (r) => ({ text: rawScoreText(r.score?.raw, r.score?.max) }),
+  },
+  {
+    header: 'ร้อยละ',
+    weight: 8,
+    align: 'center',
+    group: 'score',
+    value: (r) => ({ text: percentText(r.score?.percent), bold: true }),
+  },
+  {
+    header: 'สถานะ',
+    weight: 9,
+    align: 'center',
+    group: 'result',
+    value: (r) =>
+      r.status === 'submitted'
+        ? { text: 'ส่งแล้ว', tone: 'success' }
+        : { text: 'ยังไม่ส่ง', tone: 'warning' },
+  },
+  {
+    header: 'ส่งเมื่อ',
+    weight: 13,
+    align: 'center',
+    group: 'progress',
+    value: (r) => ({
+      text: thaiDate(r.submitted_at),
+      sub: r.submitted_at ? `${thaiTime(r.submitted_at)} น.` : undefined,
+    }),
+  },
+];
+
+function toPdfTable<T>(
+  title: string,
+  defs: PdfColumnDef<T>[],
+  rows: T[],
+  options: ExportOptions,
+  noteOf?: (row: T) => string | undefined,
 ) {
-  rows.forEach((row, index) => {
-    const line = sheet.getRow(HEADER_ROW + 1 + index);
-    line.values = columns.map((column) => column.value(row));
-    styleLine(
-      line,
-      index,
-      columns.flatMap((column, i) => (column.wrap ? [i + 1] : [])),
-    );
-    columns.forEach((column, i) => {
-      if (column.badge) badge(line.getCell(i + 1), ...column.badge(row));
-    });
-  });
-  // รหัสเป็นข้อความ — กัน Excel แปลงเป็นตัวเลขหรือตัดเลข 0
-  columns.forEach((column, i) => {
-    if (column.text) sheet.getColumn(i + 1).numFmt = '@';
-    if (column.decimal) sheet.getColumn(i + 1).numFmt = '0.0';
-  });
+  const columns = defs.filter((column) => isPicked(column.group, options));
+  return {
+    title,
+    columns: columns.map(({ header, weight, align }) => ({
+      header,
+      weight,
+      align,
+    })),
+    rows: rows.map((row, index): PdfRow => ({
+      cells: columns.map((column) => column.value(row, index)),
+      note: noteOf?.(row),
+    })),
+  };
+}
+
+/** ตัวกรองที่ใช้ เป็นข้อความบนหัวเอกสาร — ชื่อวิชา/คณะอ่านจากแถวที่ผ่านตัวกรอง */
+function scopeInfo(
+  filters: ViewScoreSummaryQueryDto,
+  first: ViewScoreItemModel | undefined,
+): [string, string][] {
+  const course = first?.assignment.course;
+  return [
+    [
+      'รายวิชา',
+      filters.course_id
+        ? joined(course?.course_code, course?.name) || '-'
+        : 'ทุกรายวิชา',
+    ],
+    ['คณะ', filters.faculty_id ? (course?.faculty.name ?? '-') : 'ทุกคณะ'],
+    [
+      'รูปแบบการประเมิน',
+      filters.evaluation_type
+        ? typeLabel(filters.evaluation_type)
+        : 'ทุกรูปแบบ',
+    ],
+    [
+      'ประเภทผู้ถูกประเมิน',
+      filters.target_type ? targetTypeLabel(filters.target_type) : 'ทุกประเภท',
+    ],
+    [
+      'ผลลัพธ์',
+      filters.result_state
+        ? RESULT_STATE[filters.result_state][0]
+        : 'ทุกผลลัพธ์',
+    ],
+    ...(filters.search?.trim()
+      ? [['คำค้นหา', filters.search.trim()] as [string, string]]
+      : []),
+  ];
 }
 
 /**
- * ไฟล์ผลการประเมิน (.xlsx) — หน้า score/view-scores
- * sheet "สรุปผล" หนึ่งแถวต่อผู้ถูกประเมิน, sheet "รายผู้ประเมิน" (คำตอบรายข้อถ้าเลือก)
- * เฉพาะ sheet และกลุ่มคอลัมน์ที่ผู้ใช้เลือกไว้
+ * เอกสารผลการประเมิน — หน้า score/view-scores/export
+ * "สรุปผล" หนึ่งแถวต่อผู้ถูกประเมิน, "รายผู้ประเมิน" หนึ่งแถวต่อผู้ประเมิน (คำตอบรายข้อถ้าเลือก)
+ * เฉพาะส่วนและกลุ่มคอลัมน์ที่ผู้ใช้เลือกไว้
  */
-export async function buildViewScoreExportFile(
-  items: SummaryRow[],
-  evaluatorRows: ScoreExportRowModel[],
-  exportedAt: Date,
-  options: ExportOptions = {
-    sheets: [...EXPORT_SHEETS],
-    columns: [...EXPORT_COLUMN_GROUPS],
-    includeAnswers: true,
-  },
-): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.created = exportedAt;
-  const picked = <T>(columns: ColumnDef<T>[]) =>
-    columns.filter(
-      (column) =>
-        column.group === null ||
-        (column.group === 'answers'
-          ? options.includeAnswers
-          : options.columns.includes(column.group)),
-    );
-
-  if (options.sheets.includes('summary')) {
-    const columns = picked(SUMMARY_COLUMNS);
-    const sheet = addSheet(
-      workbook,
-      'สรุปผล',
-      'ผลการประเมิน',
-      columns,
-      exportedAt,
-      items.length,
-    );
-    fillSheet(sheet, columns, items);
-  }
-  if (options.sheets.includes('evaluators')) {
-    const columns = picked(EVALUATOR_COLUMNS);
-    const sheet = addSheet(
-      workbook,
-      'รายผู้ประเมิน',
-      'ผลการประเมินรายผู้ประเมิน',
-      columns,
-      exportedAt,
-      evaluatorRows.length,
-    );
-    fillSheet(sheet, columns, evaluatorRows);
-  }
-
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+export function toScoreDocument(input: {
+  items: SummaryRow[];
+  evaluatorRows: ScoreExportRowModel[];
+  summary: ViewScoreSummaryModel;
+  filters: ViewScoreSummaryQueryDto;
+  exportedAt: Date;
+  exportedBy: string;
+  options: ExportOptions;
+}): ExportDocument {
+  const { items, evaluatorRows, summary, options } = input;
+  const withSummary = options.sheets.includes('summary');
+  const withEvaluators = options.sheets.includes('evaluators');
+  return {
+    title: 'รายงานผลการประเมิน',
+    subtitle:
+      withSummary && withEvaluators
+        ? 'สรุปผลรายผู้ถูกประเมินและรายละเอียดรายผู้ประเมิน'
+        : withSummary
+          ? 'สรุปผลรายผู้ถูกประเมิน'
+          : 'รายละเอียดรายผู้ประเมิน',
+    info: scopeInfo(input.filters, items[0]?.item),
+    stats: [
+      ['ผลลัพธ์ทั้งหมด', `${numberText(summary.total)} รายการ`],
+      [
+        'คะแนนเฉลี่ย',
+        summary.average == null ? '-' : `${summary.average.toFixed(1)}%`,
+      ],
+      [
+        'อัตราผ่านเกณฑ์',
+        summary.pass_rate == null ? '-' : `${summary.pass_rate}%`,
+      ],
+      ['รอผล', `${numberText(summary.pending)} รายการ`],
+      ['ผู้ประเมินส่งแล้ว', `${summary.completion}%`],
+    ],
+    sheets: [
+      ...(withSummary
+        ? [
+            toSheet(
+              'สรุปผล',
+              'รายงานผลการประเมิน',
+              SUMMARY_COLUMNS,
+              items,
+              options,
+            ),
+          ]
+        : []),
+      ...(withEvaluators
+        ? [
+            toSheet(
+              'รายผู้ประเมิน',
+              'รายงานผลการประเมินรายผู้ประเมิน',
+              EVALUATOR_COLUMNS,
+              evaluatorRows,
+              options,
+            ),
+          ]
+        : []),
+    ],
+    tables: [
+      ...(withSummary
+        ? [
+            toPdfTable(
+              'สรุปผลรายผู้ถูกประเมิน',
+              summaryPdfColumns(options),
+              items,
+              options,
+            ),
+          ]
+        : []),
+      ...(withEvaluators
+        ? [
+            toPdfTable(
+              'รายละเอียดรายผู้ประเมิน',
+              evaluatorPdfColumns(options),
+              evaluatorRows,
+              options,
+              (row) => (options.includeAnswers && row.answers) || undefined,
+            ),
+          ]
+        : []),
+    ],
+    exportedAt: input.exportedAt,
+    exportedBy: input.exportedBy,
+  };
 }

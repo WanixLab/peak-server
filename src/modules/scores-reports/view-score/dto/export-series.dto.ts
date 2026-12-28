@@ -11,9 +11,10 @@ import {
   SERIES_EXPORT_COLUMNS,
   type SeriesExportColumn,
 } from '../series-export-file';
+import { WithExportFileOptions } from './export-file-options.dto';
 
 /** ตัวเลือกไฟล์คะแนนรายครั้ง — ไม่ส่ง = ทุกคน / ทุกกลุ่มคอลัมน์ */
-export class ExportSeriesDto {
+export class ExportSeriesDto extends WithExportFileOptions(Object) {
   @ApiPropertyOptional({
     type: [String],
     description: 'students.id / groups.id ที่จะส่งออก (ไม่ส่ง = ทุกคนในชุด)',
