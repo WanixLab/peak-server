@@ -1,28 +1,18 @@
-import ExcelJS from 'exceljs';
 import { SeriesTargetScoreModel } from '../../evaluation/evaluation-series/entity/evaluation-series.model';
-
-// โทนสีเดียวกับไฟล์ผลการประเมิน (view-score-export-file.ts)
-const PRIMARY = 'FF6D28D9';
-const PRIMARY_SOFT = 'FFEDE9FE';
-const SUCCESS = 'FF15803D';
-const SUCCESS_SOFT = 'FFDCFCE7';
-const DANGER = 'FFB91C1C';
-const DANGER_SOFT = 'FFFEE2E2';
-const MUTED = 'FF6B7280';
-const BORDER = 'FFE5E7EB';
-const HEADER_ROW = 4;
-
-const solid = (argb: string): ExcelJS.Fill => ({
-  type: 'pattern',
-  pattern: 'solid',
-  fgColor: { argb },
-});
-const thinBorder: Partial<ExcelJS.Borders> = {
-  top: { style: 'thin', color: { argb: BORDER } },
-  bottom: { style: 'thin', color: { argb: BORDER } },
-  left: { style: 'thin', color: { argb: BORDER } },
-  right: { style: 'thin', color: { argb: BORDER } },
-};
+import {
+  Cell,
+  ExportDocument,
+  ExportOrientation,
+  numberText,
+  PdfColumn,
+  PdfRow,
+  PdfTable,
+  percentText,
+  rawScoreText,
+  SheetColumn,
+  SheetRow,
+  Tone,
+} from './export/export-document';
 
 /** กลุ่มคอลัมน์ที่เลือกได้ — ชื่อผู้ถูกประเมินแสดงเสมอ */
 export const SERIES_EXPORT_COLUMNS = [
@@ -40,120 +30,248 @@ const METHOD_LABEL: Record<string, string> = {
   WEIGHTED: 'ค่าเฉลี่ยถ่วงน้ำหนัก (%)',
 };
 
+/** จำนวนครั้งสูงสุดต่อตารางใน PDF — เกินนี้ช่องแคบจนคะแนนดิบตกบรรทัด จึงแบ่งเป็นหลายตาราง */
+const MAX_ROUNDS_PER_TABLE: Record<ExportOrientation, number> = {
+  landscape: 10,
+  portrait: 6,
+};
+
+/** แบ่งครั้งเป็นช่วงขนาดใกล้เคียงกัน เช่น 12 ครั้ง → 6 + 6 */
+function roundParts(roundNos: number[], max: number): number[][] {
+  const parts = Math.max(1, Math.ceil(roundNos.length / max));
+  const size = Math.ceil(roundNos.length / parts);
+  return Array.from({ length: parts }, (_, i) =>
+    roundNos.slice(i * size, (i + 1) * size),
+  );
+}
+
+const targetTypeLabel = (type: string) =>
+  type === 'group' ? 'กลุ่ม' : 'รายบุคคล';
+const passTone = (passed: boolean | null | undefined): Tone | null =>
+  passed == null ? null : passed ? 'success' : 'danger';
+const percentOrDash = (value: number | null) =>
+  value == null ? '-' : `${value.toFixed(1)}%`;
+
 /**
- * ไฟล์คะแนนรายครั้งของชุดเดียว (.xlsx) — แท็บ "ชุดการประเมิน" หน้า score/view-scores
+ * เอกสารคะแนนรายครั้งของชุดเดียว — หน้า score/view-scores/export แท็บ "ชุดการประเมิน"
  * หนึ่งแถวต่อผู้ถูกประเมิน: คะแนนแต่ละครั้ง (เขียว = ผ่าน, แดง = ไม่ผ่าน), คะแนนรวม, ความคืบหน้า
  */
-export async function buildSeriesExportFile(
+export function toSeriesDocument(input: {
   series: {
     name: string;
     course: string;
     score_method: string;
     total_rounds: number | null;
-  },
-  targets: SeriesTargetScoreModel[],
-  columns: SeriesExportColumn[],
-  exportedAt: Date,
-): Promise<Buffer> {
-  const roundCount = Math.max(
+  };
+  targets: SeriesTargetScoreModel[];
+  columns: SeriesExportColumn[];
+  exportedAt: Date;
+  exportedBy: string;
+  /** จำนวนแถวสูงสุด (ตัวอย่าง) — ตัวเลขสรุปคิดจากทุกคน */
+  limit?: number;
+  /** แนวกระดาษของ PDF — กำหนดจำนวนครั้งต่อตาราง */
+  orientation?: ExportOrientation;
+}): ExportDocument {
+  const { series, targets } = input;
+  const roundCount = targets.reduce(
+    (max, t) => Math.max(max, t.rounds.length),
     series.total_rounds ?? 0,
-    ...targets.map((t) => t.rounds.length),
   );
-  const has = (column: SeriesExportColumn) => columns.includes(column);
-  const headers: { header: string; width: number }[] = [
+  const has = (column: SeriesExportColumn) => input.columns.includes(column);
+  const roundNos = has('rounds')
+    ? Array.from({ length: roundCount }, (_, i) => i)
+    : [];
+  const shown = targets.slice(0, input.limit);
+
+  const columns: SheetColumn[] = [
     { header: 'ผู้ถูกประเมิน', width: 30 },
     ...(has('target')
-      ? [
-          { header: 'ประเภท', width: 11 },
-          { header: 'รหัส', width: 14 },
-        ]
+      ? ([
+          { header: 'ประเภท', width: 12, align: 'center' },
+          { header: 'รหัส', width: 14, align: 'center', text: true },
+        ] satisfies SheetColumn[])
       : []),
-    ...(has('rounds')
-      ? Array.from({ length: roundCount }, (_, i) => ({
-          header: `ครั้งที่ ${i + 1} (%)`,
-          width: 12,
-        }))
+    ...roundNos.map((i): SheetColumn => ({
+      header: `ครั้งที่ ${i + 1} (%)`,
+      width: 13,
+      align: 'center',
+      decimal: true,
+    })),
+    ...(has('total')
+      ? ([
+          { header: 'คะแนนรวมที่ได้', width: 15, align: 'center' },
+          { header: 'คะแนนรวมเต็ม', width: 15, align: 'center' },
+          {
+            header: 'คะแนนรวม (%)',
+            width: 14,
+            align: 'center',
+            decimal: true,
+          },
+        ] satisfies SheetColumn[])
       : []),
-    ...(has('total') ? [{ header: 'คะแนนรวม (%)', width: 14 }] : []),
-    ...(has('progress') ? [{ header: 'ประเมินแล้ว (ครั้ง)', width: 16 }] : []),
+    ...(has('progress')
+      ? ([
+          {
+            header: 'ประเมินแล้ว (ครั้ง)',
+            width: 18,
+            align: 'center',
+            text: true,
+          },
+        ] satisfies SheetColumn[])
+      : []),
   ];
-
-  const workbook = new ExcelJS.Workbook();
-  workbook.created = exportedAt;
-  const sheet = workbook.addWorksheet('คะแนนรายครั้ง', {
-    views: [{ state: 'frozen', ySplit: HEADER_ROW, xSplit: 1 }],
-  });
-  sheet.columns = headers.map(({ width }) => ({ width }));
-  const last = sheet.getColumn(headers.length).letter;
-
-  sheet.mergeCells(`A1:${last}1`);
-  const title = sheet.getCell('A1');
-  title.value = `${series.name} ${series.course}`;
-  title.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
-  title.fill = solid(PRIMARY);
-  title.alignment = { vertical: 'middle', indent: 1 };
-  sheet.getRow(1).height = 30;
-
-  sheet.mergeCells(`A2:${last}2`);
-  const subtitle = sheet.getCell('A2');
-  subtitle.value = `คะแนนรวมคิดแบบ${METHOD_LABEL[series.score_method] ?? series.score_method} • ${targets.length} รายการ • ส่งออกเมื่อ ${exportedAt.toLocaleString('th-TH-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })}`;
-  subtitle.font = { color: { argb: MUTED } };
-  subtitle.fill = solid(PRIMARY_SOFT);
-  subtitle.alignment = { indent: 1 };
-
-  const header = sheet.getRow(HEADER_ROW);
-  header.values = headers.map((h) => h.header);
-  header.height = 22;
-  header.eachCell((cell) => {
-    cell.fill = solid(PRIMARY);
-    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.alignment = { vertical: 'middle', horizontal: 'center' };
-    cell.border = thinBorder;
+  const rows = shown.map((t): SheetRow => {
+    const cells: [Cell, Tone | null][] = [
+      [t.target_name ?? '', null],
+      ...(has('target')
+        ? ([
+            [targetTypeLabel(t.target_type), null],
+            [t.target_code ?? '', null],
+          ] as [Cell, null][])
+        : []),
+      ...roundNos.map((i): [Cell, Tone | null] => {
+        const round = t.rounds[i];
+        return round?.score_percent == null
+          ? ['', null]
+          : [round.score_percent, passTone(round.is_passed)];
+      }),
+      ...(has('total')
+        ? ([
+            [t.total_score ?? '', null],
+            [t.total_max_score ?? '', null],
+            [t.total_percent ?? '', null],
+          ] as [Cell, null][])
+        : []),
+      ...(has('progress')
+        ? [[`${t.graded_rounds}/${t.total_rounds}`, null] as [Cell, null]]
+        : []),
+    ];
+    return {
+      cells: cells.map(([value]) => value),
+      tones: cells.map(([, tone]) => tone),
+    };
   });
 
-  targets.forEach((target, index) => {
-    const line = sheet.getRow(HEADER_ROW + 1 + index);
-    const values: (string | number)[] = [target.target_name ?? ''];
-    const roundCells: { column: number; passed: boolean | null }[] = [];
-    if (has('target')) {
-      values.push(
-        target.target_type === 'group' ? 'กลุ่ม' : 'รายบุคคล',
-        target.target_code ?? '',
-      );
-    }
-    if (has('rounds')) {
-      for (let i = 0; i < roundCount; i += 1) {
-        const round = target.rounds[i];
-        values.push(round?.score_percent ?? '');
-        if (round?.score_percent != null)
-          roundCells.push({ column: values.length, passed: round.is_passed });
-      }
-    }
-    if (has('total')) values.push(target.total_percent ?? '');
-    if (has('progress'))
-      values.push(`${target.graded_rounds}/${target.total_rounds}`);
-    line.values = values;
-    line.eachCell({ includeEmpty: true }, (cell, column) => {
-      cell.border = thinBorder;
-      cell.alignment = {
-        vertical: 'middle',
-        horizontal: column === 1 ? 'left' : 'center',
-      };
-      if (typeof cell.value === 'number') cell.numFmt = '0.0';
-      if (index % 2 === 1) cell.fill = solid('FFF9FAFB');
-    });
-    for (const { column, passed } of roundCells) {
-      if (passed == null) continue;
-      const cell = line.getCell(column);
-      cell.fill = solid(passed ? SUCCESS_SOFT : DANGER_SOFT);
-      cell.font = { bold: true, color: { argb: passed ? SUCCESS : DANGER } };
-    }
+  const parts = roundParts(
+    roundNos,
+    MAX_ROUNDS_PER_TABLE[input.orientation ?? 'landscape'],
+  );
+  const tables = parts.map((part, partIndex): PdfTable => {
+    // คะแนนรวมและความคืบหน้าอยู่ตารางสุดท้าย
+    const isLast = partIndex === parts.length - 1;
+    const withTotal = isLast && has('total');
+    const withProgress = isLast && has('progress');
+    const pdfColumns: PdfColumn[] = [
+      { header: 'ที่', weight: 6, align: 'center' },
+      { header: 'ผู้ถูกประเมิน', weight: 28 },
+      ...part.map((i): PdfColumn => ({
+        header: `ครั้งที่ ${i + 1} (%)`,
+        weight: 11,
+        align: 'center',
+      })),
+      ...(withTotal
+        ? [{ header: 'คะแนนรวม (%)', weight: 13, align: 'center' } as PdfColumn]
+        : []),
+      ...(withProgress
+        ? [
+            {
+              header: 'ประเมินแล้ว (ครั้ง)',
+              weight: 12,
+              align: 'center',
+            } as PdfColumn,
+          ]
+        : []),
+    ];
+    const pdfRows = shown.map((t, index): PdfRow => ({
+      cells: [
+        { text: String(index + 1) },
+        {
+          text: t.target_name ?? '-',
+          sub: has('target')
+            ? `${targetTypeLabel(t.target_type)} ${t.target_code ?? ''}`.trim()
+            : undefined,
+        },
+        ...part.map((i) => {
+          const round = t.rounds[i];
+          return {
+            text: percentText(round?.score_percent),
+            sub:
+              round?.score == null
+                ? undefined
+                : rawScoreText(round.score, round.max_score),
+            tone: passTone(round?.is_passed),
+          };
+        }),
+        ...(withTotal
+          ? [
+              {
+                text: percentText(t.total_percent),
+                sub:
+                  t.total_score == null
+                    ? undefined
+                    : rawScoreText(t.total_score, t.total_max_score),
+                bold: true,
+              },
+            ]
+          : []),
+        ...(withProgress
+          ? [{ text: `${t.graded_rounds}/${t.total_rounds}` }]
+          : []),
+      ],
+    }));
+    return {
+      title:
+        parts.length > 1
+          ? `คะแนนรายครั้ง ครั้งที่ ${part[0] + 1} ถึง ${part[part.length - 1] + 1}`
+          : 'คะแนนรายครั้ง',
+      columns: pdfColumns,
+      rows: pdfRows,
+    };
   });
-  if (has('target')) sheet.getColumn(3).numFmt = '@';
-  sheet.autoFilter = {
-    from: { row: HEADER_ROW, column: 1 },
-    to: { row: HEADER_ROW + targets.length, column: headers.length },
+
+  const totals = targets.flatMap((t) =>
+    t.total_percent == null ? [] : [t.total_percent],
+  );
+  return {
+    title: 'รายงานคะแนนชุดการประเมิน',
+    subtitle: series.name,
+    info: [
+      ['รายวิชา', series.course || '-'],
+      [
+        'วิธีรวมคะแนน',
+        METHOD_LABEL[series.score_method] ?? series.score_method,
+      ],
+    ],
+    stats: [
+      ['ผู้ถูกประเมิน', `${numberText(targets.length)} รายการ`],
+      ['จำนวนครั้งในชุด', `${roundCount} ครั้ง`],
+      [
+        'คะแนนรวมเฉลี่ย',
+        percentOrDash(
+          totals.length
+            ? totals.reduce((sum, value) => sum + value, 0) / totals.length
+            : null,
+        ),
+      ],
+      [
+        'คะแนนรวมสูงสุด',
+        percentOrDash(totals.length ? Math.max(...totals) : null),
+      ],
+      [
+        'คะแนนรวมต่ำสุด',
+        percentOrDash(totals.length ? Math.min(...totals) : null),
+      ],
+    ],
+    sheets: [
+      {
+        name: 'คะแนนรายครั้ง',
+        title: 'รายงานคะแนนชุดการประเมิน',
+        columns,
+        rows,
+      },
+    ],
+    tables,
+    exportedAt: input.exportedAt,
+    exportedBy: input.exportedBy,
   };
-
-  return Buffer.from(await workbook.xlsx.writeBuffer());
 }

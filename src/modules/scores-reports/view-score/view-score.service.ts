@@ -48,10 +48,8 @@ import {
   viewTargetSelect,
   viewTargetWhere,
 } from './select/view-score.select';
-import {
-  buildViewScoreExportFile,
-  type ExportOptions,
-} from './view-score-export-file';
+import { ExportDocument } from './export/export-document';
+import { toScoreDocument, type ExportOptions } from './view-score-export-file';
 
 /** ประเภทผู้ใช้ที่เห็นผลของทุกงาน (ตรงกับหน้าประวัติการประเมิน) */
 
@@ -594,21 +592,13 @@ export class ViewScoreService {
     );
   }
 
-  /** ผู้ถูกประเมินตามตัวกรองของหน้าต่างส่งออก (ไม่ส่ง target_ids มา) */
-  async targetIdsFor(
-    filters: {
-      course_id?: string;
-      evaluation_type?: string;
-      result_state?: string;
-    },
-    actor: AuthUser,
-  ): Promise<string[]> {
-    return filterViewScoreItems(await this.visibleItems(actor), {
-      course_id: filters.course_id,
-      evaluation_type: filters.evaluation_type,
-      result_state:
-        filters.result_state as ViewScoreSummaryQueryDto['result_state'],
-    }).map((item) => item.target.id);
+  /** ชื่อผู้ออกเอกสารบนหัวรายงาน */
+  async exporterName(actor: AuthUser): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: actor.userId },
+      select: { name: true },
+    });
+    return user?.name || actor.username;
   }
 
   /** คำตอบรายข้อของผู้ถูกประเมิน 1 รายการ (assignment_targets.id) */
@@ -632,59 +622,76 @@ export class ViewScoreService {
   }
 
   /**
-   * ไฟล์ผลการประเมิน (.xlsx) ของผู้ถูกประเมินที่เลือก (แถวที่แสดงหลังกรอง)
+   * เอกสารผลการประเมินของผู้ถูกประเมินที่เลือก — ใช้สร้างไฟล์ Excel / PDF และตัวอย่าง
    * — สรุปรายผู้ถูกประเมิน + รายผู้ประเมินพร้อมคะแนนจริง คำตอบรายข้อ และเทอม
+   * limit = จำนวนผู้ถูกประเมินที่ใส่ในตาราง (ตัวอย่าง) ตัวเลขสรุปยังคิดจากทุกรายการ
    */
-  async exportFile(
-    targetIds: string[],
+  async exportDocument(
     actor: AuthUser,
+    filters: ViewScoreSummaryQueryDto & { target_ids?: string[] },
     options: ExportOptions,
-  ): Promise<Buffer> {
-    // ส่งออกได้เฉพาะสิ่งที่ผู้ใช้เห็นใน /view-score/all — กฎสิทธิ์เดียวกัน
-    const visible = this.visibleTargets(await this.reportOf(actor));
-    const allowedIds = targetIds.filter((id) => visible.has(id));
-    const where = { ...viewTargetWhere, id: { in: allowedIds } };
-    const [rows, detailRows, semesters] = await Promise.all([
-      this.prisma.assignment_targets.findMany({
-        where,
-        select: viewTargetSelect,
-        orderBy: { assignments: { due_at: 'desc' } },
-      }),
-      this.prisma.assignment_targets.findMany({
-        where,
-        select: viewTargetDetailSelect,
-      }),
+    limit?: number,
+  ): Promise<{ document: ExportDocument; total: number; shown: number }> {
+    // ส่งออกได้เฉพาะสิ่งที่ผู้ใช้เห็นใน /view-score/all — กฎสิทธิ์เดียวกับตาราง
+    const [visible, semesters, exportedBy] = await Promise.all([
+      this.visibleItems(actor),
       this.prisma.semesters.findMany({
         where: { is_active: true, academic_years: { is_active: true } },
         select: viewSemesterSelect,
       }),
+      this.exporterName(actor),
     ]);
-
+    const wanted = filters.target_ids ? new Set(filters.target_ids) : null;
+    const all = (
+      wanted
+        ? visible.filter((item) => wanted.has(item.target.id))
+        : filterViewScoreItems(visible, filters)
+    )
+      // งานที่ครบกำหนดล่าสุดก่อน, ผู้ถูกประเมินของงานเดียวกันอยู่ติดกันเรียงตามชื่อ
+      .sort(
+        (a, b) =>
+          b.assignment.due_at.getTime() - a.assignment.due_at.getTime() ||
+          a.assignment.id.localeCompare(b.assignment.id) ||
+          a.target.name.localeCompare(b.target.name, 'th'),
+      )
+      .map((item) => ({
+        item,
+        term: termOf(item.assignment.start_at, semesters),
+      }));
+    const items = all.slice(0, limit);
+    // คำตอบรายข้อโหลดเฉพาะเมื่อเลือกส่วน "รายผู้ประเมิน"
+    const detailRows = options.sheets.includes('evaluators')
+      ? await this.prisma.assignment_targets.findMany({
+          where: {
+            ...viewTargetWhere,
+            id: { in: items.map(({ item }) => item.target.id) },
+          },
+          select: viewTargetDetailSelect,
+        })
+      : [];
     const detailOf = new Map(
       detailRows.map((row) => [row.id, toViewScoreDetail(row)]),
     );
-    const now = nowLocal();
-    const items = rows.map((row) => {
-      const item = toViewScoreItem(row, now);
-      const scope = visible.get(item.target.id)!;
-      return {
-        item: {
-          ...item,
-          evaluators: item.evaluators.filter((e) =>
-            scope.matchIds.has(e.match_id),
-          ),
-          result: scope.withResult ? item.result : null,
-        },
-        term: termOf(row.assignments.start_at, semesters),
-      };
-    });
     const evaluatorRows = items.flatMap(({ item, term }) => {
       const detail = detailOf.get(item.target.id);
       return detail ? toScoreExportRows(item, detail, term) : [];
     });
 
-    return buildViewScoreExportFile(items, evaluatorRows, now, options);
+    return {
+      document: toScoreDocument({
+        items,
+        evaluatorRows,
+        summary: toViewScoreSummary(all.map(({ item }) => item)),
+        filters,
+        exportedAt: nowLocal(),
+        exportedBy,
+        options,
+      }),
+      total: all.length,
+      shown: items.length,
+    };
   }
+
   /**
    * get_score_report_target_list() รู้จักแค่นิสิต/กลุ่ม — target แบบผู้ใช้
    * (target_type = 'user') เติม entity_id/ชื่อ/username จากตาราง users
