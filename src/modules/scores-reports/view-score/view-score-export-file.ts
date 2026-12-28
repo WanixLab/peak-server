@@ -28,7 +28,7 @@ const EVALUATION_TYPE_LABEL: Record<string, string> = {
   advisor: 'อาจารย์ที่ปรึกษา',
   committee: 'คณะกรรมการ',
 };
-const typeLabel = (type: string) => EVALUATION_TYPE_LABEL[type] ?? type;
+export const typeLabel = (type: string) => EVALUATION_TYPE_LABEL[type] ?? type;
 const targetTypeLabel = (type: string) =>
   type === 'group' ? 'กลุ่ม' : 'รายบุคคล';
 
@@ -39,6 +39,9 @@ const RESULT_STATE: Record<string, [label: string, tone: Tone]> = {
   PARTIAL: ['ได้รับผลบางส่วน', 'info'],
   PENDING: ['รอผล', 'warning'],
 };
+export const RESULT_STATE_LABEL = Object.fromEntries(
+  Object.entries(RESULT_STATE).map(([state, [label]]) => [state, label]),
+);
 const submittedOf = (item: ViewScoreItemModel) =>
   item.evaluators.filter((e) => e.submitted_at).length;
 

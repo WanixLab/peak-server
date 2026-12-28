@@ -46,6 +46,7 @@ import { ListEvaluationSeriesDto } from '../../evaluation/evaluation-series/dto/
 import { EvaluationSeriesDetailModel } from '../../evaluation/evaluation-series/entity/evaluation-series.model';
 import { EvaluationSeriesService } from '../../evaluation/evaluation-series/evaluation-series.service';
 import { nowLocal } from '../../../common/time.util';
+import { ExportMyScoreDto } from './dto/export-my-score.dto';
 import { ExportSeriesDto } from './dto/export-series.dto';
 import { SERIES_EXPORT_COLUMNS, toSeriesDocument } from './series-export-file';
 import { ExportPreviewModel } from './entity/export-preview.model';
@@ -92,6 +93,45 @@ export class ViewScoreController {
   @ApiServiceResponse(ScoreReportModel)
   findMine(@CurrentUser() actor: AuthUser) {
     return this.viewScoreService.findMine(actor);
+  }
+
+  /** ไฟล์ผลของตัวเอง (.xlsx / .pdf) — หน้า score/my-scores/export */
+  @Post('my/export')
+  @Audit(AUDIT_EVENT.SCORE_EXPORTED)
+  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
+  @ApiProduces(XLSX_MIME, 'application/pdf')
+  @ApiOkResponse({ description: 'My evaluation results (.xlsx or .pdf)' })
+  @Header('Cache-Control', 'no-store')
+  async exportMine(
+    @Body() dto: ExportMyScoreDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    const { document } = await this.viewScoreService.exportMyDocument(
+      actor,
+      dto,
+    );
+    return toExportFile(document, dto, 'my-evaluation-results');
+  }
+
+  /** ตัวอย่างไฟล์ผลของตัวเองก่อนส่งออก */
+  @Post('my/export/preview')
+  @HttpCode(200)
+  @RequireMenuPermission(MENU_PATH.MY_SCORES, MENU_ACTION.VIEW)
+  @ApiServiceResponse(ExportPreviewModel)
+  async previewMyExport(
+    @Body() dto: ExportMyScoreDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    const { document, total, shown } =
+      await this.viewScoreService.exportMyDocument(
+        actor,
+        dto,
+        EXPORT_PREVIEW_LIMIT,
+      );
+    return ServiceResponse.ok(
+      await toExportPreview(document, dto, { total, shown }),
+      'Export preview generated successfully',
+    );
   }
 
   /** ผลการประเมินทุกเป้าหมายในขอบเขตของผู้ใช้ — หน้า score/view-scores */

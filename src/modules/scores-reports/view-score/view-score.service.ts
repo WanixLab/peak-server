@@ -48,7 +48,9 @@ import {
   viewTargetSelect,
   viewTargetWhere,
 } from './select/view-score.select';
+import { ExportMyScoreDto } from './dto/export-my-score.dto';
 import { ExportDocument } from './export/export-document';
+import { MY_EXPORT_SECTIONS, toMyScoreDocument } from './my-score-export-file';
 import { toScoreDocument, type ExportOptions } from './view-score-export-file';
 
 /** ประเภทผู้ใช้ที่เห็นผลของทุกงาน (ตรงกับหน้าประวัติการประเมิน) */
@@ -69,10 +71,15 @@ export class ViewScoreService {
    * ตัดเป้าหมายอื่นในงานเดียวกันออก และไม่เปิดชื่อผู้ประเมินของงานแบบไม่เปิดเผยตัวตน
    */
   async findMine(actor: AuthUser): Promise<ServiceResponse<ScoreReportModel>> {
+    return this.ok(await this.mineOf(actor));
+  }
+
+  /** ผลของตัวเองหลังใช้กฎประกาศผลและไม่เปิดเผยตัวตนแล้ว — ใช้ทั้งหน้าเว็บและไฟล์ส่งออก */
+  private async mineOf(actor: AuthUser): Promise<ReportAssignmentModel[]> {
     const userId = actor.userId;
     const assignments = await this.load({ targetUserId: userId }, true);
 
-    const mine = assignments.flatMap((assignment) => {
+    return assignments.flatMap((assignment) => {
       const targets = assignment.targets.filter(
         (t) => t.user_id === userId || t.member_user_ids.includes(userId),
       );
@@ -94,7 +101,6 @@ export class ViewScoreService {
         },
       ];
     });
-    return this.ok(mine);
   }
 
   /**
@@ -590,6 +596,36 @@ export class ViewScoreService {
       },
       'Series target report retrieved successfully',
     );
+  }
+
+  /** รายงานผลของผู้ใช้ที่ login — ข้อมูลชุดเดียวกับหน้า score/my-scores */
+  async exportMyDocument(
+    actor: AuthUser,
+    dto: ExportMyScoreDto,
+    limit?: number,
+  ) {
+    const [assignments, user] = await Promise.all([
+      this.mineOf(actor),
+      this.prisma.user.findUnique({
+        where: { id: actor.userId },
+        select: {
+          name: true,
+          students: { select: { student_code: true, is_active: true } },
+        },
+      }),
+    ]);
+    return toMyScoreDocument({
+      assignments,
+      profile: {
+        name: user?.name || actor.username,
+        code: user?.students?.is_active ? user.students.student_code : null,
+      },
+      filters: dto,
+      sections: dto.sections ?? [...MY_EXPORT_SECTIONS],
+      includeAnswers: dto.include_answers ?? false,
+      exportedAt: nowLocal(),
+      limit,
+    });
   }
 
   /** ชื่อผู้ออกเอกสารบนหัวรายงาน */
